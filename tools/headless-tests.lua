@@ -2545,6 +2545,33 @@ loadAddonFile("core/graph/fieldControls.lua")
 loadAddonFile("core/graph/tests.lua")
 loadAddonFile("core/graph/doublePressTests.lua")
 loadAddonFile("core/graph/controlTests.lua")
+-- The trainer window (core/windows/training.lua): loads against a stand-in windows module; the suite renders its
+-- service list over a stand-in ScrollBox.
+do
+    local savedBase = WowVision.base
+    local savedEnum = Enum
+    local stub = { L = WowVision:getLocale() }
+    function stub:createModule(key)
+        local child = { L = self.L }
+        function child:setLabel(label)
+            self.label = label
+        end
+        function child:registerWindow(def)
+            self.window = def
+        end
+        self[key] = child
+        return child
+    end
+    WowVision.base = { windows = stub }
+    Enum = Enum or {}
+    Enum.PlayerInteractionType = Enum.PlayerInteractionType or { Trainer = 7 }
+    loadAddonFile("core/windows/training.lua")
+    WowVision._trainingTestHarness = { module = stub.training }
+    WowVision.base = savedBase
+    Enum = savedEnum
+    loadAddonFile("core/windows/trainingTests.lua")
+    WowVision._trainingTestHarness = nil
+end
 -- The graph host, with its frame stubbed (its announcer words saved and restored so the graph suites keep their
 -- own), then the scanner window and the key-press suite on it and the window manager loaded further up.
 do
