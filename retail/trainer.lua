@@ -9,8 +9,28 @@ local module = WowVision.base.windows.training
 -- game's row click; no selection, or one that is no longer learnable after
 -- a purchase, goes to the game's own nearest learnable service. Then Train
 -- works straight away, and pressing it again and again learns them all.
+--
+-- Only with a trainer NPC open. The hunter's Beast Training on WoW: Forever
+-- opens the same window with no NPC (camelot/petTraining.lua), and there the
+-- game lets only its own UI buy: a selection made by this code is addon
+-- code's, so the Train click that follows runs tainted and BuyTrainerService
+-- is ADDON_ACTION_FORBIDDEN. In the pet's window the player selects with the
+-- row's own click (a secure click), and Train buys that.
 local purchasePending = false
 local hookedTrainButton = nil
+
+local function trainerNpcOpen()
+    local manager = C_PlayerInteractionManager
+    if manager == nil or manager.IsInteractingWithNpcOfType == nil then
+        return false
+    end
+    if Enum == nil or Enum.PlayerInteractionType == nil or Enum.PlayerInteractionType.Trainer == nil then
+        return false
+    end
+    local ok, interacting = pcall(manager.IsInteractingWithNpcOfType, Enum.PlayerInteractionType.Trainer)
+    return ok and interacting == true
+end
+module.trainerNpcOpen = trainerNpcOpen
 
 local function selectedRow(frame)
     local selected = frame.selectedService
@@ -26,6 +46,9 @@ end
 local function finishSelection(afterPurchase)
     local frame = ClassTrainerFrame
     if frame == nil or not frame:IsShown() or frame.ScrollBox == nil then
+        return
+    end
+    if not trainerNpcOpen() then
         return
     end
     local trainButton = frame.TrainButton

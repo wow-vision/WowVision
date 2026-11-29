@@ -2623,6 +2623,22 @@ do
     loadAddonFile("retail/socialUITests.lua")
     WowVision._socialUITestHarness = nil
 end
+-- The trainer's selection fix: loads against a stand-in training module.
+do
+    local savedBase = WowVision.base
+    local stub = {
+        servicePayload = function(data)
+            return data
+        end,
+    }
+    function stub:registerEvent() end
+    WowVision.base = { windows = { training = stub } }
+    loadAddonFile("retail/trainer.lua")
+    WowVision.base = savedBase
+    WowVision._trainerTestHarness = { module = stub }
+    loadAddonFile("retail/trainerTests.lua")
+    WowVision._trainerTestHarness = nil
+end
 -- LFG Forever's window (camelot/lfgForever): the files load against a stand-in window module, as many times as a test
 -- asks (harness.load takes the addons that count as loaded); the window, key and command they register come back
 -- to the suite, and the game's frames are per test.
