@@ -28,6 +28,7 @@ local catalog = WowVision.wownavCatalog
 local Route = WowVision.wownavRoute
 local dock = WowVision.wownavDock
 local fishing = WowVision.wownavFishing
+local danger = WowVision.wownavDanger
 
 local module = WowVision.base.navigation:createModule("wownav")
 local L = module.L
@@ -39,7 +40,8 @@ settings:add({ key = "enabled", type = "Bool", label = L["Routes from WowNav"], 
 -- since 2026-10-25).
 settings:add({ key = "comfort", type = "Number", label = L["Road Preference (Percent Longer)"], default = 60, min = 0, max = 300 })
 -- his /vn safety (default 0 = off): a route may be up to this many percent longer than the shortest way to keep away
--- from monster spawns. Off, the search is the one without it (no extra pass, no spawn table).
+-- from monster spawns and from creatures of the other faction or far above the player's level (danger.lua, the
+-- sources from Questie). Off, the search is the one without it (no extra pass, no spawn table).
 settings:add({ key = "safety", type = "Number", label = L["Safe Routes (Percent Longer)"], default = 0, min = 0, max = 300 })
 -- his /vn outposts (Z2, default on): routes go around the outposts and capitals of the opposing faction; without a way
 -- around they lead through one and say so
@@ -74,6 +76,26 @@ local SLOW_NOTICE = 1.0      -- seconds before "calculating route" is said
 local RECALC_DELAY = 1.0     -- seconds after the last change of the road preference before the route is searched again
 
 local job = nil              -- the pending search: { job, request, startedAt, noticed }
+
+-- Asks the safe routes to judge the spawns again (N.dangerGen), for a change made on WowVision's side (a source of the
+-- spawns). While a search runs this waits for its end: a table rebuilt in the middle of a search no longer matches the
+-- start and target exclusions the search took at its start (spawn indices of the old table).
+local dangerAskedOf = nil    -- the network whose bump waits for the running search
+local function bumpDanger(N)
+    if job ~= nil then
+        dangerAskedOf = N
+        return
+    end
+    N.dangerGen = (N.dangerGen or 0) + 1
+end
+-- The danger rules' inputs may have changed (danger.lua: a level-up, the login, Questie ready): the catalogue is asked
+-- again; its token tells whether the spawn list really changed.
+local function askDangerAgain()
+    local N = _G.WowVisionNavigationNavNetwork
+    if N ~= nil then
+        bumpDanger(N)
+    end
+end
 local passive = nil          -- the noted dock (his passive mode): { name, near }
 local recalcAt = nil         -- when the running route is searched again with a changed road preference
 local recalcText = nil       -- what is said then (the road preference's text when nil)
@@ -144,10 +166,13 @@ local function ready(self)
             end,
             speed = playerSpeed,
         })
+        -- the faction and level sources of the safe routes (danger.lua), set once; the events at the end of this
+        -- file ask the catalogue again when one of their inputs may have changed
+        danger.install(_G.WowVisionNavigationTargetCatalog)
     end
     N.SetComfort(self.settings.comfort or 60)
-    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or 0) then
-        N.SetSafety(0)
+    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or N.SAFETY_DEFAULT) then
+        N.SetSafety(N.SAFETY_DEFAULT)
     end
     N.SetAvoidOutposts(self.settings.avoidOutposts ~= false)
     -- his settings live in WowVisionNavigationDB, where his resolver and route rules read them (R:Settings,
@@ -1339,10 +1364,11 @@ local function stepPreload(N, px, py, map)
         table.sort(own)
         local key = map .. ":" .. table.concat(own, ",")
         if preload == nil or preload.key ~= key then
-            local keep, pending = {}, {}
+            local keep, pending, order = {}, {}, {}
             local function add(zoneId)
                 if not keep[zoneId] then
                     keep[zoneId] = true
+                    order[#order + 1] = zoneId
                     if not N.decoded[zoneId] and N.ZoneAvailable(zoneId) then
                         pending[#pending + 1] = zoneId
                     end
@@ -1371,13 +1397,46 @@ local function stepPreload(N, px, py, map)
                     break
                 end
             end
-            preload = { key = key, pending = pending, index = 0, keep = keep }
+            -- order: the kept zones, the player's own first (the danger tables are built in this order)
+            preload = { key = key, pending = pending, index = 0, keep = keep, order = order }
         end
     end
     -- one zone after the other, each over as many frames as it needs
     local zoneId = preload.pending[preload.index + 1]
-    if zoneId ~= nil and (N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop)) then
-        preload.index = preload.index + 1
+    if zoneId ~= nil then
+        if N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop) then
+            preload.index = preload.index + 1
+        end
+        return
+    end
+    -- then the danger tables of the safe routes for the same zones (N.BuildDangerInSteps), with the same budget, so
+    -- the first safe route of a session does not build them (2026-11-26: about half of that search; safe routes off:
+    -- nothing to do). Never while a search runs (stepCatalog only runs without a job): it builds what it needs itself.
+    -- The player's own zones first; once all are current, nothing more until the catalogue (N.dangerGen) or the kept
+    -- zones (a new preload) change.
+    if N.safety <= 0 or preload.dangerDone == N.dangerGen then
+        return
+    end
+    local deadline = debugprofilestop() + PRELOAD_BUDGET_MS
+    local done = true
+    for _, keptId in ipairs(preload.order) do
+        local left = deadline - debugprofilestop()
+        if left <= 0 then
+            return
+        end
+        if N.decoded[keptId] then
+            local current = N.BuildDangerInSteps(keptId, left, debugprofilestop)
+            if current == false then
+                return
+            end
+            -- nil: decoded but not attached (N.zones), so it is tried again later
+            if current == nil then
+                done = false
+            end
+        end
+    end
+    if done then
+        preload.dangerDone = N.dangerGen
     end
 end
 
@@ -1466,14 +1525,31 @@ function module:onEnable()
             dockMap = map
         end
         if job == nil then
+            if dangerAskedOf ~= nil then
+                local N = dangerAskedOf
+                dangerAskedOf = nil
+                bumpDanger(N)
+            end
             stepCatalog(self)
         end
     end)
+    danger.watch(self, WowVision.base.quests, askDangerAgain)
+end
+
+function module:onDisable()
+    danger.unwatch(self, WowVision.base.quests)
 end
 
 module:registerEvent("event", "PLAYER_DEAD")
+-- the inputs of the safe routes' danger rules (danger.lua): the player's level, and faction and level at login
+for _, event in ipairs(danger.EVENTS) do
+    module:registerEvent("event", event)
+end
 
-function module:onEvent(event)
+function module:onEvent(event, arg1)
+    if danger.onEvent(event, arg1) then
+        askDangerAgain()
+    end
     if event == "PLAYER_DEAD" and (self.path ~= nil or job ~= nil or (route ~= nil and route.action ~= nil)) then
         self:stopRoute()
     end

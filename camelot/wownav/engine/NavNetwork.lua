@@ -53,6 +53,8 @@ N.SetComfort(N.COMFORT_DEFAULT)
 -- Safety factor (user request 2026-11-23, /vn safety <p>): p percent, 0 to 300, default 0 = off. X = 1 + p/100 is how much longer a safer route may be
 -- than the shortest one (pass (a)). The danger of a link is the length of the link (yd, horizontal) within DANGER_RADIUS of a monster spawn of the
 -- logical targets (classes of kind mob / creature; npc and objects do not count). Values to be confirmed by the user.
+-- WowVision (2026-11-26/27): with a faction source the spawns are judged by faction (TargetCatalog C:DangerSpawns: creatures of the other
+-- faction count whatever their kind), and with a level source a creature far above the player brings a wider radius (spawn.radius).
 N.SAFETY_DEFAULT, N.SAFETY_MAX = 0, 300
 N.DANGER_RADIUS = 20.0        -- yd: a spawn endangers the part of a link that lies this close to it (aggro range of the usual mobs plus a margin)
 N.DANGER_DZ = 8.0             -- yd: a spawn whose height differs this much from the link at its nearest point does not count (caves, floors)
@@ -65,8 +67,9 @@ function N.SetSafety(percent)
 end
 N.SetSafety(N.SAFETY_DEFAULT)
 N.dangerGen = 0               -- counts the changes of the catalogue the spawns come from (the target catalogue bumps it on activation)
--- The spawns of a zone: function(zoneId) -> token, { {x, y, z (or nil), name}, ... } | nil. The token identifies the data (the zone
--- keeps its danger table while the token stays). Default: the compact logical catalogue of the target catalogue.
+-- The spawns of a zone: function(zoneId) -> token, { {x, y, z (or nil), name, radius (optional)}, ... } | nil. The token identifies the
+-- data (the zone keeps its danger table while the token stays). Default: the compact logical catalogue of the target catalogue.
+-- WowVision (2026-11-26): radius = the spawn's own danger radius in yd (set by WowVision's own sources), else DANGER_RADIUS.
 N.DangerSource = function(zoneId)
     local catalog = _G.WowVisionNavigationTargetCatalog
     if catalog and catalog.DangerSpawns then return catalog:DangerSpawns(zoneId) end
@@ -1712,12 +1715,18 @@ local function Options(binding, road, asStart)
     return options
 end
 
+-- Time slicing (chapter 7 point 4, "at most 30 ms per frame"): set while a route job's coroutine runs.
+-- (WowVision: declared before the safe routes, whose danger tables are built in slices inside a job too)
+local slicing = nil
+local SLICE_CHECK = 64     -- expansions between clock reads
+
 -- ---------------------------------------------------------------------------
--- Safe routes (/vn safety). Per zone, once and lazily (first route that needs it): the spawns (deduplicated, on a grid of cell size
--- DANGER_RADIUS) and, per link, the yards of the link within DANGER_RADIUS of a spawn, summed over the spawns (danger.len[k], only links with
--- danger > 0; one number per link keeps the table small). The spawns around the start and the end of a route do not count for that route (the
--- quest target often lies in the camp): `excl[zone] = { list = {spawn, ...}, cache = {} }`; the yards of those few spawns are computed again for a
--- link when the search first touches it, and subtracted.
+-- Safe routes (/vn safety). Per zone, once: the spawns (deduplicated, on a grid of cell size DANGER_RADIUS) and, per link, the yards of the
+-- link within a spawn's radius of it (DANGER_RADIUS; WowVision: or the spawn's own), summed over the spawns (danger.len[k], only links with
+-- danger > 0; one number per link keeps the table small). WowVision (2026-11-26): the table is built in the background (N.BuildDangerInSteps,
+-- the module's preloader) or by the first route that needs it, in slices inside a job (DangerOf). The spawns around the start and the end of
+-- a route do not count for that route (the quest target often lies in the camp): `excl[zone] = { list = {spawn, ...}, cache = {} }`; the
+-- yards of those few spawns are computed again for a link when the search first touches it, and subtracted.
 -- ---------------------------------------------------------------------------
 local function DangerCell(value) return floor(value / N.DANGER_RADIUS) end
 local function DangerKey(cx, cy) return (cx + 4096) * 8192 + (cy + 4096) end
@@ -1743,46 +1752,93 @@ local function ClipLink(x1, y1, z1, x2, y2, z2, a, root, sx, sy, sz, radius, dz)
     return (t2 - t1) * root
 end
 
+-- WowVision (2026-11-27): a spawn's own danger radius (spawn.radius), else DANGER_RADIUS. Only WowVision's own sources set it.
+local function SpawnRadius(value)
+    return value or N.DANGER_RADIUS
+end
+
 local function BuildDanger(zone, spawns)
-    local radius, dz = N.DANGER_RADIUS, N.DANGER_DZ
-    local danger = { len = {}, sx = {}, sy = {}, sz = {}, grid = {}, count = 0 }
-    local sx, sy, sz, grid = danger.sx, danger.sy, danger.sz, danger.grid
-    -- deduplication: the same name within DANGER_DEDUP counts once
+    local radius = N.DANGER_RADIUS
+    -- WowVision (2026-11-26): sr[i] = the spawn's own radius (SpawnRadius); maxRadius = the largest. WowVision (2026-11-27): a spawn
+    -- wider than DANGER_RADIUS lies in every grid cell within (its radius - DANGER_RADIUS) of it, so the search around a link stays
+    -- DANGER_RADIUS wide; cx0[i], cy0[i] = its first cell (nil for a spawn in one cell), so it counts once per link (DangerLinks).
+    local danger = { len = {}, sx = {}, sy = {}, sz = {}, sr = {}, cx0 = {}, cy0 = {}, grid = {}, count = 0, maxRadius = radius }
+    local sx, sy, sz, sr, grid = danger.sx, danger.sy, danger.sz, danger.sr, danger.grid
+    -- deduplication: the same name within DANGER_DEDUP counts once (WowVision: with the larger radius of the two)
     local names, dedup, step = {}, {}, N.DANGER_DEDUP
     for _, spawn in ipairs(spawns or {}) do
         local x, y = spawn.x, spawn.y
+        local own = SpawnRadius(spawn.radius)
         local cx, cy = floor(x / step), floor(y / step)
-        local duplicate = false
+        local duplicate
         for gx = cx - 1, cx + 1 do
             for gy = cy - 1, cy + 1 do
                 local list = dedup[DangerKey(gx, gy)]
                 if list then
                     for _, i in ipairs(list) do
-                        if names[i] == spawn.name and (sx[i] - x) ^ 2 + (sy[i] - y) ^ 2 <= step * step then duplicate = true; break end
+                        if names[i] == spawn.name and (sx[i] - x) ^ 2 + (sy[i] - y) ^ 2 <= step * step then duplicate = i; break end
                     end
                 end
                 if duplicate then break end
             end
             if duplicate then break end
         end
-        if not duplicate then
+        if duplicate then
+            if own > sr[duplicate] then sr[duplicate] = own end
+        else
             local i = danger.count + 1
             danger.count = i
-            sx[i], sy[i], sz[i], names[i] = x, y, spawn.z or false, spawn.name
+            sx[i], sy[i], sz[i], sr[i], names[i] = x, y, spawn.z or false, own, spawn.name
             local key = DangerKey(cx, cy)
             local list = dedup[key]
             if not list then list = {}; dedup[key] = list end
             list[#list + 1] = i
-            key = DangerKey(DangerCell(x), DangerCell(y))
-            list = grid[key]
-            if not list then list = {}; grid[key] = list end
-            list[#list + 1] = i
+        end
+    end
+    -- the grid, once every spawn has its radius
+    for i = 1, danger.count do
+        local x, y, own = sx[i], sy[i], sr[i]
+        if own > danger.maxRadius then danger.maxRadius = own end
+        local reach = own - radius
+        local fx, fy, lx, ly
+        if reach > 0 then
+            fx, fy, lx, ly = DangerCell(x - reach), DangerCell(y - reach), DangerCell(x + reach), DangerCell(y + reach)
+            danger.cx0[i], danger.cy0[i] = fx, fy
+        else
+            fx, fy = DangerCell(x), DangerCell(y)
+            lx, ly = fx, fy
+        end
+        for gx = fx, lx do
+            for gy = fy, ly do
+                local key = DangerKey(gx, gy)
+                local list = grid[key]
+                if not list then list = {}; grid[key] = list end
+                list[#list + 1] = i
+            end
         end
     end
     if danger.count == 0 then return danger end
+    danger.nextLink = 1
+    return danger
+end
+
+-- WowVision (2026-11-26): the links' danger yards, from link danger.nextLink on. clock/deadline (optional): stop once the
+-- clock passes the deadline (checked every DANGER_SLICE links) and return false; true when every link is done.
+local DANGER_SLICE = 256
+local function DangerLinks(zone, danger, clock, deadline)
+    local k = danger.nextLink
+    if not k then return true end
+    local radius, dz = N.DANGER_RADIUS, N.DANGER_DZ
+    local sx, sy, sz, sr, cx0, cy0, grid = danger.sx, danger.sy, danger.sz, danger.sr, danger.cx0, danger.cy0, danger.grid
     local len = danger.len
     local lu, lv, nx, ny, nz = zone.lu, zone.lv, zone.x, zone.y, zone.z
-    for k = 1, #lu do
+    local last, first = #lu, k
+    while k <= last do
+        -- every DANGER_SLICE links, never before the first batch of this call (a slice always gets on)
+        if clock and k > first and (k - first) % DANGER_SLICE == 0 and clock() >= deadline then
+            danger.nextLink = k
+            return false
+        end
         local u, v = lu[k] + 1, lv[k] + 1
         local x1, y1, z1, x2, y2, z2 = nx[u], ny[u], nz[u], nx[v], ny[v], nz[v]
         local dx, dy = x2 - x1, y2 - y1
@@ -1790,36 +1846,75 @@ local function BuildDanger(zone, spawns)
         if a > 1e-9 then
             local total
             local root = sqrt(a)
-            for cx = DangerCell(min(x1, x2) - radius), DangerCell(max(x1, x2) + radius) do
-                for cy = DangerCell(min(y1, y2) - radius), DangerCell(max(y1, y2) + radius) do
+            local qx, qy = DangerCell(min(x1, x2) - radius), DangerCell(min(y1, y2) - radius)
+            for cx = qx, DangerCell(max(x1, x2) + radius) do
+                for cy = qy, DangerCell(max(y1, y2) + radius) do
                     local bucket = grid[DangerKey(cx, cy)]
                     if bucket then
                         for _, i in ipairs(bucket) do
-                            local yards = ClipLink(x1, y1, z1, x2, y2, z2, a, root, sx[i], sy[i], sz[i], radius, dz)
-                            if yards > 0 then total = (total or 0) + yards end
+                            -- a wide spawn counts in the first cell of this window that holds it
+                            local wx = cx0[i]
+                            if wx == nil or (cx == max(wx, qx) and cy == max(cy0[i], qy)) then
+                                local yards = ClipLink(x1, y1, z1, x2, y2, z2, a, root, sx[i], sy[i], sz[i], sr[i], dz)
+                                if yards > 0 then total = (total or 0) + yards end
+                            end
                         end
                     end
                 end
             end
             if total then len[k] = total end
         end
+        k = k + 1
     end
-    return danger
+    danger.nextLink = nil
+    return true
 end
 
--- The danger table of a zone (built on first use; rebuilt when the catalogue changed).
-local function DangerOf(zone)
+-- WowVision (2026-11-27): the danger table of a zone for the current catalogue: kept while the generation or the source's
+-- token stays, else rebuilt (the spawns and the grid; the links are left to DangerLinks). Second result: true when just built.
+local function CurrentDanger(zone)
     local danger = zone.danger
-    if danger and danger.gen == N.dangerGen then return danger end
+    if danger and danger.gen == N.dangerGen then return danger, false end
     local token, spawns = N.DangerSource(zone.id)
     if danger and danger.token == token then
         danger.gen = N.dangerGen
-        return danger
+        return danger, false
     end
     danger = BuildDanger(zone, spawns)
     danger.token, danger.gen = token, N.dangerGen
     zone.danger = danger
+    return danger, true
+end
+
+-- The danger table of a zone (built on first use; rebuilt when the catalogue changed). WowVision (2026-11-27): a table the
+-- background left half done (N.BuildDangerInSteps) is finished here; inside a job in slices that yield once the frame's
+-- budget is used (as the search does), outside a job at once.
+local function DangerOf(zone)
+    local danger = CurrentDanger(zone)
+    if not danger.nextLink then return danger end
+    if slicing then
+        while not DangerLinks(zone, danger, slicing.clock, slicing.deadline) do
+            coroutine.yield()
+            danger = CurrentDanger(zone)       -- the catalogue may have changed in between
+        end
+    else
+        DangerLinks(zone, danger)
+    end
     return danger
+end
+
+-- WowVision (2026-11-26): the danger table of a decoded zone built in the background, a slice per call, so the first safe
+-- route of a session does not build it (about half of that search offline; in the game in frames that cannot be cut).
+-- budget in the clock's unit (debugprofilestop: ms). True when the table is current, false while work is left, nil when
+-- nothing is to be done (safe routes off, zone not decoded).
+function N.BuildDangerInSteps(zoneId, budget, clock)
+    if N.safety <= 0 then return nil end
+    local zone = N.zones[zoneId]
+    if not zone then return nil end
+    local deadline = clock() + budget
+    local danger, built = CurrentDanger(zone)
+    if built and clock() >= deadline then return not danger.nextLink end
+    return DangerLinks(zone, danger, clock, deadline)
 end
 N.ZoneDanger = DangerOf          -- tests and measurements
 
@@ -1835,9 +1930,10 @@ local function EdgeDanger(zone, danger, k, excl)
             local x1, y1, z1, x2, y2, z2 = zone.x[u], zone.y[u], zone.z[u], zone.x[v], zone.y[v], zone.z[v]
             local a = (x2 - x1) ^ 2 + (y2 - y1) ^ 2
             local root = sqrt(a)
-            local radius, dz = N.DANGER_RADIUS, N.DANGER_DZ
+            local dz = N.DANGER_DZ
+            -- WowVision (2026-11-26): with the radius the table counted for that spawn
             for _, i in ipairs(skip.list) do
-                yards = yards - ClipLink(x1, y1, z1, x2, y2, z2, a, root, danger.sx[i], danger.sy[i], danger.sz[i], radius, dz)
+                yards = yards - ClipLink(x1, y1, z1, x2, y2, z2, a, root, danger.sx[i], danger.sy[i], danger.sz[i], danger.sr[i], dz)
             end
             if yards < 1e-9 then yards = 0 end
             skip.cache[k] = yards
@@ -1848,7 +1944,9 @@ local function EdgeDanger(zone, danger, k, excl)
     return yards
 end
 
--- Spawns around a point (start or end of a route): they do not endanger this route.
+-- Spawns around a point (start or end of a route): they do not endanger this route. WowVision (2026-11-27): "around" stays
+-- DANGER_RADIUS (the point stands at the spawn) for a wider spawn too, or the spawn's own radius when that is smaller; so a
+-- wide spawn still counts for a route that starts or ends in its outer ring. A wide spawn lies in several cells (seen: once).
 local function ExcludeAround(excl, zone, x, y, z)
     local danger = DangerOf(zone)
     if danger.count == 0 then return end
@@ -1860,7 +1958,8 @@ local function ExcludeAround(excl, zone, x, y, z)
             if bucket then
                 for _, i in ipairs(bucket) do
                     local zs = danger.sz[i]
-                    if (danger.sx[i] - x) ^ 2 + (danger.sy[i] - y) ^ 2 <= radius * radius
+                    local near = min(danger.sr[i], radius)
+                    if (danger.sx[i] - x) ^ 2 + (danger.sy[i] - y) ^ 2 <= near * near
                         and (not z or not zs or abs(z - zs) <= N.DANGER_DZ) then
                         local skip = excl[zone]
                         if not skip then skip = { list = {}, seen = {}, cache = {} }; excl[zone] = skip end
@@ -2006,9 +2105,6 @@ local function Blocked(avoid, id)
     return group ~= nil and not avoid.open[group]
 end
 
--- Time slicing (chapter 7 point 4, "at most 30 ms per frame"): set while a route job's coroutine runs.
-local slicing = nil
-local SLICE_CHECK = 64     -- expansions between clock reads
 -- WowVision: the waypoints reached by the plain searches of the running job that found no target (N.Route), one list
 -- per foot-only switch. Such a set holds everything reachable from each of its waypoints, so it also bounds every
 -- start whose options all lie in it.

@@ -395,30 +395,107 @@ end
 
 C.SEARCH_LIMIT = 1000            -- at most this many entries per search of the target list
 
+-- WowVision (trial 2026-11-26, Broesel decides): which faction a creature is friendly to. function(entry) -> "A" | "H" | "AH" | nil (no
+-- faction: friendly to neither), or false when it cannot be said (no source, or the source is not ready). WowVision sets it (danger.lua) from
+-- Questie (friendlyToFaction); nil here keeps his kind rule.
+C.NpcFaction = nil
+local ENEMY_LETTER = { alliance = "H", horde = "A" }
+-- WowVision (trial 2026-11-26): a creature's level and the player's, for a wider danger radius around creatures far
+-- above the player (they notice from further away). C.NpcLevel(entry) -> its highest level | nil; C.PlayerLevel() -> the
+-- player's level | nil. WowVision sets both (danger.lua: Questie's maxLevel, UnitLevel); without them every spawn keeps the radius
+-- of NavNetwork.DANGER_RADIUS.
+C.NpcLevel, C.PlayerLevel = nil, nil
+C.HIGH_LEVEL_GAP = 5             -- levels above the player from which a creature counts as high level
+C.HIGH_LEVEL_RADIUS = 45         -- yd: its danger radius (NavNetwork.DANGER_RADIUS for the others); user 2026-11-26: 35 was too little
+-- The game's own rule (cMaNGOS classic Unit::GetAttackDistance, MAX_CREATURE_ATTACK_RADIUS; Warcraft Wiki "Aggro
+-- radius", measured in Classic): a creature notices the player at its detection range (20 yd for most) plus 1 yd per
+-- level it is above the player, the difference counted up to 25 levels (so at most 45 yd), never under 5 yd. A level 50
+-- spider and a level 34 player: about 36 yd. The flat 45 yd is kept on purpose (user 2026-12-01): creatures wander from
+-- their spawn points (a Venom Mist Lurker struck at 45 yd from its spawn on the walk of 2026-12-01), and a blind player
+-- cannot see one coming and step aside as a sighted one does, so creatures far above the player get the margin.
+
+local function HighLevelRadius(class, playerLevel)
+    if not playerLevel or type(C.NpcLevel) ~= "function" or class.entry == nil then return nil end
+    local ok, level = pcall(C.NpcLevel, class.entry)
+    if ok and type(level) == "number" and level >= playerLevel + C.HIGH_LEVEL_GAP then return C.HIGH_LEVEL_RADIUS end
+    return nil
+end
+
+-- Whether a class endangers the player of `faction` ("alliance" | "horde" | nil). His rule: the kinds mob and creature. With a faction source
+-- (C.NpcFaction) and a known player faction: a creature friendly to the other faction only ("H" for an Alliance player) endangers whatever its
+-- kind (quest givers and guards of the other side are kind npc), a mob or creature friendly to neither endangers, a creature friendly to the
+-- player's side or to both does not (the Argent Dawn). Returns true | false, or nil when the source could not say (then his rule decides).
+local function FactionDanger(class, faction)
+    local enemy = faction and ENEMY_LETTER[faction]
+    if not enemy or type(C.NpcFaction) ~= "function" or class.entry == nil then return nil end
+    if class.kind ~= "npc" and class.kind ~= "mob" and class.kind ~= "creature" then return nil end
+    local ok, friendly = pcall(C.NpcFaction, class.entry)
+    if not ok or friendly == false then return nil end
+    if friendly == enemy then return true end
+    if friendly == nil then return class.kind ~= "npc" end
+    return false
+end
+
+-- WowVision (2026-11-27): the token of a zone's danger table when the rule differs from his: one table per catalogue and fingerprint
+-- of the result (which classes endanger, with which radius), so the table is kept exactly while the spawn list it was built from
+-- stays (NavNetwork CurrentDanger compares the token). The tokens hold no reference to their catalogue: the map is weak-keyed and
+-- Lua 5.1 has no ephemerons, so a back reference would keep every catalogue alive.
+local dangerTokens = setmetatable({}, { __mode = "k" })
+local function DangerToken(catalog, fingerprint)
+    local byPrint = dangerTokens[catalog]
+    if not byPrint then byPrint = {}; dangerTokens[catalog] = byPrint end
+    local token = byPrint[fingerprint]
+    if not token then token = { rule = fingerprint }; byPrint[fingerprint] = token end
+    return token
+end
+
 -- Monster spawns of a zone for the safe routes (NavNetwork.DangerSource, /vn safety): the rows of the logical catalogue whose class has the kind
--- mob or creature (npc and objects do not endanger). Returns the catalogue as the token of the data and the list { {x, y, z (or nil), name} }
+-- mob or creature (npc and objects do not endanger). Returns the token of the data and the list { {x, y, z (or nil), name, radius (or nil)} }
 -- | nil when the zone has no logical catalogue.
+-- WowVision (2026-11-26, 2026-11-27): with a faction source the classes are judged by FactionDanger (a class it cannot judge keeps his kind
+-- rule), and with a level source a creature far above the player brings C.HIGH_LEVEL_RADIUS (HighLevelRadius). While the result is his (the
+-- kinds mob and creature, no own radius) the token is the catalogue, as in his code; else DangerToken(catalogue, fingerprint of the result).
+-- So the table is built again exactly when a source that got ready, a level-up or another faction changes the list, never otherwise.
 function C:DangerSpawns(zoneId)
     local provider = self.providers["package_logical_" .. tostring(zoneId)]
     local catalog = provider and provider.compact
     if not catalog then return nil end
     local classes = catalog.classObjects or C.ValidateCatalog(catalog)
     if not classes then return nil end
-    local names, any = {}, false
+    local network = _G.WowVisionNavigationNavNetwork
+    local faction = network and network.PlayerFaction and network.PlayerFaction() or nil
+    local playerLevel = nil
+    if type(C.PlayerLevel) == "function" then
+        local ok, level = pcall(C.PlayerLevel)
+        if ok and type(level) == "number" and level > 0 then playerLevel = level end
+    end
+    local names, radii, any, his, parts = {}, {}, false, true, {}
     for index = 1, #classes do
         local class = classes[index]
-        if class.kind == "mob" or class.kind == "creature" then names[index] = class.nameEn; any = true end
+        local kindRule = class.kind == "mob" or class.kind == "creature"
+        local danger = FactionDanger(class, faction)
+        if danger == nil then danger = kindRule end
+        if danger then
+            local radius = HighLevelRadius(class, playerLevel)
+            names[index], radii[index], any = class.nameEn, radius, true
+            parts[#parts + 1] = radius and (index .. ":" .. radius) or tostring(index)
+            if radius or not kindRule then his = false end
+        elseif kindRule then
+            his = false
+        end
     end
+    local token = catalog
+    if not his then token = DangerToken(catalog, table.concat(parts, ",")) end
     local list = {}
     if any then
         local rows = catalog.targets
         for index = 1, #rows do
             local row = rows[index]
             local name = names[row[2]]
-            if name then list[#list + 1] = { x = row[3], y = row[4], z = row[5], name = name } end
+            if name then list[#list + 1] = { x = row[3], y = row[4], z = row[5], name = name, radius = radii[row[2]] } end
         end
     end
-    return catalog, list
+    return token, list
 end
 
 -- A changed catalogue invalidates the danger tables of the zones (NavNetwork builds them again from the new data on the next safe route).
