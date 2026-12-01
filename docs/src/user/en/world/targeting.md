@@ -90,7 +90,8 @@ NPCs:
 | Boss | "Boss", or "World Boss" | Off | On |
 | Creature Type | "Humanoid", "Beast" and so on | Off | Off |
 | Creature Family | "Wolf", "Cat" and so on, for beasts | Off | Off |
-| Reaction | "Hostile", "Neutral" or "Friendly" | Off | Off |
+| Friendly or Hostile | "Hostile" or "Friendly" | Off | Off |
+| Passive | "Passive", for a unit that only attacks when you attack it | Off | Off |
 | Quest Boss | "Quest Boss" | Off | Off |
 | Quest Target | "Quest Target", when one of your quests needs this unit | Off | On |
 | Quest Progress | Your unfinished objectives for this unit, for example "Hogger slain: 0/1" | Off | On |
@@ -104,7 +105,7 @@ Mobs have the same facts as NPCs, plus two:
 | Tapped by Others | "Tapped by Others", when another player hit it first: you get no loot or experience from it | Off | On |
 | Charmed | "Charmed", for a mind controlled mob | Off | Off |
 
-The defaults for mobs differ from NPCs: in combat Name, Level, Rare, Elite, Boss and Dead are on; out of combat also Title, Creature Type, Reaction, Quest Boss, Quest Target, Quest Progress and Tapped by Others.
+The defaults for mobs differ from NPCs: in combat Name, Level, Rare, Elite, Boss and Dead are on; out of combat also Title, Creature Type, Friendly or Hostile, Passive, Quest Boss, Quest Target, Quest Progress and Tapped by Others.
 
 Pets:
 
@@ -115,11 +116,12 @@ Pets:
 | Level | "Level 60" | Off | On |
 | Creature Type | "Beast", "Demon" and so on | Off | Off |
 | Creature Family | "Wolf", "Cat" and so on | Off | On |
-| Reaction | "Hostile", "Neutral" or "Friendly" | Off | Off |
+| Friendly or Hostile | "Hostile" or "Friendly" | Off | Off |
+| Passive | "Passive", for a unit that only attacks when you attack it | Off | Off |
 | Target in Combat | "In Combat" | Off | Off |
 | Dead | "Dead" | On | On |
 
-Totems have Name and Owner (both on) and Reaction (off).
+Totems have Name and Owner (both on) and Friendly or Hostile (off).
 
 Example: in combat you want to hear only the names of mobs.
 

@@ -93,6 +93,12 @@ local function fakeApi(units, options)
         UnitReaction = function(unit)
             return u(unit).reaction
         end,
+        UnitIsEnemy = function(_, unit)
+            return u(unit).enemy
+        end,
+        UnitIsFriend = function(_, unit)
+            return u(unit).friend
+        end,
         UnitIsQuestBoss = function(unit)
             return u(unit).questBoss == true
         end,
@@ -491,6 +497,52 @@ testRunner:addSuite("TargetNames", {
         )
         t:assertEqual(text, "Wolf, Beast")
     end,
+
+    -- Reaction: friendly or hostile, and passive on its own ------------------
+
+    ["Friendly or Hostile and Passive are separate parts"] = function(t)
+        local api = fakeApi({
+            hostile = { attackable = true, name = "Wolf", reaction = 2 },
+            passive = { attackable = true, name = "Boar", reaction = 4 },
+            friendly = { name = "Guard", reaction = 5 },
+        })
+        local both = { "name", "reaction", "passive" }
+        t:assertEqual(targetNames.compose(api, "hostile", "outOfCombat", only("mob", both)), "Wolf, Hostile")
+        t:assertEqual(targetNames.compose(api, "passive", "outOfCombat", only("mob", both)), "Boar, Passive")
+        t:assertEqual(targetNames.compose(api, "friendly", "outOfCombat", only("npc", both)), "Guard, Friendly")
+        -- Only Passive: hostile mobs say nothing more, passive ones say so.
+        t:assertEqual(targetNames.compose(api, "hostile", "outOfCombat", only("mob", { "name", "passive" })), "Wolf")
+        t:assertEqual(targetNames.compose(api, "passive", "outOfCombat", only("mob", { "name", "passive" })), "Boar, Passive")
+        -- Only Friendly or Hostile: a passive mob says neither.
+        t:assertEqual(targetNames.compose(api, "passive", "outOfCombat", only("mob", { "name", "reaction" })), "Boar")
+    end,
+
+    ["the defaults keep what Reaction said: out of combat a mob is hostile or passive"] = function(t)
+        local api = fakeApi({ boar = { attackable = true, name = "Boar", reaction = 4 } })
+        t:assertTrue(targetNames.defaultFor("outOfCombat", "mob", "passive"))
+        t:assertFalse(targetNames.defaultFor("inCombat", "mob", "passive"))
+        t:assertTrue(targetNames.available(api, "passive", "mob"))
+        t:assertEqual(targetNames.compose(api, "boar", "outOfCombat", only("mob", { "passive" })), "Passive")
+    end,
+
+    ["without a plain UnitReaction, UnitIsEnemy and UnitIsFriend decide"] = withSecrets(function(t)
+        local api = fakeApi({
+            a = { attackable = true, name = "A", reaction = secret(2), enemy = true, friend = false },
+            b = { attackable = true, name = "B", enemy = false, friend = false },
+            c = { name = "C", reaction = secret(5), enemy = false, friend = true },
+            -- One answer missing: passive cannot be told, nothing is said.
+            d = { attackable = true, name = "D", enemy = false },
+            e = { attackable = true, name = "E", enemy = secret(false), friend = secret(false) },
+        })
+        local function say(unit, category)
+            return targetNames.compose(api, unit, "outOfCombat", only(category, { "reaction", "passive" }))
+        end
+        t:assertEqual(say("a", "mob"), "Hostile")
+        t:assertEqual(say("b", "mob"), "Passive")
+        t:assertEqual(say("c", "npc"), "Friendly")
+        t:assertEqual(say("d", "mob"), "")
+        t:assertEqual(say("e", "mob"), "")
+    end),
 
     ["a boss mob is Boss once, a world boss World Boss"] = function(t)
         local api = fakeApi({
