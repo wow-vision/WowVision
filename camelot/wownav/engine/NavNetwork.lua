@@ -57,7 +57,9 @@ N.SAFETY_DEFAULT, N.SAFETY_MAX = 0, 300
 N.DANGER_RADIUS = 20.0        -- yd: a spawn endangers the part of a link that lies this close to it (aggro range of the usual mobs plus a margin)
 N.DANGER_DZ = 8.0             -- yd: a spawn whose height differs this much from the link at its nearest point does not count (caves, floors)
 N.DANGER_DEDUP = 2.0          -- yd: spawns of the same name this close to each other (several sources of one spawn) count once
-N.DANGER_WEIGHTS = { 30, 8, 2 }   -- cost per yd of danger of the safety passes, strongest first: a long detour for a certain gain, then milder ones
+-- WowVision trial 2026-11-26: his { 30, 8, 2 } without the 2, which won none of eight measured routes (Chillwind Camp, Chillwind Point and
+-- Alterac to Scarlet Monastery, Chillwind Camp to Hillsbrad, safety 30 and 100) and cost a fifth of the search
+N.DANGER_WEIGHTS = { 30, 8 }      -- cost per yd of danger of the safety passes, strongest first: a long detour for a certain gain, then a milder one
 function N.SetSafety(percent)
     if type(percent) ~= "number" or percent ~= percent or percent < 0 or percent > N.SAFETY_MAX then return false end
     N.safety, N.SAFETY_RATIO = percent, 1 + percent / 100
@@ -1731,22 +1733,29 @@ local function DangerKey(cx, cy) return (cx + 4096) * 8192 + (cy + 4096) end
 
 -- Yards of the link (x1, y1, z1) - (x2, y2, z2) (horizontal) within `radius` of the spawn (sx, sy, sz or false = height unknown); 0 when the spawn
 -- is farther than `dz` above or below the link at its nearest point. root = horizontal length, a = root squared.
-local function ClipLink(x1, y1, z1, x2, y2, z2, a, root, sx, sy, sz, radius, dz)
+-- WowVision (2026-12-01): ClipSpan gives the part as t1, t2 along the link (0..1), nil when there is none; ClipLink its yards.
+local function ClipSpan(x1, y1, z1, x2, y2, z2, a, sx, sy, sz, radius, dz)
     local dx, dy = x2 - x1, y2 - y1
     local px, py = x1 - sx, y1 - sy
     local b = dx * px + dy * py
     local disc = b * b - a * (px * px + py * py - radius * radius)
-    if disc <= 0 then return 0 end
+    if disc <= 0 then return nil end
     local s = sqrt(disc)
     local t1, t2 = (-b - s) / a, (-b + s) / a
     if t1 < 0 then t1 = 0 end
     if t2 > 1 then t2 = 1 end
-    if t2 <= t1 then return 0 end
+    if t2 <= t1 then return nil end
     if sz then
         local tn = -b / a
         if tn < 0 then tn = 0 elseif tn > 1 then tn = 1 end
-        if abs(z1 + (z2 - z1) * tn - sz) > dz then return 0 end
+        if abs(z1 + (z2 - z1) * tn - sz) > dz then return nil end
     end
+    return t1, t2
+end
+
+local function ClipLink(x1, y1, z1, x2, y2, z2, a, root, sx, sy, sz, radius, dz)
+    local t1, t2 = ClipSpan(x1, y1, z1, x2, y2, z2, a, sx, sy, sz, radius, dz)
+    if not t1 then return 0 end
     return (t2 - t1) * root
 end
 
@@ -1993,6 +2002,62 @@ local function RouteDanger(result, excl)
     for _, edge in ipairs(result.edges) do
         if edge.zone and edge.link and not edge.partial then
             sum = sum + EdgeDanger(edge.zone, DangerOf(edge.zone), edge.link, excl)
+        end
+    end
+    return sum
+end
+
+-- WowVision (2026-12-01): the yards of a search result that lie near any monster, each stretch once however many spawns
+-- reach it (RouteDanger sums per spawn: a stretch near three spawns counts three times, so the shortest route's number
+-- could exceed its length; the search keeps that sum as its weight, the player is told these yards). The same links,
+-- radii, height band and left-out spawns as RouteDanger. Only for the routes said, so it reads the spawn grid directly.
+local function RouteNearYards(result, excl)
+    local sum = 0
+    for _, edge in ipairs(result.edges) do
+        local zone, k = edge.zone, edge.link
+        if zone and k and not edge.partial then
+            local danger = DangerOf(zone)
+            if danger.len[k] then
+                local skip = excl and excl[zone]
+                local u, v = zone.lu[k] + 1, zone.lv[k] + 1
+                local x1, y1, z1, x2, y2, z2 = zone.x[u], zone.y[u], zone.z[u], zone.x[v], zone.y[v], zone.z[v]
+                local a = (x2 - x1) ^ 2 + (y2 - y1) ^ 2
+                if a > 1e-9 then
+                    local radius, dz = N.DANGER_RADIUS, N.DANGER_DZ
+                    local spans, seen = {}, {}
+                    -- a wide spawn lies in every cell within (its radius - DANGER_RADIUS): this window holds it once or more
+                    for cx = DangerCell(min(x1, x2) - radius), DangerCell(max(x1, x2) + radius) do
+                        for cy = DangerCell(min(y1, y2) - radius), DangerCell(max(y1, y2) + radius) do
+                            local bucket = danger.grid[DangerKey(cx, cy)]
+                            if bucket then
+                                for _, i in ipairs(bucket) do
+                                    if not seen[i] and not (skip and skip.seen[i]) then
+                                        seen[i] = true
+                                        local t1, t2 = ClipSpan(x1, y1, z1, x2, y2, z2, a, danger.sx[i], danger.sy[i],
+                                            danger.sz[i], danger.sr[i], dz)
+                                        if t1 then spans[#spans + 1] = { t1, t2 } end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if #spans > 0 then
+                        table.sort(spans, function(p, q) return p[1] < q[1] end)
+                        local covered, from, to = 0, spans[1][1], spans[1][2]
+                        for j = 2, #spans do
+                            local span = spans[j]
+                            if span[1] > to then
+                                covered = covered + (to - from)
+                                from, to = span[1], span[2]
+                            elseif span[2] > to then
+                                to = span[2]
+                            end
+                        end
+                        covered = covered + (to - from)
+                        sum = sum + covered * sqrt(a)
+                    end
+                end
+            end
         end
     end
     return sum
@@ -2273,8 +2338,82 @@ local function ActionBound(goals, hmin, footOnly)
     return nearest, goalMap, startsByMap
 end
 
+-- WowVision (2026-11-27): the length limit of a safety pass (Pass, danger.limit). The result counts a route's length from the
+-- waypoint of its start option to the waypoint of its goal option (targetMap: an end of the goal's link, not the point on it):
+-- links with their length, which is never below their straight line (0 of 1.44 million links in six zones), seams and parts of
+-- links with their straight line, actions with 0. So what a route still walks from a position is at least the straight line to
+-- the nearest goal waypoint when it takes no action, else the straight line to the nearest action start of the position's map
+-- (no seam joins two maps) plus the straight line from the nearest action end on a goal waypoint's map to a goal waypoint. The
+-- action ends of the whole data (WVN7ActionEnds) count, so a zone decoded during the search changes nothing; on foot no action
+-- is taken. Returns fits(x, y, z, starts, budget) -> false when no route from the position walks at most `budget` yd more, and
+-- startsOf(zone) -> the action starts of the zone's map (nil: none count). Without WVN7ActionEnds, and not on foot, only the
+-- length walked so far counts.
+local function LengthBound(targetMap, footOnly)
+    local gx, gy, gz, goalMaps, n = {}, {}, {}, {}, 0
+    for id in pairs(targetMap) do
+        n = n + 1
+        gx[n], gy[n], gz[n] = N.Position(id)
+        local zone = id >= VIRT_BASE and N.virt[id] and N.virt[id].zone or ZoneOf(id)
+        local entry = zone and N.index[zone.id]
+        if goalMaps and entry and entry.mapId ~= nil then goalMaps[entry.mapId] = true else goalMaps = nil end
+    end
+    local anyStart, rest, startsByMap = false, math.huge, {}
+    if not footOnly then
+        local ends = _G.WVN7ActionEnds
+        if type(ends) ~= "table" then
+            return function(_, _, _, _, budget) return budget >= 0 end, function() return nil end
+        end
+        for _, action in ipairs(ends) do
+            local list = startsByMap[action.fromMap] or {}
+            list[#list + 1], list[#list + 2], list[#list + 3] = action.fx, action.fy, action.fz
+            startsByMap[action.fromMap] = list
+            anyStart = true
+            if goalMaps == nil or goalMaps[action.toMap] then
+                for i = 1, n do
+                    local d = Distance3(action.tx, action.ty, action.tz, gx[i], gy[i], gz[i])
+                    if d < rest then rest = d end
+                end
+            end
+        end
+    end
+    local all
+    local function startsOf(zone)
+        if not anyStart or rest == math.huge then return nil end
+        local entry = zone and N.index[zone.id]
+        local map = entry and entry.mapId
+        if map ~= nil then return startsByMap[map] end
+        if not all then
+            all = {}
+            for _, list in pairs(startsByMap) do
+                for i = 1, #list do all[#all + 1] = list[i] end
+            end
+        end
+        return all
+    end
+    local function fits(x, y, z, starts, budget)
+        if budget < 0 then return false end
+        local b2 = budget * budget
+        for i = 1, n do
+            local dx, dy, dz = x - gx[i], y - gy[i], z - gz[i]
+            if dx * dx + dy * dy + dz * dz <= b2 then return true end
+        end
+        if not starts then return false end
+        local left = budget - rest
+        if left < 0 then return false end
+        local l2 = left * left
+        for i = 1, #starts, 3 do
+            local dx, dy, dz = x - starts[i], y - starts[i + 1], z - starts[i + 2]
+            if dx * dx + dy * dy + dz * dz <= l2 then return true end
+        end
+        return false
+    end
+    return fits, startsOf
+end
+
 -- danger (optional, safety pass): { w = cost per yd of danger, excl = spawns of this route that do not count } adds w x danger of the link
--- to the cost of every land link (cost only grows: the straight-line heuristic stays admissible).
+-- to the cost of every land link (cost only grows: the straight-line heuristic stays admissible). WowVision (2026-11-26/27): limit = the
+-- largest length the caller accepts (a link to a waypoint from which no route fits is not followed: LengthBound); cap = the cost of a
+-- route the caller has already (the search stops above it).
 local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
     local targetMap = {}
     for _, entry in ipairs(goals) do
@@ -2291,6 +2430,16 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
     -- -k for part of a link up to or from a seam point (4.37; the link lies in the zone of the waypoint before, or of
     -- that virtual point), the action, or false for a seam
     local g, previous, via, startEntry = {}, {}, {}, {}
+    -- WowVision, speed (2026-11-26): a safety pass only counts when its route is at most danger.limit yd long (the
+    -- caller drops a longer candidate), so it does not follow a link to a waypoint whose length so far plus what any
+    -- route from there still walks (LengthBound, 2026-11-27) is longer. glen[id] = the length of the links walked to the
+    -- waypoint (seams, actions and partial links count 0: a lower bound, so no candidate that fits is cut). Without a
+    -- limit (every other pass) nothing changes. danger.cap: see the loop.
+    local limit = danger and danger.limit or nil
+    local cap = danger and danger.cap or nil
+    local glen = limit and {} or nil
+    local fits, startsOf
+    if limit then fits, startsOf = LengthBound(targetMap, footOnly) end
     local heap = HeapNew()
     local useStraightLine = N.actionCount == 0   -- cheap teleports make the straight line inadmissible
     -- WowVision, speed: the goals' positions in plain arrays and the estimate from a position, so a waypoint of a zone
@@ -2372,6 +2521,7 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
                 g[option.id] = cost
                 previous[option.id], via[option.id] = false, false
                 startEntry[option.id] = entry
+                if glen then glen[option.id] = 0 end
                 HeapPush(heap, cost + estimate(option.id), option.id, cost)
             end
         end
@@ -2397,6 +2547,7 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
         if new < (g[vid] or math.huge) then
             g[vid] = new
             previous[vid], via[vid] = from, edge
+            if glen then glen[vid] = glen[from] or 0 end
             HeapPush(heap, new + estimate(vid), vid, new)
         end
     end
@@ -2422,6 +2573,10 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
         local f, id, cost = HeapPop(heap)
         if not f then break end
         if f > bestSum or (f == bestSum and single) then break end
+        -- WowVision (2026-11-27): with the length limit a safety pass whose cheapest route is too long goes on past that
+        -- route's cost; the caller already has a route of cost `cap` in this pass's costs, and his pass without the limit
+        -- never searched past it, so this one stops there too
+        if cap and f > cap then break end
         if cost <= (g[id] or math.huge) then
             expansions = expansions + 1
             -- time slice (N.RouteJob): only inside a job's coroutine, never in a plain N.Route call
@@ -2451,6 +2606,8 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
                 local row = penalties and penalties[id]
                 local hostile = avoid and zone.hasFactions and HostileTable(zone, avoid.faction) or nil
                 local open = avoid and avoid.open
+                local lenHere = glen and (glen[id] or 0)
+                local lengthStarts = fits and startsOf(zone)
                 local onGoal, starts = zoneBound(zone)
                 -- safe routes (his /vn safety): the danger yards of the zone's links, only in a safety pass (nil otherwise,
                 -- so a plain search pays one test per link)
@@ -2465,11 +2622,15 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
                     if new < (g[vid] or huge) then
                         local group = hostile and hostile[v + 1]
                         if not (group ~= nil and not open[group]) then
-                            g[vid] = new
-                            previous[vid], via[vid] = id, k
                             local i = v + 1
-                            HeapPush(heap, new + (useStraightLine and estimateAt(zx[i], zy[i], zz[i], onGoal, starts) or 0),
-                                vid, new)
+                            local walked = lenHere and lenHere + llen[k]
+                            if not walked or fits(zx[i], zy[i], zz[i], lengthStarts, limit - walked) then
+                                g[vid] = new
+                                previous[vid], via[vid] = id, k
+                                if glen then glen[vid] = walked end
+                                HeapPush(heap, new + (useStraightLine and estimateAt(zx[i], zy[i], zz[i], onGoal, starts) or 0),
+                                    vid, new)
+                            end
                         end
                     end
                 end
@@ -2484,6 +2645,7 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
                             if new < (g[action.toNode] or math.huge) then
                                 g[action.toNode] = new
                                 previous[action.toNode], via[action.toNode] = id, action
+                                if glen then glen[action.toNode] = lenHere end
                                 HeapPush(heap, new + estimate(action.toNode), action.toNode, new)
                             end
                         end
@@ -2519,6 +2681,7 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
                                 if new < (g[seam[1]] or math.huge) then
                                     g[seam[1]] = new
                                     previous[seam[1]], via[seam[1]] = id, false
+                                    if glen then glen[seam[1]] = lenHere end
                                     HeapPush(heap, new + estimate(seam[1]), seam[1], new)
                                 end
                             end
@@ -2589,6 +2752,8 @@ local function Pass(starts, goals, road, penalties, footOnly, avoid, danger)
     return { path = path, edges = edges, length = length, cost = bestSum - first.extra - bestGoal.extra, total = bestSum,
         startBinding = first.binding, targetBinding = bestGoal.binding, expansions = expansions }
 end
+
+N.SearchPass = Pass             -- WowVision: tests and measurements
 
 -- Two passes: (a) comfort costs, (b) with the road factor 1/r; (b) wins when its geometric length is at most r x that
 -- of (a) (r = 1 + comfort/100, default 1.5; comfort 0 has no pass (b)). Start and target are bindings from N.Bind.
@@ -2744,16 +2909,29 @@ RouteSearch = function(startBinding, targetBinding, penalties, footOnly, startPo
         if danger > 0 then
             local limit = N.SAFETY_RATIO * a.length
             local road = pass == "b"
+            -- WowVision (2026-11-27): the cost of the chosen route without its danger (a safety pass's total holds w x danger)
+            local plain = chosen.total
             for _, weight in ipairs(N.DANGER_WEIGHTS) do
-                local candidate = Pass(starts, goals, road, penalties, footOnly, passAvoid, { w = weight, excl = excl })
+                -- the chosen route costs plain + weight x danger in this pass: the cheapest route costs no more (cap)
+                local cap = (plain + weight * danger) * (1 + 1e-9) + 1e-6
+                local candidate = Pass(starts, goals, road, penalties, footOnly, passAvoid,
+                    { w = weight, excl = excl, limit = limit, cap = cap })
                 if candidate and candidate.length <= limit then
                     local d = RouteDanger(candidate, excl)
                     if d < danger - 1e-6 or (d <= danger + 1e-6 and candidate.length < chosen.length - 1e-6) then
                         chosen, pass, danger = candidate, "s", d
+                        plain = candidate.total - weight * d
                     end
                 end
+                if danger <= 1e-6 then break end      -- nothing left to avoid
             end
         end
+    end
+    -- WowVision (2026-12-01): the yards each route really leads near monsters (RouteNearYards), for the player's message
+    local near, nearA
+    if dangerA ~= nil then
+        local excl = ExcludedSpawns(starts, goals, points)
+        near, nearA = RouteNearYards(chosen, excl), RouteNearYards(a, excl)
     end
     local from, to = chosen.startBinding, chosen.targetBinding
     local path = {}
@@ -2771,7 +2949,7 @@ RouteSearch = function(startBinding, targetBinding, penalties, footOnly, startPo
     end
     return { path = path, edges = chosen.edges, length = chosen.length, cost = chosen.cost, total = chosen.total, pass = pass,
         lengthA = a.length, lengthB = b and b.length or nil, expansions = chosen.expansions, outpost = outpost,
-        danger = danger, dangerA = dangerA,
+        danger = danger, dangerA = dangerA, near = near, nearA = nearA,
         startBinding = from, targetBinding = to, direct = chosen.direct }
 end
 

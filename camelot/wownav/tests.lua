@@ -2367,6 +2367,13 @@ if haveNetwork then
             t:assertTrue(asked > 0, "on: the spawns are read")
             t:assertTrue(safe.dangerA > 0, "the shortest route passes the spawns")
             t:assertTrue(safe.danger < safe.dangerA, "the safe route passes fewer of them")
+            -- the yards said to the player: each stretch once (the spawns lie on neighbouring waypoints, so their circles
+            -- overlap and the per-spawn sum is larger), never more than the route is long
+            t:assertTrue(safe.nearA > 0, "the shortest route has yards near the spawns")
+            t:assertTrue(safe.nearA < safe.dangerA, "overlapping circles count once")
+            t:assertTrue(safe.nearA <= safe.lengthA + 1e-6, "never more yards than the shortest route has")
+            t:assertTrue(safe.near <= safe.length + 1e-6 and safe.near <= safe.danger + 1e-6,
+                "the chosen route: within its length and its sum")
             t:assertTrue(safe.length <= N.SAFETY_RATIO * safe.lengthA + 1e-6, "within the factor")
             t:assertEqual(safe.pass, "s", "a safety pass won")
             -- the same answer inside a job, where the cache key carries the factor
@@ -2524,6 +2531,48 @@ if haveNetwork then
         end
     end
 
+    -- The length limit of a safety pass (Pass, danger.limit) is a lower bound also when the goal is a point on a link:
+    -- the length the result counts ends at the link's end waypoint, not at the point. With the limit at the length of
+    -- the cheapest route, that route is still found (2026-11-27: the straight line to the point cut it).
+    suite["safe routes: the length limit keeps a route that fits when the goal is a point on a link"] = function(t)
+        setup()
+        local zone = N.LoadZone(STORMWIND)
+        local from = STORMWIND * N.ZONE_BASE + 8390
+        local fx, fy = N.Position(from)
+        -- a long two-way link far from the start, its middle as the goal
+        local link
+        for k = 1, #zone.lu do
+            local u = zone.lu[k] + 1
+            if zone.ldir[k] == 0 and zone.llen[k] > 25 and zone.lflag[k] < 8
+                and math.sqrt((zone.x[u] - fx) ^ 2 + (zone.y[u] - fy) ^ 2) > 300 then
+                link = k
+                break
+            end
+        end
+        t:assertNotNil(link, "a long link in Stormwind")
+        local starts = { { binding = N.BindingFromId(from), extra = 0, rank = 1 } }
+        local goals = { { binding = N.BindingFromId(N.LinkpointNode(zone, link, 128)), extra = 0, rank = 1 } }
+        t:assertEqual(goals[1].binding.type, "link")
+        withSpawns(function()
+            return "none", {}
+        end, 30, { zone }, function()
+            for _, footOnly in ipairs({ false, true }) do
+                local plain = N.SearchPass(starts, goals, false, nil, footOnly, nil)
+                t:assertNotNil(plain, "a route to the point")
+                local limited = N.SearchPass(starts, goals, false, nil, footOnly, nil,
+                    { w = 0, excl = {}, limit = plain.length + 1e-6 })
+                t:assertNotNil(limited, "the route that fits is not cut")
+                t:assertTrue(math.abs(limited.length - plain.length) < 1e-6, "the same length")
+                t:assertTrue(limited.expansions <= plain.expansions, "never more waypoints searched")
+                local tight = N.SearchPass(starts, goals, false, nil, footOnly, nil,
+                    { w = 0, excl = {}, limit = plain.length * 0.9 })
+                t:assertNil(tight, "a limit below the shortest route: nothing fits")
+            end
+        end)
+    end
+
+    -- A spawn without a radius has the usual DANGER_RADIUS; of two duplicates (same name within DANGER_DEDUP) the larger
+    -- radius stays.
     suite["safe routes: a duplicate spawn keeps the larger radius"] = function(t)
         setup()
         local zone = N.LoadZone(STORMWIND)
