@@ -45,3 +45,12 @@ shipped[#shipped + 1] = { id = "wv:forever:wpl-slope-1", kind = "blocked", map =
     radius = 10, name = "Chillwind slope" }
 shipped[#shipped + 1] = { id = "wv:forever:wpl-bank-1", kind = "blocked", map = 0, x = 1450.0, y = -975.0, z = 57.0,
     radius = 8, name = "Chillwind bank" }
+-- The walk of 2026-12-01 12:22 (outpost avoidance off, safety 30): past the rock on its west side the route turned
+-- at waypoint 14220006450 (1156.1, -1233.4) onto the 76 yd link to 14220006591. A rock rises 4.2 yd within 0.7 yd of
+-- that link's start (waypoint 14220006509), and the ground falls 12 yd within 15 yd to the east into the pond. The
+-- player, facing the waypoint, slid along the rock into the pond (1179, -1212) and could not get out; the walk of
+-- 2026-11-26 fell in at the same place. The spot holds 6450 and the three waypoints beside it (6451, 6452, 6453).
+-- Offline the route from Chillwind Camp then goes west of the pond (6474 - 6480 - 6590 - 6591), 19 yd shorter, with
+-- the same danger.
+shipped[#shipped + 1] = { id = "wv:forever:wpl-pond-edge", kind = "blocked", map = 0, x = 1156.1, y = -1233.4,
+    z = 65.5, radius = 3, name = "Chillwind pond edge" }
