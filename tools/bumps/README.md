@@ -18,8 +18,9 @@ asked position is read in when needed.
 
 `map` and the positions are what `UnitPosition("player")` gives. `which`: nil every object, 0 the outdoor ones, a
 room id that room's. An object comes as a table: `x`, `y`, `halfLength`, `halfWidth`, `angle` (radians, the long
-axis), `name` (in the game's language), `room` (0 outdoors), `distance`. Footprints are boxes around the model (a
-tree's holds its crown): enough to tell that something stands in the way, not exact collision.
+axis), `name` (in the game's language), `room` (0 outdoors), `distance`. Footprints are boxes around the part of
+the model's collision mesh at body height (a tree's holds its trunk, not its crown): enough to tell that something
+stands in the way, not exact collision.
 
 ## Where the data comes from
 
@@ -34,9 +35,9 @@ The chain, from the game's files to the addon:
    from the model file names (the community listfile) with a word list per language.
    The zones without a surroundings export come from a **bump-only export** of the same tools
    (`tools/bumpzone.py`): every open-world zone of the client, only its objects, buildings, rooms and doorways (no
-   structures: outdoors the module then says a plain "wall"), the same format 4. It also writes each zone's chunk
-   mask and, for the zones of the surroundings data, their building obstacles until the next surroundings export
-   carries them (below).
+   structures: outdoors the module then says a plain "wall"), the same format 4, with each zone's chunk mask. It is
+   kept in the same public repository, in each client's `bumps/` folder (`zones/`, `masks/`); the game does not
+   load that folder, only this pack step reads it.
 2. **Pack** (`pack.lua`, here): keeps of each zone only what naming a bump needs and writes it as Lua into
    `mapdata/bumps/<client>/`, with a `data.xml` per client that `vanilla/`, `tbc/` and `camelot/modules.xml`
    include. Mists and Retail have no data yet: the module loads there and says nothing.
@@ -77,12 +78,13 @@ luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <bump-only 
 ```
 
 The first writes every client folder it finds; the second only reports stale or orphaned files and exits with 1
-when there are any (a data commit that changes no room or object leaves the files as they are). With `--extra`, the
-zones of the bump-only export are packed too (a zone the surroundings data has is taken from there), and from either
-source:
+when there are any (a data commit that changes no room or object leaves the files as they are). The zones of the
+bump-only export (`<client>/bumps/` of the surroundings data) are packed too; a zone the surroundings data has is
+taken from there. `--extra` names a fresh bump-only export instead (its `<client>/` folders), to try it before it is
+committed to the data repository. From either source:
 
-- `<client>/masks/<zone>.txt`: the zone's chunk mask (`chunks` above).
-- `<client>/obstacles/<zone>.txt` (extra source only): building obstacles for a zone whose surroundings file has none
+- `masks/<zone>.txt`: the zone's chunk mask (`chunks` above).
+- `obstacles/<zone>.txt` (bump-only export only): building obstacles for a zone whose surroundings file has none
   yet, per obstacle "x y halfLength halfWidth angle room" (tenths of a yard, degrees). Each is kept only where its
   centre lies on a floor box of its room (1 yd margin), which guards against rooms numbered otherwise.
 

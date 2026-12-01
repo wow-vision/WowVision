@@ -4,11 +4,12 @@
 -- The source is the WowVision_Surroundings data repository (format 4 zone files, generated offline from each
 -- client's own map files by the wv-surroundings tools); its folders era/, tbc/ and forever/ become the folders of
 -- the same name here. The output is plain Lua, one file per zone and a data.xml per client, kept in git.
--- A second source (--extra) holds bump-only exports of the zones the surroundings data does not have yet (the same
--- format 4, fewer parts: no structures); a zone in both is taken from the surroundings data. Either source may hold
--- <client>/masks/<zone>.txt, the map chunks that are the zone's (runs "row column count"): the packed zone then
--- carries them, and the module finds the zone of a spot by them instead of by its frame, which overlaps its
--- neighbours'.
+-- A second source holds the bump-only export of the zones the surroundings data does not have yet (the same
+-- format 4, fewer parts: no structures): the data repository's <client>/bumps/ folders, or the folder given with
+-- --extra (its <client>/ folders: a fresh export, before it is committed there). A zone in both is taken from the
+-- surroundings data. Either source may hold masks/<zone>.txt, the map chunks that are the zone's (runs "row column
+-- count"): the packed zone then carries them, and the module finds the zone of a spot by them instead of by its
+-- frame, which overlaps its neighbours'.
 --
 --   luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <folder>]            (from the repo root)
 --   luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <folder>] --check    (only report; exit 1 when stale)
@@ -293,7 +294,7 @@ local function packZone(text, origin, mask, obstacleText)
         end
     end
     -- the building obstacles (free-standing pieces of a building's own model in a room) of a zone whose
-    -- surroundings export does not carry them yet: the extra source's obstacles/<zone>.txt, per obstacle x, y, half
+    -- surroundings export does not carry them yet: the bump-only export's obstacles/<zone>.txt, per obstacle x, y, half
     -- length, half width (tenths of a yard), angle (degrees), room. Each is kept only where its centre lies on a
     -- floor box of its room (within OBSTACLE_MARGIN yd): the rooms are numbered by the same rule as the zone's,
     -- this guards against an export whose numbering differs.
@@ -418,10 +419,12 @@ end
 
 local stale, written = 0, 0
 for _, client in ipairs(CLIENTS) do
-    -- the zone files: the surroundings data's, then the extra source's that the surroundings data has not
+    -- the zone files: the surroundings data's, then the bump-only export's that the surroundings data has not
+    local main = source .. "/" .. client
+    local second = extra and (extra .. "/" .. client) or (main .. "/bumps")
     local files, from = {}, {}
-    for _, src in ipairs({ { source, "WowVision_Surroundings" }, extra and { extra, "bump-only export" } or nil }) do
-        for _, name in ipairs(listFiles(src[1] .. "/" .. client .. "/zones")) do
+    for _, src in ipairs({ { main, "WowVision_Surroundings " .. client }, { second, "bump-only export " .. client } }) do
+        for _, name in ipairs(listFiles(src[1] .. "/zones")) do
             if name:match("%.lua$") and not name:match("%-surfaces%.lua$") and not from[name] then
                 files[#files + 1] = name
                 from[name] = src
@@ -432,8 +435,8 @@ for _, client in ipairs(CLIENTS) do
     -- a zone's chunk mask from either source (the surroundings data's first)
     local function maskOf(name)
         local key = name:gsub("%.lua$", "")
-        for _, src in ipairs({ source, extra }) do
-            local text = read(src .. "/" .. client .. "/masks/" .. key .. ".txt")
+        for _, dir in ipairs({ main, second }) do
+            local text = read(dir .. "/masks/" .. key .. ".txt")
             if text then
                 return (text:gsub("%s+$", ""))
             end
@@ -448,9 +451,9 @@ for _, client in ipairs(CLIENTS) do
         local scripts = {}
         for _, name in ipairs(files) do
             local src = from[name]
-            local origin = src[2] .. " " .. client .. "/zones/" .. name
-            local obstacleText = extra and read(extra .. "/" .. client .. "/obstacles/" .. name:gsub("%.lua$", ".txt"))
-            local packed = packZone(read(src[1] .. "/" .. client .. "/zones/" .. name), origin, maskOf(name), obstacleText)
+            local origin = src[2] .. "/zones/" .. name
+            local obstacleText = read(second .. "/obstacles/" .. name:gsub("%.lua$", ".txt"))
+            local packed = packZone(read(src[1] .. "/zones/" .. name), origin, maskOf(name), obstacleText)
             if packed then
                 scripts[#scripts + 1] = '  <Script file="' .. name .. '" />'
                 local path = dir .. "/" .. name

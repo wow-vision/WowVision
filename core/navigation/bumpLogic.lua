@@ -768,8 +768,8 @@ end
 -- Questions other modules ask (a route avoiding objects, for one). The zone of the position is read in when
 -- needed; one zone so read is kept besides the one the bump module holds (zone.held), the one before is dropped.
 -- `which`: nil every object, 0 the outdoor ones, a room id that room's. Objects come as tables (bumpLogic.object)
--- with their `distance` in yards. Their footprints are boxes around the model (a tree's holds its crown): enough
--- to tell that something stands in the way, not exact collision. Names are in bumpLogic.locale (the bump module
+-- with their `distance` in yards. Their footprints are boxes around the model's collision mesh at body height (a
+-- tree's holds its trunk): enough to tell that something stands in the way, not exact collision. Names are in bumpLogic.locale (the bump module
 -- sets the game's), English by default.
 bumpLogic.locale = "enUS"
 local queried = nil
