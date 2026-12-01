@@ -40,7 +40,12 @@ bumpLogic.JUMP = 100 -- yd between two looks from which the player was moved (a 
 -- takes some microseconds.
 bumpLogic.BLOCK = 8
 
+-- The client's name list registered last (bumpLogic.addNames): a packed zone registered after it takes its names
+-- from it (the headless tests load all three clients' data, each folder's names.lua before its zones).
+local namesNow = nil
+
 function bumpLogic.addZone(zone)
+    zone._names = namesNow
     bumpLogic.zones[#bumpLogic.zones + 1] = zone
 end
 
@@ -136,12 +141,112 @@ local function blockOf(zone, r, c)
     return math.floor(r / b) * (math.floor(zone.cols / b) + 1) + math.floor(c / b)
 end
 
+-- The packed form (tools/bumps/compact.lua): a zone's data as one text, zlib-compressed and Base64-coded, and the
+-- client's names as one such list (bumpLogic.addNames). bumpLogic.inflate unpacks it: in the game C_EncodingUtil,
+-- offline tools/bumps/inflate.lua (the headless tests and tools set it).
+if C_EncodingUtil and C_EncodingUtil.DecompressString and Enum and Enum.CompressionMethod then
+    bumpLogic.inflate = function(packed)
+        local raw = C_EncodingUtil.DecodeBase64(packed)
+        return raw and C_EncodingUtil.DecompressString(raw, Enum.CompressionMethod.Zlib)
+    end
+end
+local NAME_LOCALES = { enUS = 1, deDE = 2, frFR = 3 }
+
+function bumpLogic.addNames(packed)
+    namesNow = packed and { packed = packed } or nil
+end
+
+-- Name n of a client's name list in a locale ("" where it has none; English is the fallback, as in localized). The
+-- list is unpacked when a zone first needs it and kept (about 0.1 MB).
+local function clientName(list, n, locale)
+    if list == nil then
+        return ""
+    end
+    if list.lines == nil then
+        list.lines = {}
+        for line in (bumpLogic.inflate(list.packed) or ""):gmatch("[^\n]+") do
+            list.lines[#list.lines + 1] = line
+        end
+    end
+    local entry, k = list.lines[n], NAME_LOCALES[locale]
+    if entry == nil or k == nil then
+        return ""
+    end
+    local i = 0
+    for part in (entry .. "\31"):gmatch("([^\31]*)\31") do
+        i = i + 1
+        if i == k then
+            return part
+        end
+    end
+    return ""
+end
+
+-- A packed zone's data in the plain form's fields (names as lists in English and `locale` only, objects as the flat
+-- list objectList). Measured (2026-12-01, offline with a native zlib like the game's): the largest Forever zone,
+-- 210 KB packed, unpacks in about 1 ms before it is read into tables as before (bumps.lua logs the game's times).
+local function readPacked(zone, locale)
+    local text = assert(bumpLogic.inflate, "no zlib decoder for the packed bump data")(zone.packed)
+    local src = {}
+    for field, value in (text or ""):gmatch("([^\t\n]+)\t([^\n]*)") do
+        src[field] = value
+    end
+    local wanted = { "enUS" }
+    if locale ~= "enUS" and NAME_LOCALES[locale] then
+        wanted[2] = locale
+    end
+    for _, field in ipairs({ "objectNames", "interiorNames", "interiorWalls", "structNames", "roomAreas" }) do
+        local lists = {}
+        for _, l in ipairs(wanted) do
+            lists[l] = {}
+        end
+        for i, n in ipairs(numbers(src[field])) do
+            for _, l in ipairs(wanted) do
+                lists[l][i] = n > 0 and clientName(zone._names, n, l) or ""
+            end
+        end
+        src[field] = lists
+    end
+    local template = tonumber(src.ofTemplate) or 0
+    if template > 0 then
+        src.ofTemplate = { enUS = clientName(zone._names, template, "enUS") }
+        local own = locale ~= "enUS" and clientName(zone._names, template, locale) or ""
+        if own ~= "" then
+            src.ofTemplate[locale] = own
+        end
+    else
+        src.ofTemplate = nil
+    end
+    src.waterStructs = numbers(src.waterStructs)
+    -- objects: groups of one room (room, count, then per object the steps in x and y, half length, half width,
+    -- angle, name), back to the flat list of x, y, half length, half width, angle, name, room
+    local v, list, i = numbers(src.objects), {}, 1
+    while i <= #v do
+        local room, count = v[i], v[i + 1]
+        i = i + 2
+        local x, y = 0, 0
+        for _ = 1, count do
+            x, y = x + v[i], y + v[i + 1]
+            local n = #list
+            list[n + 1], list[n + 2], list[n + 3], list[n + 4] = x, y, v[i + 2], v[i + 3]
+            list[n + 5], list[n + 6], list[n + 7] = v[i + 4], v[i + 5], room
+            i = i + 6
+        end
+    end
+    src.objectList = list
+    return src
+end
+
 -- Reads the zone's data into its index (zone._index): objects in the buckets of the blocks their footprint's circle
 -- touches, each with that box of cells; the buildings' frames, rooms and doorways; the structures' cells.
 -- `locale`: the game's (GetLocale()).
 function bumpLogic.unpack(zone, locale)
     if zone._index then
         return zone._index
+    end
+    local src = zone
+    if zone.packed then
+        src = readPacked(zone, locale)
     end
     local ix = {
         objects = {}, interiors = {}, rooms = {}, doorsOf = {}, neighbours = {}, struct = {}, waterStructs = {},
@@ -154,10 +259,10 @@ function bumpLogic.unpack(zone, locale)
     local or0, or1, oc0, oc1 = {}, {}, {}, {}
     ix.ox, ix.oy, ix.ohl, ix.ohw, ix.ocos, ix.osin, ix.oname, ix.oroom = ox, oy, ohl, ohw, ocos, osin, oname, oroom
     ix.or0, ix.or1, ix.oc0, ix.oc1 = or0, or1, oc0, oc1
-    local list = numbers(zone.objects)
+    local list = src.objectList or numbers(src.objects)
     local n = 0
     for i = 1, #list - 6, 7 do
-        local name = localized(zone.objectNames, locale, list[i + 5])
+        local name = localized(src.objectNames, locale, list[i + 5])
         if name then
             n = n + 1
             local x, y, hl, hw = list[i] / 10, list[i + 1] / 10, list[i + 2] / 10, list[i + 3] / 10
@@ -186,18 +291,18 @@ function bumpLogic.unpack(zone, locale)
         end
     end
 
-    list = numbers(zone.interiors)
+    list = numbers(src.interiors)
     for i = 1, #list - 6, 7 do
         local n = #ix.interiors + 1
         ix.interiors[n] = {
             ox = list[i], oy = list[i + 1], scale = list[i + 2], m00 = list[i + 3], m01 = list[i + 4],
-            m10 = list[i + 5], m11 = list[i + 6], name = localized(zone.interiorNames, locale, n),
-            wall = localized(zone.interiorWalls, locale, n),
+            m10 = list[i + 5], m11 = list[i + 6], name = localized(src.interiorNames, locale, n),
+            wall = localized(src.interiorWalls, locale, n),
         }
     end
 
     -- rooms: interior, hall map (the UI map of a hall the game calls outdoors, 0 none), the box values, the outline
-    list = numbers(zone.rooms)
+    list = numbers(src.rooms)
     local i = 1
     while i <= #list do
         local id = #ix.rooms + 1
@@ -205,7 +310,7 @@ function bumpLogic.unpack(zone, locale)
         if list[i + 1] ~= 0 then
             room.hallMap = list[i + 1]
             ix.hallMaps[room.hallMap] = true
-            room.area = localized(zone.roomAreas, locale, id)
+            room.area = localized(src.roomAreas, locale, id)
         end
         local nBoxes = list[i + 2]
         for k = 1, nBoxes do
@@ -220,7 +325,7 @@ function bumpLogic.unpack(zone, locale)
         ix.rooms[id] = room
     end
 
-    list = numbers(zone.doors)
+    list = numbers(src.doors)
     for k = 1, #list - 8, 9 do
         local door = {
             a = list[k], b = list[k + 1], interior = list[k + 2], x = list[k + 3], y = list[k + 4],
@@ -236,7 +341,7 @@ function bumpLogic.unpack(zone, locale)
     end
 
     -- structure cells as runs along a row: row, column, count (< 0: the columns go down), structure
-    list = numbers(zone.structCells)
+    list = numbers(src.structCells)
     for k = 1, #list - 3, 4 do
         local r, c, n, struct = list[k], list[k + 1], list[k + 2], list[k + 3]
         local step = n > 0 and 1 or -1
@@ -244,14 +349,14 @@ function bumpLogic.unpack(zone, locale)
             ix.struct[r * zone.cols + c + j * step] = struct
         end
     end
-    for _, struct in ipairs(zone.waterStructs or {}) do
+    for _, struct in ipairs(src.waterStructs or {}) do
         ix.waterStructs[struct] = true
     end
     ix.structNames = {}
-    for k in pairs(zone.structNames and zone.structNames.enUS or {}) do
-        ix.structNames[k] = localized(zone.structNames, locale, k)
+    for k in pairs(src.structNames and src.structNames.enUS or {}) do
+        ix.structNames[k] = localized(src.structNames, locale, k)
     end
-    ix.ofTemplate = zone.ofTemplate and (zone.ofTemplate[locale] or zone.ofTemplate.enUS) or nil
+    ix.ofTemplate = src.ofTemplate and (src.ofTemplate[locale] or src.ofTemplate.enUS) or nil
 
     zone._index = ix
     return ix

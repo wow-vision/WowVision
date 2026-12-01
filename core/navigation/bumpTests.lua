@@ -389,6 +389,51 @@ testRunner:addSuite("BumpLogic", {
     end,
 })
 
+-- The packed form (tools/bumps/compact.lua): offline only, the game has no dofile. The text goes in unpacked (the
+-- decoder swapped for one that hands it back as it is), so this checks the format, not zlib.
+if dofile then
+    local compact = dofile("tools/bumps/compact.lua")
+    testRunner:addSuite("BumpPacked", {
+        ["a packed zone reads back like its plain form, in every locale"] = function(t)
+            local inflate = bumpLogic.inflate
+            bumpLogic.inflate = function(text)
+                return text
+            end
+            local names = compact.newNames()
+            for _, locale in ipairs({ "enUS", "deDE", "frFR" }) do
+                local plain = makeZone(locale)
+                local packed = { key = "test", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50 }
+                packed.packed = compact.payload(plain, names)
+                packed._names = { packed = names:text() }
+                local a, b = plain._index, bumpLogic.unpack(packed, locale)
+                local function objects(ix)
+                    local out = {}
+                    for i = 1, #ix.ox do
+                        out[i] = table.concat({ ix.ox[i], ix.oy[i], ix.ohl[i], ix.ohw[i], ix.ocos[i], ix.osin[i],
+                            tostring(ix.oname[i]), ix.oroom[i] }, " ")
+                    end
+                    table.sort(out)
+                    return table.concat(out, "|")
+                end
+                t:assertEqual(objects(b), objects(a))
+                t:assertEqual(#b.rooms, #a.rooms)
+                for id, room in ipairs(a.rooms) do
+                    t:assertEqual(b.rooms[id].area, room.area)
+                    t:assertEqual(table.concat(b.rooms[id].boxes, " "), table.concat(room.boxes, " "))
+                end
+                for i, f in ipairs(a.interiors) do
+                    t:assertEqual(b.interiors[i].name, f.name)
+                    t:assertEqual(b.interiors[i].wall, f.wall)
+                end
+                t:assertEqual(b.structNames[1], a.structNames[1])
+                t:assertEqual(b.ofTemplate, a.ofTemplate)
+                t:assertTrue(b.waterStructs[2] == true)
+            end
+            bumpLogic.inflate = inflate
+        end,
+    })
+end
+
 -- The packed data itself (mapdata/bumps; the headless runner loads every client's, the game its own): every zone
 -- reads back, its rooms and doorways point at what exists, and a player pushing at an object finds it.
 testRunner:addSuite("BumpData", {

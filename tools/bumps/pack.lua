@@ -3,7 +3,8 @@
 -- buildings' room floors, outlines and doorways, and the structures' floor cells (gates, city walls, bridges).
 -- The source is the WowVision_Surroundings data repository (format 4 zone files, generated offline from each
 -- client's own map files by the wv-surroundings tools); its folders era/, tbc/ and forever/ become the folders of
--- the same name here. The output is plain Lua, one file per zone and a data.xml per client, kept in git.
+-- the same name here. The output, kept in git: one Lua file per zone with its data compressed (the packed form,
+-- tools/bumps/compact.lua; deflate.py compresses, inflate.lua checks), the client's names.lua and a data.xml.
 -- A second source holds the bump-only export of the zones the surroundings data does not have yet (the same
 -- format 4, fewer parts: no structures): the data repository's <client>/bumps/ folders, or the folder given with
 -- --extra (its <client>/ folders: a fresh export, before it is committed there). A zone in both is taken from the
@@ -75,6 +76,35 @@ local function read(path)
     f:close()
     -- (git may check the files out with Windows line endings: compared without them)
     return (text:gsub("\r\n", "\n"))
+end
+
+local compact = dofile("tools/bumps/compact.lua")
+local inflate = dofile("tools/bumps/inflate.lua")
+
+-- Compresses the texts of jobs ({ path, text, ... }) with tools/bumps/deflate.py (LuaJIT has no zlib): the Base64
+-- results in the same order. The Python launcher: WV_PYTHON, else py on Windows, python3 elsewhere.
+local function deflate(dir, jobs)
+    local inPath, outPath = dir .. "/.deflate-in.tmp", dir .. "/.deflate-out.tmp"
+    local f = assert(io.open(inPath, "wb"))
+    for _, job in ipairs(jobs) do
+        f:write(#job[2], "\n", job[2])
+    end
+    f:close()
+    local python = os.getenv("WV_PYTHON") or (windows and "py" or "python3")
+    local command = python .. ' tools/bumps/deflate.py "' .. inPath .. '" "' .. outPath .. '"'
+    local ok = os.execute(command)
+    assert(ok == 0 or ok == true, "the compression failed: " .. command)
+    local out = {}
+    for line in io.lines(outPath) do
+        out[#out + 1] = line:gsub("\r$", "")
+    end
+    os.remove(inPath)
+    os.remove(outPath)
+    assert(#out == #jobs, "the compression returned " .. #out .. " of " .. #jobs .. " texts")
+    for i, packed in ipairs(out) do
+        assert(inflate(packed) == jobs[i][2], "the compression of " .. jobs[i][1] .. " does not unpack to its text")
+    end
+    return out
 end
 
 -- A plain JSON decoder (objects, arrays, strings, numbers, true, false, null): enough for the zone files.
@@ -448,27 +478,56 @@ for _, client in ipairs(CLIENTS) do
         if not check then
             mkdir(dir)
         end
-        local scripts = {}
+        -- the plain form of every zone first (the client's name list takes the names of all of them), then the packed
+        -- files: a file counts as up to date when its plain lines and its unpacked text are what they would be now
+        -- (zlib builds may differ in their bytes, not in what they unpack to)
+        local scripts, plains, payloads = { '  <Script file="names.lua" />' }, {}, {}
+        local names = compact.newNames()
         for _, name in ipairs(files) do
             local src = from[name]
             local origin = src[2] .. "/zones/" .. name
             local obstacleText = read(second .. "/obstacles/" .. name:gsub("%.lua$", ".txt"))
-            local packed = packZone(read(src[1] .. "/zones/" .. name), origin, maskOf(name), obstacleText)
-            if packed then
+            local plain = packZone(read(src[1] .. "/zones/" .. name), origin, maskOf(name), obstacleText)
+            if plain then
                 scripts[#scripts + 1] = '  <Script file="' .. name .. '" />'
-                local path = dir .. "/" .. name
-                if read(path) ~= packed then
-                    stale = stale + 1
-                    if check then
-                        print("stale: " .. path)
-                    else
-                        local f = assert(io.open(path, "wb"))
-                        f:write(packed)
-                        f:close()
-                        written = written + 1
-                        print(string.format("%s: %d KB", path, math.floor(#packed / 1024 + 0.5)))
-                    end
+                plains[name] = plain
+                payloads[name] = compact.payload(compact.load(plain), names)
+            end
+        end
+        local todo = {} -- { path, text, make(packed) -> file text }
+        local function want(path, around, payload, make)
+            local old = read(path)
+            if old then
+                local oldAround, oldPacked = compact.split(old)
+                if oldAround == around and oldPacked and inflate(oldPacked) == payload then
+                    return
                 end
+            end
+            stale = stale + 1
+            if check then
+                print("stale: " .. path)
+            else
+                todo[#todo + 1] = { path, payload, make }
+            end
+        end
+        want(dir .. "/names.lua", compact.split(compact.namesFile("")), names:text(), compact.namesFile)
+        for _, name in ipairs(files) do
+            if plains[name] then
+                local make = function(packed)
+                    return compact.zoneFile(plains[name], packed)
+                end
+                want(dir .. "/" .. name, compact.split(make("")), payloads[name], make)
+            end
+        end
+        if #todo > 0 then
+            for i, job in ipairs(deflate(dir, todo)) do
+                local path, text = todo[i][1], todo[i][3](job)
+                local f = assert(io.open(path, "wb"))
+                f:write(text)
+                f:close()
+                written = written + 1
+                print(string.format("%s: %d KB (%d KB unpacked)", path, math.floor(#text / 1024 + 0.5),
+                    math.floor(#todo[i][2] / 1024 + 0.5)))
             end
         end
         -- a zone file whose source is gone (named; removed when writing)

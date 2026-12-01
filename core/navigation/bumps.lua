@@ -59,6 +59,22 @@ end
 
 bumpLogic.locale = locale()
 
+-- How long reading a zone in took (unpacking the packed text and building its tables), to check the cost in the
+-- game: WowVisionDump.bumpsUnpack, the last UNPACK_KEPT lines "<date time> <zone> <ms>".
+local UNPACK_KEPT = 50
+local function recordUnpack(key, ms)
+    WowVisionDump = WowVisionDump or {}
+    local list = WowVisionDump.bumpsUnpack
+    if type(list) ~= "table" then
+        list = {}
+        WowVisionDump.bumpsUnpack = list
+    end
+    list[#list + 1] = string.format("%s %s %.1f", date("%Y-%m-%d %H:%M:%S"), key, ms)
+    while #list > UNPACK_KEPT do
+        table.remove(list, 1)
+    end
+end
+
 local function setZone(found)
     if found == zone then
         return
@@ -71,7 +87,9 @@ local function setZone(found)
     tracker:reset()
     if found then
         found.held = true
+        local started = debugprofilestop()
         bumpLogic.unpack(found, bumpLogic.locale)
+        recordUnpack(found.key, debugprofilestop() - started)
     end
 end
 
