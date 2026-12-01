@@ -1,4 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <Script file="names.lua" />
   <Script file="deeprun.lua" />
   <Script file="dunmorogh.lua" />
   <Script file="elwynn.lua" />

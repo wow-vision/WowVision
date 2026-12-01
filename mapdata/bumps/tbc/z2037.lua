@@ -2,39 +2,6 @@
 WowVision.bumpLogic.addZone({
     key = "z2037", label = "Quel'thalas", map = 0, top = 4766.666, left = -733.334, cell = 4.1666667, rows = 464, cols = 1376,
     roomsId = 124,
-    objects = "42801 -26927 101 84 157 1 0 43147 -27954 69 62 174 1 0 43219 -27841 40 36 22 1 0 42913 -27781 38 28 38 1 0 42782 -27094 29 24 130 1 0 42535 -29238 21 19 126 1 0 43223 -28708 50 15 42 2 0 43140 -28597 50 16 39 2 0 43037 -27979 26 20 15 1 0 42958 -27821 22 18 131 1 0 43089 -28031 20 15 55 1 0 43259 -27921 15 11 25 1 0 42724 -27683 9 9 90 3 0 42799 -27828 9 8 90 3 0 43081 -28598 23 8 37 4 0 43166 -28536 23 8 41 4 0 42749 -27857 9 9 90 5 0 41993 -27900 74 64 129 1 0 42239 -28770 31 28 140 1 0 42092 -27808 25 22 152 1 0 42305 -28740 21 18 45 1 0 42571 -29276 16 15 141 1 0 42102 -27893 15 14 15 1 0 42321 -28780 14 10 165 1 0 35810 -44279 21 19 24 1 0 35965 -45456 12 12 10 1 0 36147 -43632 48 42 106 1 0 35536 -44207 20 19 88 1 0 35600 -44127 12 12 31 1 0 36016 -45519 9 6 10 1 0 36089 -45246 14 14 164 1 0 35960 -44954 8 8 56 1 0 36077 -43747 14 12 105 1 0 36329 -44275 11 11 133 1 0 36265 -44370 9 9 106 1 0 36021 -43671 9 8 105 1 0 35858 -44245 6 5 24 1 0 36118 -45325 6 6 107 1 0 36296 -43643 12 10 106 1 0 35983 -44921 6 5 146 1 0",
-    objectNames = {
-        enUS = { "tree", "gate", "lamp post", "bench", "table" },
-        deDE = { "Baum", "Tor", "Laternenpfahl", "Bank", "Tisch" },
-        frFR = { "arbre", "porte", "réverbère", "banc", "table" },
-    },
-    interiors = "",
-    interiorNames = {
-        enUS = {  },
-        deDE = {  },
-        frFR = {  },
-    },
-    interiorWalls = {
-        enUS = {  },
-        deDE = {  },
-        frFR = {  },
-    },
-    rooms = "",
-    roomAreas = {
-
-    },
-    doors = "",
-    structCells = "",
-    waterStructs = {  },
-    structNames = {
-        enUS = {  },
-        deDE = {  },
-        frFR = {  },
-    },
-    ofTemplate = {
-        enUS = "%s of %s",
-        deDE = "%s, %s",
-        frFR = "%s, %s",
-    },
     chunks = "86 -189 4 87 -190 5 88 -191 9 89 -191 10 90 -192 12 91 -192 14 92 -192 15 93 -192 17 93 -36 4 94 -193 19 94 -37 6 95 -192 19 95 -38 8 96 -191 21 96 -39 12 97 -191 32 97 -78 57 98 -190 31 98 -78 56 99 -190 31 99 -79 57 100 -190 32 100 -80 58 101 -190 33 101 -83 60 102 -189 32 102 -83 59 103 -188 32 103 -86 62 104 -187 32 104 -89 64 105 -185 30 105 -93 60 106 -182 28 106 -95 61 107 -177 24 107 -136 5 107 -95 56 108 -176 23 108 -143 14 108 -95 54 109 -175 23 109 -145 16 109 -95 53 110 -175 47 110 -95 50 111 -175 48 111 -95 49 112 -174 47 112 -95 46 113 -174 123 114 -174 118 115 -174 117 116 -174 116 117 -174 115 118 -174 112 119 -172 108 120 -171 105 121 -168 97 122 -166 94 123 -163 90 124 -161 87 125 -156 80 126 -155 77 127 -154 76 128 -153 75 129 -150 72 130 -148 57 130 -86 8 131 -145 53 131 -85 6 132 -143 50 132 -83 3 133 -140 46 134 -140 43 135 -140 41 136 -140 38 137 -139 27 137 -108 4 138 -138 25 139 -137 23 140 -134 19 141 -132 13 142 -129 9 143 -127 6",
+    packed = "eNpNUsGu00AMPLdf4R+ItN6117tHxJ0LSJwLBOmhlqC2iN9nxkkRatTEs2PveOzty4/16/NxKmJFmnvrspjVElKL6JQxRKWbDESVT1MAVYss6hUfJFUDZkOaSRffQy1VliiogJ93IC6Ll3qUQQFwcNI8c9RIaQ2cOWQCSwYOhjGGjOIEoC9waHsRQvhY1OZMEE/n9XWCxzIsFDugfTbKNGbyOoWAJRrrzwNCe1HjpbC8RPUGQPNBSBm8pbdwCaM/yvoCEROmwALQYQ9tkGVApae0lNsCUASvqmjL2Gfv0kq6CXnJ4hxKJuG/e5puwHwcpmtNceChAdDzCg5HHQodrbKrialS0KLQeQDOlqI3esJZtZxF0ApLq/ckvKhfZVB5pF+V3ZjgRkjnvVRLoWwYYW4HfMdygNJziajdIL1zUxrKwwDLpYjj3HOyitnDB2e/0sCVgLNNOsaI6pFbhdI+6l4H3RoWCATP7e2pAtgyUNqzNGZdeRIjUonSDD1vufYfLrf1cYp0D3KxJ/389vO53t+2+372L/x8uV4RPp7336+8833bbu/u6+U/2oHi9W3LaE94v2b2nwtYHxNBtH3/tN5+XYGd1P8Cl7S4Tw==",
 })
