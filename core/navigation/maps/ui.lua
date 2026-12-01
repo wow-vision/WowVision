@@ -88,6 +88,12 @@ local function ensureData(screen)
         if row ~= nil then
             wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
         end
+        -- a destination of its own at the same place (a custom point opened from its list) is not listed twice
+        for id, other in pairs(screen._waypoints) do
+            if other.virtual and other.x == target.x and other.y == target.y then
+                screen._waypoints[id] = nil
+            end
+        end
         screen._waypoints[TARGET_ID] = wp
         screen._target = wp
         screen._destIndex = 1
@@ -101,6 +107,43 @@ local function ensureData(screen)
     end
     screen._direct = false
     return true
+end
+
+-- Locales that write 1,5 rather than 1.5 (the speech engine reads a point there as the word "point").
+local DECIMAL_COMMA = { frFR = true, deDE = true, esES = true, itIT = true, ptBR = true, ruRU = true }
+
+-- A typed coordinate as said back: at most two decimals, the locale's decimal mark.
+local function coordinateText(value)
+    local text = string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", "")
+    if GetLocale ~= nil and DECIMAL_COMMA[GetLocale()] then
+        text = text:gsub("%.", ",")
+    end
+    return text
+end
+
+-- Coordinates typed into the search (mapCoordinates.parse: map percent of the player's zone, "world x y", a guide's
+-- "/way x y"): a destination of their own that heads the list, named with the numbers as understood, so a wrong
+-- reading is heard at once. Nil when the text is no coordinates or the game gives no position for them.
+local function coordinateRow(screen)
+    local coords = WowVision.mapCoordinates
+    if coords == nil or screen._search == "" then
+        return nil
+    end
+    local mode, a, b = coords.parse(screen._search)
+    if mode == nil then
+        return nil
+    end
+    local x, y = a, b
+    if mode == "map" then
+        x, y = coords.toWorld(a, b)
+        if x == nil then
+            return nil
+        end
+    end
+    local name = string.format(L["Coordinates %s, %s"], coordinateText(a), coordinateText(b))
+    local wp = { n = name, x = x, y = y, virtual = true, coordinates = true }
+    local dx, dy = x - screen._px, y - screen._py
+    return { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) }
 end
 
 -- The destination list: every continent waypoint matching the search,
@@ -145,6 +188,11 @@ local function allDestinations(screen)
         local dx = target.x - screen._px
         local dy = target.y - screen._py
         table.insert(found, 1, { waypoint = target, distance = math.sqrt(dx * dx + dy * dy) })
+    end
+    -- typed coordinates head the list, before the window's own target
+    local typed = coordinateRow(screen)
+    if typed ~= nil then
+        table.insert(found, 1, typed)
     end
     screen._destinations = found
     return found

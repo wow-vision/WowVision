@@ -637,11 +637,14 @@ if haveNetwork then
         local entries = catalog.entryPoints(N, C, 0, x, y, catalog.ENTRY_COUNT, { german = false })
         t:assertEqual(#entries, catalog.ENTRY_COUNT)
         t:assertTrue(sorted(entries), "nearest first")
-        local auto, beyond = 0, false
+        local auto, beyond, floors = 0, false, {}
         for _, e in ipairs(entries) do
-            if e.nodeId ~= nil then
+            if e.nodeId ~= nil and e.distance > catalog.ENTRY_NEAR then
+                -- beyond the waypoints beside him only one of each other floor (catalog.ENTRY_FLOORS)
+                t:assertTrue(e.distance <= catalog.ENTRY_FLOOR_RADIUS, "another floor nearby")
+                floors[#floors + 1] = e
+            elseif e.nodeId ~= nil then
                 auto = auto + 1
-                t:assertTrue(e.distance <= catalog.ENTRY_NEAR, "without the setting only the waypoints beside him")
                 t:assertNotNil(e.n:find("^Auto, height %-?%d+$"), "an automatic waypoint says its height: " .. e.n)
             else
                 t:assertNotNil(e.tid, "a target of the catalogue")
@@ -651,6 +654,15 @@ if haveNetwork then
             end
         end
         t:assertEqual(auto, #near, "every waypoint within the radius is listed")
+        t:assertTrue(#floors <= catalog.ENTRY_FLOORS, "at most ENTRY_FLOORS other floors")
+        for i, e in ipairs(floors) do
+            for _, p in ipairs(near) do
+                t:assertTrue(math.abs(e.z - p.z) > catalog.FLOOR_GAP, "another floor than the waypoints beside him")
+            end
+            for j = 1, i - 1 do
+                t:assertTrue(math.abs(e.z - floors[j].z) > catalog.FLOOR_GAP, "one waypoint per floor")
+            end
+        end
         t:assertTrue(beyond, "the rest of the list is targets farther away")
         local withAuto = catalog.entryPoints(N, C, 0, x, y, catalog.ENTRY_COUNT, { showAuto = true, german = false })
         t:assertEqual(#withAuto, catalog.ENTRY_COUNT)
@@ -2397,6 +2409,251 @@ if haveNetwork then
         t:assertTrue(#list > 100, "Elwynn has monster spawns")
         t:assertEqual(type(list[1].x), "number")
         t:assertEqual(type(list[1].name), "string")
+    end
+
+    suite["safe routes: the danger table built in the background equals the one built at once"] = function(t)
+        setup()
+        t:assertTrue(#zoneRows(ELWYNN) > 0, "Elwynn's catalogue is active")
+        local zone = N.LoadZone(ELWYNN)
+        local safety = N.safety
+        local ok, err = pcall(function()
+            N.SetSafety(0)
+            t:assertNil(N.BuildDangerInSteps(ELWYNN, 1, function() return 0 end), "safe routes off: nothing to build")
+            N.SetSafety(30)
+            N.dangerGen = N.dangerGen + 1
+            zone.danger = nil
+            local whole = N.ZoneDanger(zone)
+            local wholeLen, count = {}, 0
+            for k, yards in pairs(whole.len) do
+                wholeLen[k] = yards
+                count = count + 1
+            end
+            t:assertTrue(count > 1000, "Elwynn has dangerous links")
+            -- again, in slices: a clock that runs out after every check
+            N.dangerGen = N.dangerGen + 1
+            zone.danger = nil
+            local clock, steps = 0, 0
+            local function tick()
+                clock = clock + 1
+                return clock
+            end
+            while N.BuildDangerInSteps(ELWYNN, 1, tick) == false do
+                steps = steps + 1
+                t:assertTrue(steps < 100000, "the build ends")
+            end
+            t:assertTrue(steps > 10, "it took many slices")
+            local sliced = zone.danger
+            local same = true
+            for k, yards in pairs(wholeLen) do
+                if sliced.len[k] ~= yards then same = false end
+            end
+            for k in pairs(sliced.len) do
+                if wholeLen[k] == nil then same = false end
+            end
+            t:assertTrue(same, "the same danger yards on every link")
+            t:assertTrue(N.ZoneDanger(zone) == sliced, "the search uses the background table")
+            -- a half-done table is finished by the search that needs it
+            N.dangerGen = N.dangerGen + 1
+            zone.danger = nil
+            clock = 0
+            t:assertEqual(N.BuildDangerInSteps(ELWYNN, 1, tick), false, "one slice leaves work")
+            local finished = N.ZoneDanger(zone)
+            local all = true
+            for k, yards in pairs(wholeLen) do
+                if finished.len[k] ~= yards then all = false end
+            end
+            t:assertTrue(all, "the search finished the table")
+        end)
+        N.SetSafety(safety)
+        N.dangerGen = N.dangerGen + 1
+        zone.danger = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+    -- A spawn may bring its own danger radius (spawn.radius); without one it keeps DANGER_RADIUS.
+    suite["safe routes: a spawn's own radius widens its danger"] = function(t)
+        setup()
+        t:assertTrue(#zoneRows(ELWYNN) > 0, "Elwynn's catalogue is active")
+        local zone = N.LoadZone(ELWYNN)
+        local saved = { N.DangerSource, N.safety }
+        local ok, err = pcall(function()
+            N.SetSafety(30)
+            local function yards()
+                N.dangerGen = N.dangerGen + 1
+                zone.danger = nil
+                local danger = N.ZoneDanger(zone)
+                local sum = 0
+                for _, y in pairs(danger.len) do
+                    sum = sum + y
+                end
+                return sum, danger
+            end
+            local plain, before = yards()
+            t:assertEqual(before.maxRadius, N.DANGER_RADIUS, "no spawn radius: the usual one")
+            local WIDE = 45
+            N.DangerSource = function(zoneId)
+                local token, list = saved[1](zoneId)
+                local wide = {}
+                for i, spawn in ipairs(list or {}) do
+                    local copy = {}
+                    for k, v in pairs(spawn) do
+                        copy[k] = v
+                    end
+                    copy.radius = WIDE
+                    wide[i] = copy
+                end
+                return { wide = token }, wide
+            end
+            local wideSum, after = yards()
+            t:assertEqual(after.maxRadius, WIDE)
+            t:assertTrue(wideSum > plain * 1.5, "the wider radius endangers more of the links")
+        end)
+        N.DangerSource = saved[1]
+        N.SetSafety(saved[2])
+        N.dangerGen = N.dangerGen + 1
+        zone.danger = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+    -- Runs fn with N.DangerSource = source (a function(zoneId) -> token, spawns) and safe routes at `safety`; puts back
+    -- the source, the factor and the danger tables of `zones` afterwards.
+    local function withSpawns(source, safety, zones, fn)
+        local saved = { N.DangerSource, N.safety }
+        N.DangerSource = source
+        N.SetSafety(safety)
+        N.dangerGen = N.dangerGen + 1
+        local ok, err = pcall(fn)
+        N.DangerSource = saved[1]
+        N.SetSafety(saved[2])
+        N.dangerGen = N.dangerGen + 1
+        for _, zone in ipairs(zones) do
+            zone.danger = nil
+        end
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    suite["safe routes: a duplicate spawn keeps the larger radius"] = function(t)
+        setup()
+        local zone = N.LoadZone(STORMWIND)
+        local x, y, z = N.Position(STORMWIND * N.ZONE_BASE + 8390)
+        local spawns = {
+            { x = x, y = y, z = z, name = "plain" },
+            { x = x + 400, y = y, z = z, name = "twice", radius = 20 },
+            { x = x + 401, y = y, z = z, name = "twice", radius = 45 },
+        }
+        withSpawns(function()
+            return spawns, spawns
+        end, 30, { zone }, function()
+            local danger = N.ZoneDanger(zone)
+            t:assertEqual(danger.count, 2, "the duplicate counts once")
+            t:assertEqual(danger.sr[1], N.DANGER_RADIUS)
+            t:assertEqual(danger.sr[2], 45, "the larger radius of the two")
+            t:assertEqual(danger.maxRadius, 45)
+        end)
+    end
+
+    -- A wide spawn lies in several grid cells but counts once per link: the table equals the sum over all spawns.
+    suite["safe routes: a wide spawn counts once on every link it reaches"] = function(t)
+        setup()
+        local zone = N.LoadZone(ELWYNN)
+        local spawns = {}
+        for i, radius in ipairs({ 20, 45, 100, 33, 61 }) do
+            local x, y, z = N.Position(ELWYNN * N.ZONE_BASE + i * 997)
+            spawns[#spawns + 1] = { x = x, y = y, z = z, name = "Spawn " .. i, radius = radius }
+        end
+        withSpawns(function()
+            return spawns, spawns
+        end, 30, { zone }, function()
+            local danger = N.ZoneDanger(zone)
+            -- the yards of each link, spawn by spawn (the same clip as the table: horizontal, DANGER_DZ at the nearest point)
+            local function clip(k, s)
+                local u, v = zone.lu[k] + 1, zone.lv[k] + 1
+                local x1, y1, z1, x2, y2, z2 = zone.x[u], zone.y[u], zone.z[u], zone.x[v], zone.y[v], zone.z[v]
+                local dx, dy = x2 - x1, y2 - y1
+                local a = dx * dx + dy * dy
+                if a <= 1e-9 then return 0 end
+                local px, py = x1 - s.x, y1 - s.y
+                local b = dx * px + dy * py
+                local disc = b * b - a * (px * px + py * py - s.radius * s.radius)
+                if disc <= 0 then return 0 end
+                local r = math.sqrt(disc)
+                local t1, t2 = math.max(0, (-b - r) / a), math.min(1, (-b + r) / a)
+                if t2 <= t1 then return 0 end
+                local tn = math.min(1, math.max(0, -b / a))
+                if math.abs(z1 + (z2 - z1) * tn - s.z) > N.DANGER_DZ then return 0 end
+                return (t2 - t1) * math.sqrt(a)
+            end
+            local same, reached = true, 0
+            for k = 1, #zone.lu do
+                local sum = 0
+                for _, s in ipairs(spawns) do
+                    sum = sum + clip(k, s)
+                end
+                local yards = danger.len[k] or 0
+                if sum > 0 then reached = reached + 1 end
+                if math.abs(yards - sum) > 1e-6 then same = false end
+            end
+            t:assertTrue(reached > 50, "the spawns reach many links")
+            t:assertTrue(same, "every link: the sum over the spawns, each once")
+        end)
+    end
+
+    -- The spawns at the start or the target of a route do not count for it: those within DANGER_RADIUS of the point, also
+    -- when their own radius is wider (a wide spawn still counts for a route that starts in its outer ring).
+    suite["safe routes: a wide spawn is left out only when the start stands at it"] = function(t)
+        setup()
+        local zone = N.LoadZone(STORMWIND)
+        local from, to = STORMWIND * N.ZONE_BASE + 8390, STORMWIND * N.ZONE_BASE + 2959
+        local x, y, z = N.Position(from)
+        local spawns = {}
+        withSpawns(function()
+            return spawns[1], spawns      -- the token: the spawn, so a new one builds a new table
+        end, 30, { zone }, function()
+            -- 30 yd from the start with 45 yd: outside the 20 yd of "at the start", so it endangers the route
+            spawns[1] = { x = x + 30, y = y, z = z, name = "ring", radius = 45 }
+            N.dangerGen = N.dangerGen + 1
+            local ring = N.RouteIds(from, to)
+            t:assertNotNil(ring)
+            t:assertTrue(ring.dangerA > 0, "a spawn 30 yd away with 45 yd counts")
+            -- 10 yd from the start: the start stands at it, so it does not count, whatever its radius
+            spawns[1] = { x = x + 10, y = y, z = z, name = "camp", radius = 45 }
+            N.dangerGen = N.dangerGen + 1
+            local camp = N.RouteIds(from, to)
+            t:assertEqual(camp.dangerA, 0, "a spawn at the start does not count")
+        end)
+    end
+
+    -- Inside a job, a danger table is built in slices (the job yields between them); outside one at once.
+    suite["safe routes: inside a job the danger table is built in slices"] = function(t)
+        setup()
+        t:assertTrue(#zoneRows(ELWYNN) > 0, "Elwynn's catalogue is active")
+        local zone = N.LoadZone(ELWYNN)
+        withSpawns(N.DangerSource, 30, { zone }, function()
+            local whole = N.ZoneDanger(zone)
+            local wholeLen = {}
+            for k, yards in pairs(whole.len) do
+                wholeLen[k] = yards
+            end
+            N.dangerGen = N.dangerGen + 1
+            zone.danger = nil
+            local danger, _, slices = runJob(N.Job(function()
+                return N.ZoneDanger(zone)
+            end))
+            t:assertTrue(slices > 10, "the job took many slices")
+            t:assertNil(danger.nextLink, "the table is done")
+            local same = true
+            for k, yards in pairs(wholeLen) do
+                if danger.len[k] ~= yards then same = false end
+            end
+            for k in pairs(danger.len) do
+                if wholeLen[k] == nil then same = false end
+            end
+            t:assertTrue(same, "the same danger yards as built at once")
+        end)
     end
 end
 
