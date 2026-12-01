@@ -637,11 +637,14 @@ if haveNetwork then
         local entries = catalog.entryPoints(N, C, 0, x, y, catalog.ENTRY_COUNT, { german = false })
         t:assertEqual(#entries, catalog.ENTRY_COUNT)
         t:assertTrue(sorted(entries), "nearest first")
-        local auto, beyond = 0, false
+        local auto, beyond, floors = 0, false, {}
         for _, e in ipairs(entries) do
-            if e.nodeId ~= nil then
+            if e.nodeId ~= nil and e.distance > catalog.ENTRY_NEAR then
+                -- beyond the waypoints beside him only one of each other floor (catalog.ENTRY_FLOORS)
+                t:assertTrue(e.distance <= catalog.ENTRY_FLOOR_RADIUS, "another floor nearby")
+                floors[#floors + 1] = e
+            elseif e.nodeId ~= nil then
                 auto = auto + 1
-                t:assertTrue(e.distance <= catalog.ENTRY_NEAR, "without the setting only the waypoints beside him")
                 t:assertNotNil(e.n:find("^Auto, height %-?%d+$"), "an automatic waypoint says its height: " .. e.n)
             else
                 t:assertNotNil(e.tid, "a target of the catalogue")
@@ -651,6 +654,15 @@ if haveNetwork then
             end
         end
         t:assertEqual(auto, #near, "every waypoint within the radius is listed")
+        t:assertTrue(#floors <= catalog.ENTRY_FLOORS, "at most ENTRY_FLOORS other floors")
+        for i, e in ipairs(floors) do
+            for _, p in ipairs(near) do
+                t:assertTrue(math.abs(e.z - p.z) > catalog.FLOOR_GAP, "another floor than the waypoints beside him")
+            end
+            for j = 1, i - 1 do
+                t:assertTrue(math.abs(e.z - floors[j].z) > catalog.FLOOR_GAP, "one waypoint per floor")
+            end
+        end
         t:assertTrue(beyond, "the rest of the list is targets farther away")
         local withAuto = catalog.entryPoints(N, C, 0, x, y, catalog.ENTRY_COUNT, { showAuto = true, german = false })
         t:assertEqual(#withAuto, catalog.ENTRY_COUNT)

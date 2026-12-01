@@ -190,7 +190,7 @@ function engine:routeTo(target)
 end
 
 -- F10's entry points: the nearest 50 targets with a network point and waypoints of the network, all of them nearby
--- with "Show Automatic Waypoints", else only those right beside the player (catalog.entryPoints); {} where WowNav has
+-- with "Show Automatic Waypoints", else those right beside the player and one of each other floor nearby (catalog.entryPoints); {} where WowNav has
 -- no data. The count of the route data's list (maps.ENTRY_COUNT) is not WowNav's.
 function engine:entryPoints(px, py, map, count, swimming)
     local N = ready(module)
