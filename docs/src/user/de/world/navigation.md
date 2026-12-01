@@ -55,6 +55,7 @@ Jeder Eintrag liest seinen Namen, seine Entfernung und die Richtung relativ zu d
 - Der nächste Einstiegspunkt ist beim Öffnen des Fensters ausgewählt. Mit WowNav ist stattdessen der nächste auf etwa der Höhe des zuletzt erreichten Wegpunkts ausgewählt, siehe "Auf der richtigen Höhe starten" weiter unten.
 - Drücke Eingabe auf einem anderen Eintrag, um stattdessen diesen zu wählen. Du hörst sofort ausgewählt, und wieder jedes Mal, wenn du auf ihn zurückkehrst. Es ist immer nur ein Eintrag ausgewählt.
 - Während du schwimmst oder tauchst, ist stattdessen der nächste Eintrag vorgewählt, der im Wasser liegt, falls die Daten Wasserpunkte kennen. Mit WowNav hörst du "Kein Wasserpunkt in der Nähe", wenn kein Wasserpunkt in der Nähe ist. In den klassischen Daten gibt es keine Wasserpunkte, dort bleibt also der nächste Eintrag gewählt.
+- Mit WowNav enthält die Liste jeden Wegpunkt bis 10 Meter, danach die Orte in der Nähe. In einem Gebäude mit mehreren Stockwerken enthält sie außerdem den nächsten Wegpunkt jedes anderen Stockwerks bis 50 Meter (einen pro Stockwerk, bis zu fünf Stockwerke), benannt mit seiner Höhe, zum Beispiel "Auto, Höhe 736". Ist der für dich gewählte Einstiegspunkt auf dem falschen Stockwerk, kannst du so das Stockwerk wählen, auf dem du bist.
 
 Die Route, die du bekommst, enthält den Weg von deinem Standort bis zum Einstiegspunkt. Wähle also einen Einstiegspunkt, zu dem du wirklich gehen kannst.
 
@@ -85,6 +86,7 @@ Drücke Tab von den Einstiegspunkten aus, um zu Suchen zu kommen. Das Eingabefel
 - Die Suche unterscheidet nicht zwischen Groß- und Kleinschreibung und findet jeden Teil des Textes eines Ortes. Es ist ein einziges Textstück, keine mehreren Wörter: "Auktionator Sturmwind" findet nichts, aber "Auktionator" oder "Sturmwind" funktionieren jeweils einzeln.
 - Mit WowNav ist dieser Text der Name auf Englisch und Deutsch, die Kategorien des Ortes und sein Gebiet. Bei klassischen Routen ist es der ganze lange Name, einschließlich der Rolle, des Gebiets und der Zahlen.
 - Lass das Feld leer, um alles auf deinem Kontinent aufzulisten, mit WowNav bis zu den nächsten 1000 Orten.
+- Gib Kartenkoordinaten ein, zum Beispiel "45,2 63,1", und das erste Ziel ist "Koordinaten 45,2, 63,1" in der Zone, in der du bist. Enter darauf führt dich dorthin. Ein Dezimalpunkt geht genauso ("45.2 63.1"), ebenso "45.2, 63.1", "45,2;63,1" und ein "/way 45.2 63.1" aus einem Guide. Die Zeile nennt die Zahlen so, wie sie verstanden wurden; prüfe sie also, bevor du Enter drückst. Sind zwei Lesarten möglich, zum Beispiel "45,2,63", erscheint keine Zeile.
 - Die Suche umfasst alle Kartendaten des Kontinents, auf dem du bist, Routen können also das Gebiet verlassen, in dem du stehst.
 
 ### Ziele
