@@ -1,4 +1,4 @@
--- Typed coordinates (F10's search field, maps/ui.lua), in one place so every input of coordinates takes the same forms:
+-- Typed coordinates (F10's search field, /beacon, the custom points), in one place so every input of coordinates takes the same forms:
 --   "45.2 63.1"            map percent of the zone the player is in (the numbers maps and guides give)
 --   "world 1198.2 -1116"   world yards, the convention of UnitPosition
 --   "/way 45.2 63.1"       a guide's waypoint command; a zone name or "#map" after "/way" and words after the numbers
