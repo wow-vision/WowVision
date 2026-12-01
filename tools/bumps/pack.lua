@@ -3,22 +3,36 @@
 -- buildings' room floors, outlines and doorways, and the structures' floor cells (gates, city walls, bridges).
 -- The source is the WowVision_Surroundings data repository (format 4 zone files, generated offline from each
 -- client's own map files by the wv-surroundings tools); its folders era/, tbc/ and forever/ become the folders of
--- the same name here. The output is plain Lua, one file per zone and a data.xml per client, kept in git.
+-- the same name here. The output, kept in git: one Lua file per zone with its data compressed (the packed form,
+-- tools/bumps/compact.lua; deflate.py compresses, inflate.lua checks), the client's names.lua and a data.xml.
+-- A second source holds the bump-only export of the zones the surroundings data does not have yet (the same
+-- format 4, fewer parts: no structures): the data repository's <client>/bumps/ folders, or the folder given with
+-- --extra (its <client>/ folders: a fresh export, before it is committed there). A zone in both is taken from the
+-- surroundings data. Either source may hold masks/<zone>.txt, the map chunks that are the zone's (runs "row column
+-- count"): the packed zone then carries them, and the module finds the zone of a spot by them instead of by its
+-- frame, which overlaps its neighbours'.
 --
---   luajit tools/bumps/pack.lua <WowVision_Surroundings folder>            (from the repo root)
---   luajit tools/bumps/pack.lua <WowVision_Surroundings folder> --check    (only report; exit code 1 when stale)
+--   luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <folder>]            (from the repo root)
+--   luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <folder>] --check    (only report; exit 1 when stale)
 
 local TARGET = "mapdata/bumps"
 local CLIENTS = { "era", "tbc", "forever" }
 local LOCALES = { "enUS", "deDE", "frFR" }
 
-local source, check = nil, false
-for _, a in ipairs(arg or {}) do
+local source, extra, check = nil, nil, false
+local args = arg or {}
+local i = 1
+while i <= #args do
+    local a = args[i]
     if a == "--check" then
         check = true
+    elseif a == "--extra" then
+        i = i + 1
+        extra = args[i] and args[i]:gsub("\\", "/"):gsub("/$", "")
     else
         source = a:gsub("\\", "/"):gsub("/$", "")
     end
+    i = i + 1
 end
 if source == nil then
     print("usage: luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--check]")
@@ -62,6 +76,35 @@ local function read(path)
     f:close()
     -- (git may check the files out with Windows line endings: compared without them)
     return (text:gsub("\r\n", "\n"))
+end
+
+local compact = dofile("tools/bumps/compact.lua")
+local inflate = dofile("tools/bumps/inflate.lua")
+
+-- Compresses the texts of jobs ({ path, text, ... }) with tools/bumps/deflate.py (LuaJIT has no zlib): the Base64
+-- results in the same order. The Python launcher: WV_PYTHON, else py on Windows, python3 elsewhere.
+local function deflate(dir, jobs)
+    local inPath, outPath = dir .. "/.deflate-in.tmp", dir .. "/.deflate-out.tmp"
+    local f = assert(io.open(inPath, "wb"))
+    for _, job in ipairs(jobs) do
+        f:write(#job[2], "\n", job[2])
+    end
+    f:close()
+    local python = os.getenv("WV_PYTHON") or (windows and "py" or "python3")
+    local command = python .. ' tools/bumps/deflate.py "' .. inPath .. '" "' .. outPath .. '"'
+    local ok = os.execute(command)
+    assert(ok == 0 or ok == true, "the compression failed: " .. command)
+    local out = {}
+    for line in io.lines(outPath) do
+        out[#out + 1] = line:gsub("\r$", "")
+    end
+    os.remove(inPath)
+    os.remove(outPath)
+    assert(#out == #jobs, "the compression returned " .. #out .. " of " .. #jobs .. " texts")
+    for i, packed in ipairs(out) do
+        assert(inflate(packed) == jobs[i][2], "the compression of " .. jobs[i][1] .. " does not unpack to its text")
+    end
+    return out
 end
 
 -- A plain JSON decoder (objects, arrays, strings, numbers, true, false, null): enough for the zone files.
@@ -227,8 +270,9 @@ local function fingerprint(text)
     return string.format("%d", h)
 end
 
--- One zone file of the pack from a format 4 zone file's text, or nil when it holds no zone.
-local function packZone(text, origin)
+-- One zone file of the pack from a format 4 zone file's text, or nil when it holds no zone. mask: the zone's chunk
+-- runs (text), or nil. obstacleText: building obstacles to add (see below), or nil.
+local function packZone(text, origin, mask, obstacleText)
     local header = text:match("addZone%((%b{})")
     local json = text:match("%[=%[(.*)%]=%]")
     if header == nil or json == nil then
@@ -279,6 +323,71 @@ local function packZone(text, origin)
             rooms[#rooms + 1] = v
         end
     end
+    -- the building obstacles (free-standing pieces of a building's own model in a room) of a zone whose
+    -- surroundings export does not carry them yet: the bump-only export's obstacles/<zone>.txt, per obstacle x, y, half
+    -- length, half width (tenths of a yard), angle (degrees), room. Each is kept only where its centre lies on a
+    -- floor box of its room (within OBSTACLE_MARGIN yd): the rooms are numbered by the same rule as the zone's,
+    -- this guards against an export whose numbering differs.
+    local objectNames = names.enUS and names.enUS.objectNames or {}
+    local hasObstacles = false
+    for _, n in ipairs(objectNames) do
+        hasObstacles = hasObstacles or n == "obstacle"
+    end
+    if obstacleText and not hasObstacles then
+        local OBSTACLE_MARGIN = 1.0
+        local index = #objectNames + 1
+        local function onRoomFloor(room, x, y)
+            local r = b.rooms[room]
+            local f = r and b.interiors[r.i]
+            if f == nil then
+                return false
+            end
+            local a, c = (f[1] - x) / f[3], (f[2] - y) / f[3]
+            local det = f[4] * f[7] - f[5] * f[6]
+            if math.abs(det) < 1e-9 then
+                return false
+            end
+            local vx, vy = (a * f[7] - f[5] * c) / det, (f[4] * c - f[6] * a) / det
+            for k = 1, #r.b - 3, 4 do
+                local x0, y0, x1, y1 = r.b[k], r.b[k + 1], r.b[k + 2], r.b[k + 3]
+                if vx >= math.min(x0, x1) - OBSTACLE_MARGIN and vx <= math.max(x0, x1) + OBSTACLE_MARGIN
+                    and vy >= math.min(y0, y1) - OBSTACLE_MARGIN and vy <= math.max(y0, y1) + OBSTACLE_MARGIN then
+                    return true
+                end
+            end
+            return false
+        end
+        local list, kept, dropped = {}, 0, 0
+        for v in obstacleText:gmatch("%S+") do
+            list[#list + 1] = tonumber(v)
+        end
+        for i = 1, #list - 5, 6 do
+            local x, y, hl, hw, angle, room = list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5]
+            if room > 0 and onRoomFloor(room, x / 10, y / 10) then
+                for _, v in ipairs({ x, y, hl, hw, angle, index, room }) do
+                    objects[#objects + 1] = v
+                end
+                kept = kept + 1
+            else
+                dropped = dropped + 1
+            end
+        end
+        if kept > 0 then
+            local forms = { enUS = "obstacle", deDE = "Hindernis", frFR = "obstacle" }
+            for locale, n in pairs(names) do
+                if type(n) == "table" and n.objectNames then
+                    n.objectNames[index] = forms[locale] or forms.enUS
+                end
+            end
+        end
+        print(string.format("  %s: %d building obstacles added, %d left out (not on their room's floor)", origin, kept,
+            dropped))
+    end
+    -- a zone with nothing to bump into (open sea) is left out
+    if #objects == 0 and #b.rooms == 0 then
+        print("  " .. origin .. ": no objects and no rooms, left out")
+        return nil
+    end
     -- doors: room a, room b (0 outside), interior, x, y, plane normal nx, ny, side, half width (building frame)
     local doors = {}
     for _, d in ipairs(b.doors) do
@@ -287,7 +396,7 @@ local function packZone(text, origin)
         end
     end
     local ground = data.layers.ground
-    local structCells = ground.cells and ground.cells.struct or {}
+    local structCells = ground and ground.cells and ground.cells.struct or {}
 
     local function localeNames(key)
         return function(locale)
@@ -324,7 +433,7 @@ local function packZone(text, origin)
         "    roomAreas = " .. perLocale(names, hallAreas, sparseList) .. ",",
         "    doors = " .. quote(doorsText) .. ",",
         "    structCells = " .. quote(numbers(structCells)) .. ",",
-        "    waterStructs = { " .. table.concat(ground.waterStructs or {}, ", ") .. " },",
+        "    waterStructs = { " .. table.concat(ground and ground.waterStructs or {}, ", ") .. " },",
         "    structNames = " .. perLocale(names, localeNames("structs"), stringList) .. ",",
         "    ofTemplate = " .. perLocale(names, function(locale)
             return data.words[locale] and data.words[locale].ofTemplate
@@ -332,48 +441,100 @@ local function packZone(text, origin)
         "})",
         "",
     }
+    if mask then
+        table.insert(out, #out - 1, "    chunks = " .. quote(mask) .. ",")
+    end
     return (table.concat(out, "\n"):gsub("\r", ""))
 end
 
 local stale, written = 0, 0
 for _, client in ipairs(CLIENTS) do
-    local zonesDir = source .. "/" .. client .. "/zones"
-    local files = {}
-    for _, name in ipairs(listFiles(zonesDir)) do
-        if name:match("%.lua$") and not name:match("%-surfaces%.lua$") then
-            files[#files + 1] = name
+    -- the zone files: the surroundings data's, then the bump-only export's that the surroundings data has not
+    local main = source .. "/" .. client
+    local second = extra and (extra .. "/" .. client) or (main .. "/bumps")
+    local files, from = {}, {}
+    for _, src in ipairs({ { main, "WowVision_Surroundings " .. client }, { second, "bump-only export " .. client } }) do
+        for _, name in ipairs(listFiles(src[1] .. "/zones")) do
+            if name:match("%.lua$") and not name:match("%-surfaces%.lua$") and not from[name] then
+                files[#files + 1] = name
+                from[name] = src
+            end
         end
+    end
+    table.sort(files)
+    -- a zone's chunk mask from either source (the surroundings data's first)
+    local function maskOf(name)
+        local key = name:gsub("%.lua$", "")
+        for _, dir in ipairs({ main, second }) do
+            local text = read(dir .. "/masks/" .. key .. ".txt")
+            if text then
+                return (text:gsub("%s+$", ""))
+            end
+        end
+        return nil
     end
     if #files > 0 then
         local dir = TARGET .. "/" .. client
         if not check then
             mkdir(dir)
         end
-        local scripts = {}
+        -- the plain form of every zone first (the client's name list takes the names of all of them), then the packed
+        -- files: a file counts as up to date when its plain lines and its unpacked text are what they would be now
+        -- (zlib builds may differ in their bytes, not in what they unpack to)
+        local scripts, plains, payloads = { '  <Script file="names.lua" />' }, {}, {}
+        local names = compact.newNames()
         for _, name in ipairs(files) do
-            local origin = "WowVision_Surroundings " .. client .. "/zones/" .. name
-            local packed = packZone(read(zonesDir .. "/" .. name), origin)
-            if packed then
+            local src = from[name]
+            local origin = src[2] .. "/zones/" .. name
+            local obstacleText = read(second .. "/obstacles/" .. name:gsub("%.lua$", ".txt"))
+            local plain = packZone(read(src[1] .. "/zones/" .. name), origin, maskOf(name), obstacleText)
+            if plain then
                 scripts[#scripts + 1] = '  <Script file="' .. name .. '" />'
-                local path = dir .. "/" .. name
-                if read(path) ~= packed then
-                    stale = stale + 1
-                    if check then
-                        print("stale: " .. path)
-                    else
-                        local f = assert(io.open(path, "wb"))
-                        f:write(packed)
-                        f:close()
-                        written = written + 1
-                        print(string.format("%s: %d KB", path, math.floor(#packed / 1024 + 0.5)))
-                    end
+                plains[name] = plain
+                payloads[name] = compact.payload(compact.load(plain), names)
+            end
+        end
+        local todo = {} -- { path, text, make(packed) -> file text }
+        local function want(path, around, payload, make)
+            local old = read(path)
+            if old then
+                local oldAround, oldPacked = compact.split(old)
+                if oldAround == around and oldPacked and inflate(oldPacked) == payload then
+                    return
                 end
+            end
+            stale = stale + 1
+            if check then
+                print("stale: " .. path)
+            else
+                todo[#todo + 1] = { path, payload, make }
+            end
+        end
+        want(dir .. "/names.lua", compact.split(compact.namesFile("")), names:text(), compact.namesFile)
+        for _, name in ipairs(files) do
+            if plains[name] then
+                local make = function(packed)
+                    return compact.zoneFile(plains[name], packed)
+                end
+                want(dir .. "/" .. name, compact.split(make("")), payloads[name], make)
+            end
+        end
+        if #todo > 0 then
+            for i, job in ipairs(deflate(dir, todo)) do
+                local path, text = todo[i][1], todo[i][3](job)
+                local f = assert(io.open(path, "wb"))
+                f:write(text)
+                f:close()
+                written = written + 1
+                print(string.format("%s: %d KB (%d KB unpacked)", path, math.floor(#text / 1024 + 0.5),
+                    math.floor(#todo[i][2] / 1024 + 0.5)))
             end
         end
         -- a zone file whose source is gone (named; removed when writing)
+        -- (only the zones packed: a zone left out above is an orphan too)
         local kept = {}
-        for _, name in ipairs(files) do
-            kept[name] = true
+        for _, line in ipairs(scripts) do
+            kept[line:match('file="([^"]+)"')] = true
         end
         for _, name in ipairs(listFiles(dir)) do
             if name:match("%.lua$") and not kept[name] then

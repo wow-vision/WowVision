@@ -50,8 +50,18 @@ testRunner:addSuite("BumpLogic", {
 
     ["an object touched counts whichever way the player pushes"] = function(t)
         local zone = makeZone()
-        local o = ahead(zone, 0, -0.6, 0, -1, bumpLogic.REACH, 0)
+        local o = ahead(zone, 0, -0.55, 0, -1, bumpLogic.REACH, 0)
         t:assertEqual(o and o.name, "barrel")
+        -- inside the box
+        o = ahead(zone, 0, -0.2, 0, -1, bumpLogic.REACH, 0)
+        t:assertEqual(o and o.name, "barrel")
+    end,
+
+    ["an object brushed beside or behind is not named"] = function(t)
+        local zone = makeZone()
+        -- 0.2 yd west of the barrel's box: pushing away from it, and pushing north along its side
+        t:assertNil(ahead(zone, 0, -0.7, 0, -1, bumpLogic.REACH, 0))
+        t:assertNil(ahead(zone, 0, -0.7, 1, 0, bumpLogic.REACH, 0))
     end,
 
     ["outdoors only outdoor objects, indoors only the room's"] = function(t)
@@ -358,7 +368,71 @@ testRunner:addSuite("BumpLogic", {
         t:assertNil(bumpLogic.findZone(150, 0, 0))
         bumpLogic.zones = saved
     end,
+
+    ["where two frames overlap, the zone whose chunks hold the spot is found"] = function(t)
+        local saved = bumpLogic.zones
+        bumpLogic.zones = {}
+        -- both frames span x -100..100, y -100..100; chunk rows are floor(x / CHUNK) + 1: x 0..33.3 is row 1,
+        -- x -33.3..0 is row 0. West: rows 0 and 1, columns 0 and 1; east: row 1, columns 2 and 3 (y 33.3..100)
+        local west = { key = "west", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50, chunks = "0 0 2 1 0 2" }
+        local east = { key = "east", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50, chunks = "1 2 2" }
+        bumpLogic.addZone(west)
+        bumpLogic.addZone(east)
+        t:assertEqual(bumpLogic.findZone(10, 10, 0), west)    -- row 1, column 1
+        t:assertEqual(bumpLogic.findZone(-10, 10, 0), west)   -- row 0, column 1
+        t:assertEqual(bumpLogic.findZone(10, 40, 0), east)    -- row 1, column 2
+        t:assertEqual(bumpLogic.findZone(10, 70, 0), east)    -- row 1, column 3
+        t:assertNil(bumpLogic.findZone(-10, 40, 0))           -- row 0, column 2: neither zone's
+        t:assertNil(bumpLogic.findZone(50, 10, 0))            -- row 2: neither zone's
+        t:assertFalse(bumpLogic.covers(east, 10, 10))
+        bumpLogic.zones = saved
+    end,
 })
+
+-- The packed form (tools/bumps/compact.lua): offline only, the game has no dofile. The text goes in unpacked (the
+-- decoder swapped for one that hands it back as it is), so this checks the format, not zlib.
+if dofile then
+    local compact = dofile("tools/bumps/compact.lua")
+    testRunner:addSuite("BumpPacked", {
+        ["a packed zone reads back like its plain form, in every locale"] = function(t)
+            local inflate = bumpLogic.inflate
+            bumpLogic.inflate = function(text)
+                return text
+            end
+            local names = compact.newNames()
+            for _, locale in ipairs({ "enUS", "deDE", "frFR" }) do
+                local plain = makeZone(locale)
+                local packed = { key = "test", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50 }
+                packed.packed = compact.payload(plain, names)
+                packed._names = { packed = names:text() }
+                local a, b = plain._index, bumpLogic.unpack(packed, locale)
+                local function objects(ix)
+                    local out = {}
+                    for i = 1, #ix.ox do
+                        out[i] = table.concat({ ix.ox[i], ix.oy[i], ix.ohl[i], ix.ohw[i], ix.ocos[i], ix.osin[i],
+                            tostring(ix.oname[i]), ix.oroom[i] }, " ")
+                    end
+                    table.sort(out)
+                    return table.concat(out, "|")
+                end
+                t:assertEqual(objects(b), objects(a))
+                t:assertEqual(#b.rooms, #a.rooms)
+                for id, room in ipairs(a.rooms) do
+                    t:assertEqual(b.rooms[id].area, room.area)
+                    t:assertEqual(table.concat(b.rooms[id].boxes, " "), table.concat(room.boxes, " "))
+                end
+                for i, f in ipairs(a.interiors) do
+                    t:assertEqual(b.interiors[i].name, f.name)
+                    t:assertEqual(b.interiors[i].wall, f.wall)
+                end
+                t:assertEqual(b.structNames[1], a.structNames[1])
+                t:assertEqual(b.ofTemplate, a.ofTemplate)
+                t:assertTrue(b.waterStructs[2] == true)
+            end
+            bumpLogic.inflate = inflate
+        end,
+    })
+end
 
 -- The packed data itself (mapdata/bumps; the headless runner loads every client's, the game its own): every zone
 -- reads back, its rooms and doorways point at what exists, and a player pushing at an object finds it.

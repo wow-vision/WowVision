@@ -81,6 +81,8 @@ loadAddonFile("core/navigation/targetTests.lua")
 
 -- What the player bumps into: the logic, then the bump data of every client (mapdata/bumps, tools/bumps/pack.lua).
 loadAddonFile("core/navigation/bumpLogic.lua")
+-- (the packed data is unpacked by the game's C_EncodingUtil; offline by tools/bumps/inflate.lua)
+WowVision.bumpLogic.inflate = dofile("tools/bumps/inflate.lua")
 for _, client in ipairs({ "era", "tbc", "forever" }) do
     local base = "mapdata/bumps/" .. client .. "/"
     local xml = io.open(base .. "data.xml", "r")
