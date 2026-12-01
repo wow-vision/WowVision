@@ -219,21 +219,8 @@ local function readPacked(zone, locale)
     end
     src.waterStructs = numbers(src.waterStructs)
     -- objects: groups of one room (room, count, then per object the steps in x and y, half length, half width,
-    -- angle, name), back to the flat list of x, y, half length, half width, angle, name, room
-    local v, list, i = numbers(src.objects), {}, 1
-    while i <= #v do
-        local room, count = v[i], v[i + 1]
-        i = i + 2
-        local x, y = 0, 0
-        for _ = 1, count do
-            x, y = x + v[i], y + v[i + 1]
-            local n = #list
-            list[n + 1], list[n + 2], list[n + 3], list[n + 4] = x, y, v[i + 2], v[i + 3]
-            list[n + 5], list[n + 6], list[n + 7] = v[i + 4], v[i + 5], room
-            i = i + 6
-        end
-    end
-    src.objectList = list
+    -- angle, name), read by unpack as they are
+    src.objectGroups = numbers(src.objects)
     return src
 end
 
@@ -259,16 +246,16 @@ function bumpLogic.unpack(zone, locale)
     local or0, or1, oc0, oc1 = {}, {}, {}, {}
     ix.ox, ix.oy, ix.ohl, ix.ohw, ix.ocos, ix.osin, ix.oname, ix.oroom = ox, oy, ohl, ohw, ocos, osin, oname, oroom
     ix.or0, ix.or1, ix.oc0, ix.oc1 = or0, or1, oc0, oc1
-    local list = src.objectList or numbers(src.objects)
     local n = 0
-    for i = 1, #list - 6, 7 do
-        local name = localized(src.objectNames, locale, list[i + 5])
+    -- one object: x, y, half length, half width in tenths of a yard, the angle in degrees, name number, room
+    local function addObject(x10, y10, hl10, hw10, degrees, nameNumber, room)
+        local name = localized(src.objectNames, locale, nameNumber)
         if name then
             n = n + 1
-            local x, y, hl, hw = list[i] / 10, list[i + 1] / 10, list[i + 2] / 10, list[i + 3] / 10
-            local angle = math.rad(list[i + 4])
+            local x, y, hl, hw = x10 / 10, y10 / 10, hl10 / 10, hw10 / 10
+            local angle = math.rad(degrees)
             ox[n], oy[n], ohl[n], ohw[n], ocos[n], osin[n] = x, y, hl, hw, math.cos(angle), math.sin(angle)
-            oname[n], oroom[n] = name, list[i + 6]
+            oname[n], oroom[n] = name, room
             local radius = math.sqrt(hl * hl + hw * hw)
             local r0, c0 = bumpLogic.cellOf(zone, x + radius, y + radius)
             local r1, c1 = bumpLogic.cellOf(zone, x - radius, y - radius)
@@ -290,8 +277,27 @@ function bumpLogic.unpack(zone, locale)
             end
         end
     end
+    local groups = src.objectGroups
+    if groups then
+        local i, last = 1, #groups
+        while i <= last do
+            local room, count = groups[i], groups[i + 1]
+            i = i + 2
+            local x, y = 0, 0
+            for _ = 1, count do
+                x, y = x + groups[i], y + groups[i + 1]
+                addObject(x, y, groups[i + 2], groups[i + 3], groups[i + 4], groups[i + 5], room)
+                i = i + 6
+            end
+        end
+    else
+        local list = numbers(src.objects)
+        for i = 1, #list - 6, 7 do
+            addObject(list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6])
+        end
+    end
 
-    list = numbers(src.interiors)
+    local list = numbers(src.interiors)
     for i = 1, #list - 6, 7 do
         local n = #ix.interiors + 1
         ix.interiors[n] = {
