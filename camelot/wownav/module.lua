@@ -28,8 +28,11 @@ local catalog = WowVision.wownavCatalog
 local Route = WowVision.wownavRoute
 local dock = WowVision.wownavDock
 local fishing = WowVision.wownavFishing
+local blocked = WowVision.wownavBlocked
 
 local module = WowVision.base.navigation:createModule("wownav")
+-- the Custom Points list shows its Blocked Passages section only where a route engine uses them (blocked.lua)
+maps.blockedPassagesUsed = true
 local L = module.L
 module:setLabel(L["WowNav Routes"])
 
@@ -74,6 +77,18 @@ local SLOW_NOTICE = 1.0      -- seconds before "calculating route" is said
 local RECALC_DELAY = 1.0     -- seconds after the last change of the road preference before the route is searched again
 
 local job = nil              -- the pending search: { job, request, startedAt, noticed }
+
+-- Asks the safe routes to judge the spawns again (N.dangerGen), for a change made on WowVision's side (a source of the
+-- spawns). While a search runs this waits for its end: a table rebuilt in the middle of a search no longer matches the
+-- start and target exclusions the search took at its start (spawn indices of the old table).
+local dangerAskedOf = nil    -- the network whose bump waits for the running search
+local function bumpDanger(N)
+    if job ~= nil then
+        dangerAskedOf = N
+        return
+    end
+    N.dangerGen = (N.dangerGen or 0) + 1
+end
 local passive = nil          -- the noted dock (his passive mode): { name, near }
 local recalcAt = nil         -- when the running route is searched again with a changed road preference
 local recalcText = nil       -- what is said then (the road preference's text when nil)
@@ -120,6 +135,63 @@ local function playerFacing()
     return facing
 end
 
+-- The player's custom danger points (core/navigation/maps/customPointsUi.lua) join the monster spawns of the safe
+-- routes: the danger source is wrapped once, and a changed point list rebuilds the danger tables (bumpDanger).
+-- A zone's token stays while the source's own token and the list's generation stay, so its table is kept.
+local customDangerGen = 0
+
+local function useCustomDangers(N)
+    local maps = WowVision.base.navigation.maps
+    local cp = WowVision.customPoints
+    if N.customDangersWrapped or maps == nil or cp == nil or maps.customPointStore == nil then
+        return
+    end
+    N.customDangersWrapped = true
+    local original = N.DangerSource
+    local tokens = {}   -- [zoneId] = { source = the source's token, gen = customDangerGen, token = the token handed on }
+    N.DangerSource = function(zoneId)
+        local token, list = original(zoneId)
+        local store = maps:customPointStore()
+        if store == nil then
+            return token, list
+        end
+        -- the zone's own map and boxes (its index entry), not the active continent's
+        local entry = N.index[zoneId]
+        local map = entry ~= nil and entry.nativeMapId or N.activeMapId
+        local extra = cp.dangerSpawns(store, map, function(x, y)
+            for _, box in pairs(entry ~= nil and entry.worldBoxes or {}) do
+                if x >= box.xmin and x <= box.xmax and y >= box.ymin and y <= box.ymax then
+                    return true
+                end
+            end
+            return false
+        end)
+        if #extra == 0 then
+            return token, list
+        end
+        local merged = {}
+        for i, spawn in ipairs(list or {}) do
+            merged[i] = spawn
+        end
+        for _, spawn in ipairs(extra) do
+            merged[#merged + 1] = spawn
+        end
+        local own = tokens[zoneId]
+        if own == nil or own.source ~= token or own.gen ~= customDangerGen then
+            own = { source = token, gen = customDangerGen, token = {} }
+            tokens[zoneId] = own
+        end
+        return own.token, merged
+    end
+    -- "danger": the danger points or the store changed (a rename or a waypoint leaves the tables alone)
+    maps.customPointsChanged:subscribe(module, function(_, _, kind)
+        if kind == "danger" then
+            customDangerGen = customDangerGen + 1
+            bumpDanger(N)
+        end
+    end)
+end
+
 local indexed = false
 local function ready(self)
     local N, G = self:network()
@@ -129,6 +201,7 @@ local function ready(self)
     if not indexed then
         N.LoadIndex()
         N.ActionAllowed = actionAllowed
+        useCustomDangers(N)
         indexed = true
         route = Route.new({
             N = N, G = G, R = _G.WowVisionNavigationTargetResolver, C = _G.WowVisionNavigationTargetCatalog,
@@ -143,6 +216,12 @@ local function ready(self)
                 return IsPlayerMoving ~= nil and IsPlayerMoving() == true
             end,
             speed = playerSpeed,
+            -- the player's blocked passages: the table every new route starts with (blocked.lua)
+            penalties = function()
+                local cp = WowVision.customPoints
+                local store = cp ~= nil and maps.customPointStore ~= nil and maps:customPointStore() or nil
+                return (blocked.penaltyTable(N, cp, store))
+            end,
         })
     end
     N.SetComfort(self.settings.comfort or 60)
@@ -178,7 +257,7 @@ function engine:routeTo(target)
 end
 
 -- F10's entry points: the nearest 50 targets with a network point and waypoints of the network, all of them nearby
--- with "Show Automatic Waypoints", else only those right beside the player (catalog.entryPoints); {} where WowNav has
+-- with "Show Automatic Waypoints", else those right beside the player and one of each other floor nearby (catalog.entryPoints); {} where WowNav has
 -- no data. The count of the route data's list (maps.ENTRY_COUNT) is not WowNav's.
 function engine:entryPoints(px, py, map, count, swimming)
     local N = ready(module)
@@ -556,6 +635,11 @@ local function startRoute(self, request, outcome)
         logLine(string.format("route %s: %d waypoints, ends %.1f %.1f %.1f%s%s", tostring(request.label), #route.path,
             lastX or 0, lastY or 0, lastZ or 0, request.dockTarget and ", to a dock" or "",
             trimmed and ", cut before the drop" or ""))
+        -- the blocked passages the search met (filled per zone as it reached them)
+        local blockedStats = blocked.stats(route.penalties)
+        if blockedStats ~= nil and blockedStats.zones > 0 then
+            logLine(string.format("blocked: %d links in %d zones", blockedStats.links, blockedStats.zones))
+        end
     end
     local px, py, map = route.env.position()
     routeMap = map
@@ -1298,6 +1382,47 @@ local function checkRecalculation(self)
     end
 end
 
+-- The link the player is stuck on is saved as a blocked passage (per account, blocked.lua: later routes avoid it too),
+-- but only while he stands near it (blocked.SAVE_DISTANCE in the plane, within the height band): stepping the beacon
+-- with Ctrl-W / Ctrl-S or just wanting another way saves nothing. "Blocked passage saved" only when something new is.
+local function saveStuckLink(route)
+    local a, b = route:currentLink()
+    local cp = WowVision.customPoints
+    if a == nil or cp == nil or maps.saveBlockedPassage == nil then
+        return
+    end
+    local N = route.N
+    local px, py, map = route.env.position()
+    if px == nil or map == nil then
+        return
+    end
+    local found, why = blocked.stuckSave(N, cp, a, b, px, py, route:estimatedHeight())
+    if found == nil then
+        logLine(string.format("blocked: not saved (%s), link %s - %s", why, tostring(a), tostring(b)))
+        return
+    end
+    local saved = false
+    for _, link in ipairs(found.links or {}) do
+        local ax, ay = N.Position(link[1])
+        local bx, by = N.Position(link[2])
+        local _, status = maps:saveBlockedPassage(link[1], link[2], ax, ay, bx, by, map)
+        saved = saved or status == "added" or status == "moved"
+        logLine(string.format("blocked: link %s - %s %s", tostring(link[1]), tostring(link[2]), tostring(status)))
+    end
+    local spot = found.spot
+    if spot ~= nil then
+        local _, status = maps:saveBlockedSpot(spot.x, spot.y, spot.z, map, spot.radius)
+        saved = saved or status == "added"
+        logLine(string.format("blocked: spot %.1f %.1f %.1f r %.1f (link %s - %s) %s", spot.x, spot.y, spot.z,
+            spot.radius, tostring(a), tostring(b), tostring(status)))
+    end
+    -- the new route searched right after feels it too
+    blocked.apply(N, cp, route.penalties, found)
+    if saved then
+        say(L["Blocked passage saved"])
+    end
+end
+
 -- His /vn neu: the link the player is stuck on gets a penalty and the target is searched again from the route's last
 -- reached waypoint (before the blocked link).
 function module:newRoute()
@@ -1307,6 +1432,7 @@ function module:newRoute()
     end
     local request = self.request
     local start = restartPoint(self, request)
+    saveStuckLink(route)
     route:penalizeCurrentLink()
     self:stopRoute(true)
     local _, _, map = route.env.position()
@@ -1339,10 +1465,11 @@ local function stepPreload(N, px, py, map)
         table.sort(own)
         local key = map .. ":" .. table.concat(own, ",")
         if preload == nil or preload.key ~= key then
-            local keep, pending = {}, {}
+            local keep, pending, order = {}, {}, {}
             local function add(zoneId)
                 if not keep[zoneId] then
                     keep[zoneId] = true
+                    order[#order + 1] = zoneId
                     if not N.decoded[zoneId] and N.ZoneAvailable(zoneId) then
                         pending[#pending + 1] = zoneId
                     end
@@ -1371,13 +1498,46 @@ local function stepPreload(N, px, py, map)
                     break
                 end
             end
-            preload = { key = key, pending = pending, index = 0, keep = keep }
+            -- order: the kept zones, the player's own first (the danger tables are built in this order)
+            preload = { key = key, pending = pending, index = 0, keep = keep, order = order }
         end
     end
     -- one zone after the other, each over as many frames as it needs
     local zoneId = preload.pending[preload.index + 1]
-    if zoneId ~= nil and (N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop)) then
-        preload.index = preload.index + 1
+    if zoneId ~= nil then
+        if N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop) then
+            preload.index = preload.index + 1
+        end
+        return
+    end
+    -- then the danger tables of the safe routes for the same zones (N.BuildDangerInSteps), with the same budget, so
+    -- the first safe route of a session does not build them (2026-11-26: about half of that search; safe routes off:
+    -- nothing to do). Never while a search runs (stepCatalog only runs without a job): it builds what it needs itself.
+    -- The player's own zones first; once all are current, nothing more until the catalogue (N.dangerGen) or the kept
+    -- zones (a new preload) change.
+    if N.safety <= 0 or preload.dangerDone == N.dangerGen then
+        return
+    end
+    local deadline = debugprofilestop() + PRELOAD_BUDGET_MS
+    local done = true
+    for _, keptId in ipairs(preload.order) do
+        local left = deadline - debugprofilestop()
+        if left <= 0 then
+            return
+        end
+        if N.decoded[keptId] then
+            local current = N.BuildDangerInSteps(keptId, left, debugprofilestop)
+            if current == false then
+                return
+            end
+            -- nil: decoded but not attached (N.zones), so it is tried again later
+            if current == nil then
+                done = false
+            end
+        end
+    end
+    if done then
+        preload.dangerDone = N.dangerGen
     end
 end
 
@@ -1466,6 +1626,11 @@ function module:onEnable()
             dockMap = map
         end
         if job == nil then
+            if dangerAskedOf ~= nil then
+                local N = dangerAskedOf
+                dangerAskedOf = nil
+                bumpDanger(N)
+            end
             stepCatalog(self)
         end
     end)
