@@ -52,5 +52,13 @@ shipped[#shipped + 1] = { id = "wv:forever:wpl-bank-1", kind = "blocked", map = 
 -- 2026-11-26 fell in at the same place. The spot holds 6450 and the three waypoints beside it (6451, 6452, 6453).
 -- Offline the route from Chillwind Camp then goes west of the pond (6474 - 6480 - 6590 - 6591), 19 yd shorter, with
 -- the same danger.
+-- The walk of 2026-12-01 12:42 slid down the same slope again on parallel waypoints just outside both spots above:
+-- 14220013025 (10.6 yd from the slope's centre), 13077 (6 yd, but 10.6 yd below its height, outside the band) and
+-- 13096 (11 yd from the bank's centre); the player ended in the water at 1449-1456, -969 and died there. One spot
+-- over the whole slope, without a height (no cave or bridge there): radius 16 around 1452, -992 holds all four
+-- waypoints of that descent (13025 at 15 yd, 13077 at 2 yd, 13096 at 14 yd; 13105 lies 23 yd off and keeps its
+-- other links). Offline from the pond the route then leaves the slope out (comfort 60).
+shipped[#shipped + 1] = { id = "wv:forever:wpl-slope-2", kind = "blocked", map = 0, x = 1452.0, y = -992.0,
+    radius = 16, name = "Chillwind slope, whole descent" }
 shipped[#shipped + 1] = { id = "wv:forever:wpl-pond-edge", kind = "blocked", map = 0, x = 1156.1, y = -1233.4,
     z = 65.5, radius = 3, name = "Chillwind pond edge" }
