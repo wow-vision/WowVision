@@ -407,6 +407,12 @@ local ENEMY_LETTER = { alliance = "H", horde = "A" }
 C.NpcLevel, C.PlayerLevel = nil, nil
 C.HIGH_LEVEL_GAP = 5             -- levels above the player from which a creature counts as high level
 C.HIGH_LEVEL_RADIUS = 45         -- yd: its danger radius (NavNetwork.DANGER_RADIUS for the others); user 2026-11-26: 35 was too little
+-- The game's own rule (cMaNGOS classic Unit::GetAttackDistance, MAX_CREATURE_ATTACK_RADIUS; Warcraft Wiki "Aggro
+-- radius", measured in Classic): a creature notices the player at its detection range (20 yd for most) plus 1 yd per
+-- level it is above the player, the difference counted up to 25 levels (so at most 45 yd), never under 5 yd. A level 50
+-- spider and a level 34 player: about 36 yd. The flat 45 yd is kept on purpose (user 2026-12-01): creatures wander from
+-- their spawn points (a Venom Mist Lurker struck at 45 yd from its spawn on the walk of 2026-12-01), and a blind player
+-- cannot see one coming and step aside as a sighted one does, so creatures far above the player get the margin.
 
 local function HighLevelRadius(class, playerLevel)
     if not playerLevel or type(C.NpcLevel) ~= "function" or class.entry == nil then return nil end
