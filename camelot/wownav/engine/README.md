@@ -85,6 +85,34 @@ Keep this list current; everything else is his text, line for line (line endings
   `points` only while the factor is above 0, so a repeated search inside a job is answered as before when it is off.
   The module sets the factor from the setting Safe Routes (`N.SetSafety`), and `../route.lua` passes the player's and
   the target's position as `points` only while it is on.
+- `NavNetwork.lua`, safe routes, less search work (2026-11-26/27): his weights `{30, 8, 2}` are `{30, 8}` (the 2 won
+  none of eight measured routes). A safety pass gets the length limit (`Pass(..., danger)` with `danger.limit` =
+  `SAFETY_RATIO` x the length of pass (a), the caller's own bound) and does not follow a link to a waypoint from which
+  no route can fit: the length walked so far plus a lower bound of what is left (`LengthBound`: the straight line to
+  the goal's waypoints, or over the action ends of `WVN7ActionEnds`, whose actions count 0 yd). `danger.cap` stops
+  the pass above the cost the chosen route has in it (his pass without the limit never searched further). The passes
+  stop once the chosen route has no danger left. Twelve routes in the Plaguelands and Alterac (safety 10, 30 and
+  100): 1.5 to 11 times fewer waypoints searched than without the limit; 7 the same routes, 5 a route with less
+  danger within the same limit (without the limit the pass's cheapest route was too long and counted for nothing).
+  `N.SearchPass` is `Pass`, for the tests.
+- `NavNetwork.lua`, safe routes, danger tables in steps (2026-11-26/27): `BuildDanger` builds the spawns and the
+  grid, `DangerLinks` the links' danger yards from `danger.nextLink` on, resumable (256 links per clock check).
+  `N.BuildDangerInSteps(zoneId, budget, clock)` builds a table in slices; the module's preloader builds the tables of
+  the kept zones with it (the player's own zones first, 4 ms a frame, only with safe routes on and no search running,
+  and no more once all are current). `DangerOf` finishes a half-done table: inside a job in slices that yield like the
+  search, outside at once. `CurrentDanger` holds his rule when a table is kept or rebuilt.
+- `NavNetwork.lua`, safe routes, a radius per spawn (2026-11-26/27): a spawn may bring `radius` (the danger source
+  sets it; without one his `DANGER_RADIUS`). `danger.sr[i]` is the
+  radius of spawn i, `danger.maxRadius` the largest; of two duplicates the larger radius stays. A spawn wider than
+  `DANGER_RADIUS` lies in every grid cell within its radius minus `DANGER_RADIUS` and counts once per link (`cx0`,
+  `cy0`), so the cells searched per link stay his. The start or target of a route leaves out the spawns within
+  `DANGER_RADIUS` of it (or the spawn's own radius when smaller), and `EdgeDanger` then subtracts the whole yards the
+  table counted for such a spawn. Without radii the tables are his.
+- `NavNetwork.lua`, safe routes, the yards said (2026-12-01): his `safety_route_info` says the danger, the yards summed
+  per spawn, so a stretch near three spawns counts three times (Chillwind Camp to the Scarlet Monastery: the 2665 yd
+  shortest route was said as 3753 yd near monsters). `RouteNearYards` gives the yards within a spawn's radius with each
+  stretch once (`ClipSpan` intervals merged per link; same links, radii, height band and left-out spawns as the
+  danger), as `near` / `nearA` in the result of `N.Route`; the module says these. The search keeps his sum.
 - His walk-in portal as a link of the route (WowVisionNavigation.lua, 5a1290b) is in `../route.lua`, not here:
   `Route.triggerPoint` (his `WowVisionNavigationTriggerPoint`) and the leg's last waypoint in the trigger
   (`Route:begin`). His `PendingTriggerEntered` was already WowVision's `Route:walkInTransit`, and the exit zone of a

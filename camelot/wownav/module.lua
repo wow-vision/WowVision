@@ -74,6 +74,18 @@ local SLOW_NOTICE = 1.0      -- seconds before "calculating route" is said
 local RECALC_DELAY = 1.0     -- seconds after the last change of the road preference before the route is searched again
 
 local job = nil              -- the pending search: { job, request, startedAt, noticed }
+
+-- Asks the safe routes to judge the spawns again (N.dangerGen), for a change made on WowVision's side (a source of the
+-- spawns). While a search runs this waits for its end: a table rebuilt in the middle of a search no longer matches the
+-- start and target exclusions the search took at its start (spawn indices of the old table).
+local dangerAskedOf = nil    -- the network whose bump waits for the running search
+local function bumpDanger(N)
+    if job ~= nil then
+        dangerAskedOf = N
+        return
+    end
+    N.dangerGen = (N.dangerGen or 0) + 1
+end
 local passive = nil          -- the noted dock (his passive mode): { name, near }
 local recalcAt = nil         -- when the running route is searched again with a changed road preference
 local recalcText = nil       -- what is said then (the road preference's text when nil)
@@ -502,14 +514,15 @@ local function heightHintText(N, request, outcome)
 end
 
 -- His safety_route_info: the yards the route leads near monsters, and those of the shortest route; nil while the
--- setting is off, or when the shortest route passes none.
+-- setting is off, or when the shortest route passes none. WowVision (2026-12-01): the yards each stretch counts once
+-- (near, nearA); his danger sums them per spawn, so a shortest route of 2665 yd was said as 3753 yd near monsters.
 local function dangerText(result)
-    if type(result) ~= "table" or type(result.danger) ~= "number" or type(result.dangerA) ~= "number"
-        or result.dangerA <= 0 then
+    if type(result) ~= "table" or type(result.near) ~= "number" or type(result.nearA) ~= "number"
+        or type(result.dangerA) ~= "number" or result.dangerA <= 0 then
         return nil
     end
     return string.format(L["The route leads %d yards near monsters, the shortest route %d yards."],
-        math.floor(result.danger + 0.5), math.floor(result.dangerA + 0.5))
+        math.floor(result.near + 0.5), math.floor(result.nearA + 0.5))
 end
 
 local function startRoute(self, request, outcome)
@@ -1339,10 +1352,11 @@ local function stepPreload(N, px, py, map)
         table.sort(own)
         local key = map .. ":" .. table.concat(own, ",")
         if preload == nil or preload.key ~= key then
-            local keep, pending = {}, {}
+            local keep, pending, order = {}, {}, {}
             local function add(zoneId)
                 if not keep[zoneId] then
                     keep[zoneId] = true
+                    order[#order + 1] = zoneId
                     if not N.decoded[zoneId] and N.ZoneAvailable(zoneId) then
                         pending[#pending + 1] = zoneId
                     end
@@ -1371,13 +1385,46 @@ local function stepPreload(N, px, py, map)
                     break
                 end
             end
-            preload = { key = key, pending = pending, index = 0, keep = keep }
+            -- order: the kept zones, the player's own first (the danger tables are built in this order)
+            preload = { key = key, pending = pending, index = 0, keep = keep, order = order }
         end
     end
     -- one zone after the other, each over as many frames as it needs
     local zoneId = preload.pending[preload.index + 1]
-    if zoneId ~= nil and (N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop)) then
-        preload.index = preload.index + 1
+    if zoneId ~= nil then
+        if N.decoded[zoneId] or N.LoadZoneInSteps(zoneId, PRELOAD_BUDGET_MS, debugprofilestop) then
+            preload.index = preload.index + 1
+        end
+        return
+    end
+    -- then the danger tables of the safe routes for the same zones (N.BuildDangerInSteps), with the same budget, so
+    -- the first safe route of a session does not build them (2026-11-26: about half of that search; safe routes off:
+    -- nothing to do). Never while a search runs (stepCatalog only runs without a job): it builds what it needs itself.
+    -- The player's own zones first; once all are current, nothing more until the catalogue (N.dangerGen) or the kept
+    -- zones (a new preload) change.
+    if N.safety <= 0 or preload.dangerDone == N.dangerGen then
+        return
+    end
+    local deadline = debugprofilestop() + PRELOAD_BUDGET_MS
+    local done = true
+    for _, keptId in ipairs(preload.order) do
+        local left = deadline - debugprofilestop()
+        if left <= 0 then
+            return
+        end
+        if N.decoded[keptId] then
+            local current = N.BuildDangerInSteps(keptId, left, debugprofilestop)
+            if current == false then
+                return
+            end
+            -- nil: decoded but not attached (N.zones), so it is tried again later
+            if current == nil then
+                done = false
+            end
+        end
+    end
+    if done then
+        preload.dangerDone = N.dangerGen
     end
 end
 
@@ -1466,6 +1513,11 @@ function module:onEnable()
             dockMap = map
         end
         if job == nil then
+            if dangerAskedOf ~= nil then
+                local N = dangerAskedOf
+                dangerAskedOf = nil
+                bumpDanger(N)
+            end
             stepCatalog(self)
         end
     end)
