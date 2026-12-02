@@ -293,13 +293,44 @@ local function renderListingTab(builder)
 
     renderRoles(builder)
 
-    local commentBox = findEditBox(LFGListingComment)
+    local commentBox = LFGListingComment ~= nil and (LFGListingComment.EditBox or findEditBox(LFGListingComment)) or nil
     if commentBox ~= nil then
-        builder:beginStop("comment")
-        builder:addItem(
-            ControlId.structural("comment"),
-            nodes.proxyEditBox({ editBox = commentBox, label = L["Comment"] })
-        )
+        local vtable = nodes.proxyEditBox({ editBox = commentBox, label = L["Comment"] })
+        if vtable ~= nil then
+            -- The game turns the box off for an account that is not authenticated for the group finder (an
+            -- authenticator is needed to type a comment) and only shows why when the box is clicked: its
+            -- placeholder text says it, and its mouse down script opens the explaining popup. Say both, and
+            -- let Enter open the popup, where it would otherwise do nothing.
+            tinsert(vtable.announcements, {
+                text = function()
+                    if commentBox:IsEnabled() then
+                        return nil
+                    end
+                    return nodes.joinLabel(L["Disabled"], nodes.shownText(commentBox.Instructions))
+                end,
+                kind = kinds.enabled,
+                live = "focus",
+            })
+            local typeIn = vtable.onActivate
+            vtable.onActivate = function()
+                if commentBox:IsEnabled() then
+                    typeIn()
+                    return
+                end
+                local script = commentBox:GetScript("OnMouseDown")
+                if script ~= nil then
+                    script(commentBox, "LeftButton")
+                end
+            end
+            vtable.onTabFocus = function()
+                if commentBox:IsEnabled() then
+                    commentBox:SetFocus()
+                end
+            end
+            vtable.onOpenFocus = vtable.onTabFocus
+            builder:beginStop("comment")
+            builder:addItem(ControlId.structural("comment"), vtable)
+        end
     end
 
     module.renderListingOptions(builder)
@@ -323,39 +354,246 @@ local function browseDividerLabel(dividerType)
     return GROUP
 end
 
+-- The search results' fields are SECRETS to addon code on the modern engine (WoW: Forever): comparing one throws, a
+-- concatenation carries it into speech. So nothing below compares or measures a result's value; every read that may
+-- refuse is tried under pcall and left out when it does.
+local secrets = WowVision.secrets
+
+local function try(fn, ...)
+    local ok, result = pcall(fn, ...)
+    if ok then
+        return result
+    end
+    return nil
+end
+
+-- The parts joined, the empty and the missing left out; secret strings carried.
+local function joinParts(list, separator)
+    local parts = {}
+    for _, part in ipairs(list) do
+        if part ~= nil and part ~= false and secrets.hasText(part) then
+            tinsert(parts, part)
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return secrets.join(parts, separator or ", ")
+end
+
+local function activityInfoOf(info)
+    local ids = info.activityIDs
+    local first = ids ~= nil and ids[1] or nil
+    if first == nil then
+        return nil
+    end
+    return C_LFGList.GetActivityInfoTable(first)
+end
+
 local function browseResultLabel(data)
     if data == nil or data.resultID == nil then
         return nil
     end
-    local ok, info = pcall(C_LFGList.GetSearchResultInfo, data.resultID)
-    if not ok or info == nil then
+    local info = try(C_LFGList.GetSearchResultInfo, data.resultID)
+    if info == nil then
         return nil
     end
-    local parts = {}
-    if info.leaderName ~= nil and info.leaderName ~= "" then
-        tinsert(parts, info.leaderName)
-    end
-    local actInfo
-    if info.activityIDs ~= nil and info.activityIDs[1] ~= nil then
-        local aOk, aResult = pcall(C_LFGList.GetActivityInfoTable, info.activityIDs[1])
-        if aOk then
-            actInfo = aResult
+    local actInfo = try(activityInfoOf, info)
+    local members = try(function()
+        if info.numMembers == nil then
+            return nil
+        end
+        local maxPlayers = actInfo ~= nil and actInfo.maxNumPlayers ~= nil and ("/" .. actInfo.maxNumPlayers) or ""
+        return info.numMembers .. maxPlayers .. " " .. L["Members"]
+    end)
+    local label = joinParts({
+        try(function()
+            return info.leaderName
+        end),
+        try(function()
+            return actInfo ~= nil and actInfo.shortName or nil
+        end),
+        members,
+        try(function()
+            return info.comment
+        end),
+    }, " - ")
+    return label or GROUP or "Group"
+end
+
+-- The role of a group member. Someone listed alone is listed with the roles they ticked (tank, healer, damage: any
+-- of them); in a group each member has the one role the group gave them. The game's own window reads them the same
+-- way, so a solo healer is not shown as the damage role every player is given by default.
+local function roleText(member, solo)
+    return try(function()
+        local parts = {}
+        local roles = member.lfgRoles
+        if solo and roles ~= nil then
+            if roles.tank then
+                tinsert(parts, TANK)
+            end
+            if roles.healer then
+                tinsert(parts, HEALER)
+            end
+            if roles.dps then
+                tinsert(parts, DAMAGER)
+            end
+            if #parts > 0 then
+                return table.concat(parts, " / ")
+            end
+            return nil
+        end
+        local assigned = member.assignedRole
+        if assigned == "TANK" then
+            return TANK
+        elseif assigned == "HEALER" then
+            return HEALER
+        elseif assigned == "DAMAGER" then
+            return DAMAGER
+        end
+        return nil
+    end)
+end
+
+-- One member of a group: name, level, class and role.
+local function memberLine(member, solo)
+    local className = try(function()
+        return LOCALIZED_CLASS_NAMES_MALE[member.classFilename]
+    end)
+    return joinParts({
+        try(function()
+            return member.name
+        end),
+        try(function()
+            return LEVEL_ABBR .. " " .. member.level
+        end),
+        className,
+        roleText(member, solo),
+    })
+end
+
+-- What the group's hover window shows, as lines for the tooltip keys: who leads and who is in the group, how many
+-- of each role, the comment, voice chat, what they look for, the bosses already down. The game's own window is a
+-- frame of its own that only its own mouse-over fills (as the game, not as the addon), so it cannot be read as a
+-- game tooltip.
+local function browseTooltipLines(resultID)
+    local lines = {}
+    local function add(text)
+        if text ~= nil and secrets.hasText(text) then
+            tinsert(lines, text)
         end
     end
-    if actInfo ~= nil and actInfo.shortName ~= nil then
-        tinsert(parts, actInfo.shortName)
+    local info = try(C_LFGList.GetSearchResultInfo, resultID)
+    if info == nil then
+        return lines
     end
-    if info.numMembers ~= nil then
-        local maxPlayers = actInfo ~= nil and actInfo.maxNumPlayers ~= nil and ("/" .. actInfo.maxNumPlayers) or ""
-        tinsert(parts, info.numMembers .. maxPlayers .. " " .. L["Members"])
+    if try(function()
+        return info.isDelisted and true or false
+    end) then
+        add(L["Delisted"])
     end
-    if info.comment ~= nil and info.comment ~= "" then
-        tinsert(parts, info.comment)
+    if try(function()
+        return info.newPlayerFriendly and true or false
+    end) then
+        add(L["New Player Friendly"])
     end
-    if #parts > 0 then
-        return table.concat(parts, " - ")
+
+    -- A second member means a group (the member count itself is a secret and cannot be compared).
+    local solo = try(C_LFGList.GetSearchResultPlayerInfo, resultID, 2) == nil
+    local leader = try(C_LFGList.GetSearchResultLeaderInfo, resultID)
+    if leader ~= nil then
+        add(joinParts({ LEADER, memberLine(leader, solo) }, ": "))
     end
-    return GROUP or "Group"
+    -- The members, until the game has no further one (the count itself cannot be compared).
+    for index = 1, 40 do
+        local member = try(C_LFGList.GetSearchResultPlayerInfo, resultID, index)
+        if member == nil then
+            break
+        end
+        if not try(function()
+            return member.isLeader and true or false
+        end) then
+            add(memberLine(member, solo))
+        end
+    end
+
+    local counts = try(C_LFGList.GetSearchResultMemberCounts, resultID)
+    add(try(function()
+        if info.numMembers == nil then
+            return nil
+        end
+        local text = info.numMembers .. " " .. L["Members"]
+        if counts ~= nil then
+            text = text
+                .. ": "
+                .. TANK
+                .. " "
+                .. counts.TANK
+                .. ", "
+                .. HEALER
+                .. " "
+                .. counts.HEALER
+                .. ", "
+                .. DAMAGER
+                .. " "
+                .. counts.DAMAGER
+        end
+        return text
+    end))
+
+    add(try(function()
+        return info.comment
+    end))
+    add(try(function()
+        if GetGeneralPlaystyleString ~= nil and info.generalPlaystyle ~= nil then
+            return GetGeneralPlaystyleString(info.generalPlaystyle)
+        end
+        return nil
+    end))
+    add(try(function()
+        if LFGVoiceChatUtil ~= nil and info.voiceMode ~= nil then
+            return LFGVoiceChatUtil.GetVoiceModeLabel(info.voiceMode)
+        end
+        return nil
+    end))
+
+    -- What they look for: every activity, the ones you listed for marked.
+    local active = try(C_LFGList.GetActiveEntryInfo)
+    local ids = info.activityIDs
+    if ids ~= nil then
+        for index = 1, 40 do
+            local id = try(function()
+                return ids[index]
+            end)
+            if id == nil then
+                break
+            end
+            local name = try(function()
+                local activity = C_LFGList.GetActivityInfoTable(id)
+                return activity ~= nil and (activity.fullName or activity.shortName) or nil
+            end)
+            local matches = try(function()
+                return active ~= nil and tContains(active.activityIDs, id)
+            end)
+            if name ~= nil and secrets.hasText(name) then
+                add(matches and (name .. ", " .. L["selected"]) or name)
+            end
+        end
+    end
+
+    local encounters = try(C_LFGList.GetSearchResultEncounterInfo, resultID)
+    if encounters ~= nil then
+        for index = 1, 40 do
+            local boss = try(function()
+                return encounters[index]
+            end)
+            if boss == nil then
+                break
+            end
+            add(L["Defeated Boss"] .. ": " .. boss)
+        end
+    end
+    return lines
 end
 
 local function renderBrowseTab(builder)
@@ -438,10 +676,18 @@ local function renderBrowseTab(builder)
                     { binding = "leftClick", type = "Click", emulatedKey = "LeftButton", target = helpers.target },
                     { binding = "rightClick", type = "Click", emulatedKey = "RightButton", target = helpers.target },
                 },
-                onFocus = helpers.onFocus,
+                -- No hover: the game's mouse-over window for a result runs as the addon, which reads the result's
+                -- secret fields and fails; the tooltip is built from the data instead.
+                onFocus = function()
+                    LFGBrowseFrameScrollBox:ScrollToElementDataIndex(index)
+                end,
                 onFocusTick = helpers.onFocusTick,
-                onUnfocus = helpers.onUnfocus,
-                tooltipFrame = helpers.target,
+                tooltip = row ~= nil and row.resultID ~= nil and {
+                    type = "Lines",
+                    lines = function()
+                        return browseTooltipLines(row.resultID)
+                    end,
+                } or nil,
             }
         end,
     })

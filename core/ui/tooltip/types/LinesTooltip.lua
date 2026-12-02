@@ -71,6 +71,10 @@ end
 
 -- Lower case, leading dashes and spaces gone, inner spaces collapsed.
 function LinesTooltipType.normalize(text)
+    -- A secret line (a group finder result) cannot be processed: it is compared with nothing.
+    if WowVision.isSecret(text) then
+        return ""
+    end
     text = tostring(text):lower():gsub("^[%s%-%*]+", ""):gsub("%s+$", ""):gsub("%s+", " ")
     return text
 end
