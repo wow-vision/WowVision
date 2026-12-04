@@ -53,7 +53,6 @@ Each entry reads its name, its distance and the direction relative to where you 
 - The closest entry point is selected when the window opens. With WowNav, the closest one at about the height of the last waypoint you reached is selected instead, see "Starting at the right height" below.
 - Press Enter on another entry to select that one instead. You hear selected at once, and again whenever you move back onto it. Only one entry is selected at a time.
 - While you swim or dive, the nearest entry that lies in water is preselected instead, if the data knows about water points. With WowNav, if there is no water point nearby, you hear "No water point nearby". The classic data has no water points, so there the nearest entry stays selected.
-
 - With WowNav the list holds every waypoint within 10 yards, then the places nearby. In a building with several floors it also holds the nearest waypoint of each other floor within 50 yards (one per floor, up to five floors), named with its height, for example "Auto, height 736". So if the entry selected for you is on the wrong floor, you can pick the floor you are on.
 
 The route you get includes the walk from where you stand to the entry point. So choose an entry that you can really walk to.

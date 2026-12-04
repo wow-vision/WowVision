@@ -54,6 +54,9 @@ end
 -- leg to it. It heads the destination list and takes the landing focus, so
 -- the closest entry point and the target are both selected on open.
 local TARGET_ID = "navigation:target"
+-- Typed coordinates are a destination of the same kind: a position without links, found by this id in the list
+-- the classic router and Auto Route are given.
+local COORDINATES_ID = "navigation:coordinates"
 
 local function ensureData(screen)
     if screen._waypoints ~= nil then
@@ -135,7 +138,7 @@ local function coordinateRow(screen)
         end
     end
     local name = string.format(L["Coordinates %s, %s"], coordinateText(a), coordinateText(b))
-    local wp = { n = name, x = x, y = y, virtual = true, coordinates = true }
+    local wp = { id = COORDINATES_ID, n = name, x = x, y = y, virtual = true, coordinates = true }
     local dx, dy = x - screen._px, y - screen._py
     return { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) }
 end
@@ -155,7 +158,8 @@ local function allDestinations(screen)
     local target = screen._target
     for _, wp in pairs(screen._waypoints) do
         -- an engine's row may bring its own search text (names in both languages, categories, zone), already folded
-        if wp ~= target and wp.n ~= nil and (needle == nil or (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil) then
+        -- typed coordinates head the list by themselves; an earlier pick left in the list is no row of its own
+        if wp ~= target and not wp.coordinates and wp.n ~= nil and (needle == nil or (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil) then
             local dx = wp.x - screen._px
             local dy = wp.y - screen._py
             tinsert(found, { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) })
@@ -326,6 +330,10 @@ local function destinationCursor(screen)
                 WowVision:notify(L["No route found"])
             end
             return
+        end
+        if wp.coordinates then
+            -- the router looks its destination up by id in this list
+            screen._waypoints[wp.id] = wp
         end
         local routed = module:navigateTo(wp.id, screen._waypoints, { entryId = screen._entryId, onArrive = onArrive })
         -- A target too far from the network for a last leg still gets a

@@ -86,7 +86,7 @@ Drücke Tab von den Einstiegspunkten aus, um zu Suchen zu kommen. Das Eingabefel
 - Die Suche unterscheidet nicht zwischen Groß- und Kleinschreibung und findet jeden Teil des Textes eines Ortes. Es ist ein einziges Textstück, keine mehreren Wörter: "Auktionator Sturmwind" findet nichts, aber "Auktionator" oder "Sturmwind" funktionieren jeweils einzeln.
 - Mit WowNav ist dieser Text der Name auf Englisch und Deutsch, die Kategorien des Ortes und sein Gebiet. Bei klassischen Routen ist es der ganze lange Name, einschließlich der Rolle, des Gebiets und der Zahlen.
 - Lass das Feld leer, um alles auf deinem Kontinent aufzulisten, mit WowNav bis zu den nächsten 1000 Orten.
-- Gib Kartenkoordinaten ein, zum Beispiel "45,2 63,1", und das erste Ziel ist "Koordinaten 45,2, 63,1" in der Zone, in der du bist. Enter darauf führt dich dorthin. Ein Dezimalpunkt geht genauso ("45.2 63.1"), ebenso "45.2, 63.1", "45,2;63,1" und ein "/way 45.2 63.1" aus einem Guide. Die Zeile nennt die Zahlen so, wie sie verstanden wurden; prüfe sie also, bevor du Enter drückst. Sind zwei Lesarten möglich, zum Beispiel "45,2,63", erscheint keine Zeile.
+- Gib Kartenkoordinaten ein, zum Beispiel "45,2 63,1", und das erste Ziel ist "Koordinaten 45,2, 63,1" in der Zone, in der du bist. Eingabe darauf führt dich dorthin. Ein Dezimalpunkt geht genauso ("45.2 63.1"), ebenso "45.2, 63.1", "45,2;63,1" und ein "/way 45.2 63.1" aus einem Guide. Die Zeile nennt die Zahlen so, wie sie verstanden wurden; prüfe sie also, bevor du Eingabe drückst. Sind zwei Lesarten möglich, zum Beispiel "45,2,63", erscheint keine Zeile.
 - Die Suche umfasst alle Kartendaten des Kontinents, auf dem du bist, Routen können also das Gebiet verlassen, in dem du stehst.
 
 ### Ziele
