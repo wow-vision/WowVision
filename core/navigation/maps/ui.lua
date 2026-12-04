@@ -58,6 +58,25 @@ local TARGET_ID = "navigation:target"
 -- the classic router and Auto Route are given.
 local COORDINATES_ID = "navigation:coordinates"
 
+-- The target joins the destinations (in place of an earlier one), heads the list and takes the focus.
+local function joinTarget(screen, target)
+    local wp = { id = TARGET_ID, n = target.label, x = target.x, y = target.y, virtual = true, onArrive = target.onArrive,
+        routeData = target.data }
+    -- a route engine that knows the same target (WowNav: the creature, or a target of that name, near the
+    -- position) routes to its own row, with the height the position alone lacks
+    local row = module:engineMatch(screen._engine, target, screen._map)
+    if row ~= nil then
+        wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
+    end
+    screen._waypoints[TARGET_ID] = wp
+    screen._target = wp
+    screen._destinations = nil
+    screen._destIndex = 1
+    if screen.state ~= nil then
+        screen.state.nextSuggestedMove = ControlId.structural("destinations")
+    end
+end
+
 local function ensureData(screen)
     if screen._waypoints ~= nil then
         return true
@@ -83,20 +102,7 @@ local function ensureData(screen)
     local target = module.pendingTarget
     module.pendingTarget = nil
     if target ~= nil then
-        local wp = { id = TARGET_ID, n = target.label, x = target.x, y = target.y, virtual = true, onArrive = target.onArrive,
-            routeData = target.data }
-        -- a route engine that knows the same target (WowNav: the creature, or a target of that name, near the
-        -- position) routes to its own row, with the height the position alone lacks
-        local row = module:engineMatch(screen._engine, target, map)
-        if row ~= nil then
-            wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
-        end
-        screen._waypoints[TARGET_ID] = wp
-        screen._target = wp
-        screen._destIndex = 1
-        if screen.state ~= nil then
-            screen.state.nextSuggestedMove = ControlId.structural("destinations")
-        end
+        joinTarget(screen, target)
     elseif screen.state ~= nil then
         -- the Direct checkbox comes first, the window lands on the selected entry point as before
         screen.state.nextSuggestedMove = ControlId.structural(screen._entryId ~= nil and ("entry:" .. screen._entryId)
@@ -141,6 +147,55 @@ local function coordinateRow(screen)
     local wp = { id = COORDINATES_ID, n = name, x = x, y = y, virtual = true, coordinates = true }
     local dx, dy = x - screen._px, y - screen._py
     return { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) }
+end
+
+-- Show the window for module.pendingTarget (F10 from the quest log, the scanner's Enter, the target route). Closed,
+-- it opens and its first read takes the target. Already open, it comes to the front on its first screen and takes
+-- the target there: it reads the network and the entry points again from where the player is now, and keeps what
+-- the player set in it (the search, Direct, the entry point while it is still among the nearest); the target heads
+-- the destinations, in place of an earlier one, and takes the focus. The target is never left over for a later
+-- open. False when the window could not be shown.
+function module:showNavigation()
+    local UIHost = WowVision.UIHost
+    if UIHost:openWindowStack("atlas") == nil then
+        if UIHost:openWindow("atlas") ~= nil then
+            return true
+        end
+        self.pendingTarget = nil
+        return false
+    end
+    local target = self.pendingTarget
+    self.pendingTarget = nil
+    local stack = UIHost:bringWindowToFront("atlas", true)
+    local screen = stack ~= nil and stack.screens[1] or nil
+    if screen == nil or target == nil then
+        return screen ~= nil
+    end
+    if UnitPosition("player") == nil then
+        -- no position now: the snapshot from the open stays, the target joins it
+        if screen._waypoints ~= nil then
+            joinTarget(screen, target)
+        end
+        return true
+    end
+    local kept = screen._waypoints ~= nil
+        and { search = screen._search, direct = screen._direct, entryId = screen._entryId }
+        or nil
+    screen._waypoints = nil
+    screen._entryId = nil
+    self.pendingTarget = target
+    ensureData(screen)
+    self.pendingTarget = nil
+    if kept ~= nil then
+        screen._search = kept.search
+        screen._direct = kept.direct
+        for _, entry in ipairs(screen._entries) do
+            if entry.waypoint.id == kept.entryId then
+                screen._entryId = kept.entryId
+            end
+        end
+    end
+    return true
 end
 
 -- The destination list: every continent waypoint matching the search,
