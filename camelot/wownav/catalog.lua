@@ -408,7 +408,7 @@ end
 -- the catalogue that resolve to a network point here (the flight master in front of the player, a door, a portal),
 -- and the network's own waypoints, nearest first, at most count (catalog.ENTRY_COUNT). With "Show Automatic
 -- Waypoints" (his showauto) the waypoints mix in as far as the list reaches; without it only those within
--- catalog.ENTRY_NEAR join, and the rest of the list is targets: the nearest target can lie far away, and a waypoint
+-- catalog.ENTRY_NEAR join (and one waypoint of each other floor nearby, see ENTRY_FLOORS), and the rest of the list is targets: the nearest target can lie far away, and a waypoint
 -- next to the player still gives a fine start. The player picks where the route starts; WowNav never binds the
 -- position itself. While the player swims or dives, the network's nearest water point (a waypoint of a WATER area
 -- with a checked exit; his swimming start takes these only) within his water exit reach (N.WATER_EXIT_RADIUS) is
@@ -417,6 +417,13 @@ end
 catalog.ENTRY_RADIUS = 300.0
 catalog.ENTRY_COUNT = 50
 catalog.ENTRY_NEAR = 10.0
+-- Other floors (2026-12-01): when the preselected start is on the wrong floor, the player picks another one in the
+-- list. Without "Show Automatic Waypoints" the list also gets, nearest first within ENTRY_FLOOR_RADIUS, a waypoint
+-- whose height lies more than FLOOR_GAP from every waypoint already listed: one per floor, at most ENTRY_FLOORS. A
+-- tower gives the nearest point of each other level, not every step of its stairs.
+catalog.ENTRY_FLOOR_RADIUS = 50.0
+catalog.ENTRY_FLOORS = 5
+catalog.FLOOR_GAP = 4.0          -- yd: the preselection's "same height" too (Router.HEIGHT_TOLERANCE)
 
 -- The network's waypoints near a position, nearest first: { id, x, y, z, distance, water }.
 local function nearNodes(N, x, y, radius)
@@ -454,6 +461,32 @@ function catalog.entryPoints(N, C, map, x, y, count, opts)
         end
         rows[#rows + 1] = nodeRow(N, nodes[i])
         added = added + 1
+    end
+    if not opts.showAuto then
+        -- one waypoint for each other floor nearby (catalog.ENTRY_FLOORS)
+        local heights = {}
+        for i = 1, added do
+            heights[i] = nodes[i].z
+        end
+        local floors = 0
+        for i = added + 1, #nodes do
+            local p = nodes[i]
+            if p.distance > catalog.ENTRY_FLOOR_RADIUS or floors >= catalog.ENTRY_FLOORS then
+                break
+            end
+            local other = type(p.z) == "number"
+            for _, z in ipairs(heights) do
+                if other and type(z) == "number" and math.abs(p.z - z) <= catalog.FLOOR_GAP then
+                    other = false
+                end
+            end
+            if other then
+                rows[#rows + 1] = nodeRow(N, p)
+                heights[#heights + 1] = p.z
+                floors = floors + 1
+                added = added + 1
+            end
+        end
     end
     if added > 0 then
         table.sort(rows, byDistance)
