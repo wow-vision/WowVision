@@ -291,6 +291,27 @@ local function moveRemainingToMode(db)
     settings.announceRemaining = nil
 end
 
+-- Target Names: Reaction said hostile, neutral or friendly; neutral is now
+-- a part of its own (Passive). Wherever Reaction was saved, Passive takes
+-- the same choice, so nobody gains or loses the neutral word. Both stores.
+local function splitPassiveFromReaction(db)
+    local targeting = db.submodules and db.submodules.targeting
+    local names = targeting and targeting.settings and targeting.settings.names
+    if type(names) ~= "table" then
+        return
+    end
+    for _, stateKey in ipairs({ "inCombat", "outOfCombat" }) do
+        local state = names[stateKey]
+        if type(state) == "table" then
+            for _, category in pairs(state) do
+                if type(category) == "table" and category.reaction ~= nil and category.passive == nil then
+                    category.passive = category.reaction
+                end
+            end
+        end
+    end
+end
+
 local migrations = {
     {
         version = 1,
@@ -343,6 +364,10 @@ local migrations = {
     {
         version = 10,
         migrate = moveRemainingToMode,
+    },
+    {
+        version = 11,
+        migrate = splitPassiveFromReaction,
     },
 }
 
@@ -399,6 +424,10 @@ local globalMigrations = {
     {
         version = 8,
         migrate = moveRemainingToMode,
+    },
+    {
+        version = 9,
+        migrate = splitPassiveFromReaction,
     },
 }
 
