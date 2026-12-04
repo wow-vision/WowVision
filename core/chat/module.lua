@@ -167,6 +167,38 @@ function module:echoSpoken(text)
     end
 end
 
+-- Whether a chat tab speaks lines of a message group (the chat settings'
+-- "LOOT", "SYSTEM") right now: a tab shows the group and its alert speaks
+-- them. Other modules leave such lines to the chat, so none is heard twice.
+function module:speaksMessageGroup(group)
+    if not self:getEnabled() then
+        return false
+    end
+    for _, ref in pairs(self.frames or {}) do
+        local frame = ref.frame
+        local alert = ref.alert
+        if alert ~= nil and alert.enabled and frame.messageTypeList ~= nil then
+            local shows = false
+            for _, messageType in pairs(frame.messageTypeList) do
+                if messageType == group then
+                    shows = true
+                    break
+                end
+            end
+            local tts = false
+            for _, output in ipairs(alert.outputs) do
+                if output.key == "tts" and output.enabled then
+                    tts = true
+                end
+            end
+            if shows and tts and chatTabs.shouldSpeak(alert.parameters:getFieldValue("speak"), frame:IsShown()) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function module.onMessage(frame, message, r, g, b, typeID, accessID, lineTypeID, event, eventArgs)
     local ref = module.frames ~= nil and module.frames[frame:GetID()] or nil
     if ref == nil then
