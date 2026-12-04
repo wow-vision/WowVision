@@ -299,8 +299,10 @@ local function renderListingTab(builder)
         if vtable ~= nil then
             -- The game turns the box off for an account that is not authenticated for the group finder (an
             -- authenticator is needed to type a comment) and only shows why when the box is clicked: its
-            -- placeholder text says it, and its mouse down script opens the explaining popup. Say both, and
-            -- let Enter open the popup, where it would otherwise do nothing.
+            -- placeholder text says it, and its mouse down script opens an explaining popup. The reason is
+            -- said with the box, and again on Enter, which would otherwise do nothing. The popup is left to the
+            -- mouse: an edit box takes no secure click, and the script run from here would show the popup as
+            -- the addon (tainted: its Activate button opens a web page, which the game may then refuse).
             tinsert(vtable.announcements, {
                 text = function()
                     if commentBox:IsEnabled() then
@@ -317,10 +319,7 @@ local function renderListingTab(builder)
                     typeIn()
                     return
                 end
-                local script = commentBox:GetScript("OnMouseDown")
-                if script ~= nil then
-                    script(commentBox, "LeftButton")
-                end
+                WowVision:speak(nodes.joinLabel(L["Disabled"], nodes.shownText(commentBox.Instructions)))
             end
             vtable.onTabFocus = function()
                 if commentBox:IsEnabled() then
@@ -371,7 +370,8 @@ end
 local function joinParts(list, separator)
     local parts = {}
     for _, part in ipairs(list) do
-        if part ~= nil and part ~= false and secrets.hasText(part) then
+        -- hasText leaves nil, false and "" out without comparing a secret
+        if secrets.hasText(part) then
             tinsert(parts, part)
         end
     end
@@ -473,7 +473,7 @@ local function memberLine(member, solo)
 end
 
 -- What the group's hover window shows, as lines for the tooltip keys: who leads and who is in the group, how many
--- of each role, the comment, voice chat, what they look for, the bosses already down. The game's own window is a
+-- of each role, the comment, what they look for, the bosses already down. The game's own window is a
 -- frame of its own that only its own mouse-over fills (as the game, not as the addon), so it cannot be read as a
 -- game tooltip.
 local function browseTooltipLines(resultID)
@@ -547,12 +547,6 @@ local function browseTooltipLines(resultID)
     add(try(function()
         if GetGeneralPlaystyleString ~= nil and info.generalPlaystyle ~= nil then
             return GetGeneralPlaystyleString(info.generalPlaystyle)
-        end
-        return nil
-    end))
-    add(try(function()
-        if LFGVoiceChatUtil ~= nil and info.voiceMode ~= nil then
-            return LFGVoiceChatUtil.GetVoiceModeLabel(info.voiceMode)
         end
         return nil
     end))

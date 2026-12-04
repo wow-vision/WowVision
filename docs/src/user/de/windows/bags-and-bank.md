@@ -213,6 +213,25 @@ Beispiel: einen Gegenstand in deine Kriegsmeutebank legen (Retail).
 2. Drücke Strg+Tab zu deinen Taschen, suche den Gegenstand und drücke Eingabe, um ihn aufzunehmen.
 3. Gehe mit Strg+Tab zurück, gehe zu einem freien Platz in der Kriegsmeutebank und drücke Eingabe, um den Gegenstand dort abzulegen.
 
+## Gildenbank (WoW: Forever)
+
+(Nur WoW: Forever.)
+
+Die Gildenbank öffnet sich an einem Gildentresor. Das Fenster hat vier Seiten: die Gegenstände eines Bankfachs, das Gegenstandslog, das Geldlog und den Infotext des Fachs. Auf der Seite mit den Gegenständen sind die Stopps:
+
+1. Bankreiter (Bank Tabs): eine Zeile mit den Bankfächern der Gilde, nach Namen. Das angezeigte liest ausgewählt. Drücke Eingabe auf einem anderen, um es anzuzeigen. Rücktaste (der Rechtsklick) auf einem Fach öffnet das Fenster des Spiels zum Umbenennen, wenn dein Rang es erlaubt: Fachname, das Symbol und die Schaltflächen des Spiels zum Bestätigen oder Abbrechen.
+2. Fach (Tab): der Name des Fachs mit deinem Zugriff darauf, und wie viele Gegenstände du noch entnehmen darfst, in den Worten des Spiels.
+3. Suchen (Search): ein Eingabefeld. Was du tippst, lässt nur die passenden Gegenstände stehen.
+4. Gegenstände (Items): alle 98 Plätze des Fachs, auch die leeren. Eingabe nimmt einen Gegenstand auf oder legt ab, was du hältst. Rücktaste (der Rechtsklick) legt den Gegenstand in deine Taschen. Die Tasten für Ziehen nehmen ihn ebenfalls auf.
+5. Geld (Money): was die Gildenbank enthält, was du noch abheben darfst, und Abheben und Einzahlen. Beide öffnen das Popup des Spiels, in das du den Betrag tippst.
+6. Reiter (Tabs): die vier Seiten. Drücke Eingabe auf einer, um zu wechseln.
+
+Die beiden Log-Seiten lesen die Zeilen des Spiels, je einen Eintrag. Die Info-Seite ist ein Eingabefeld mit dem Text des Fachs und der Schaltfläche des Spiels zum Speichern, wenn du ihn bearbeiten darfst. Um das Log oder die Info eines anderen Bankfachs zu lesen, wähle dieses Fach zuerst auf der Seite mit den Gegenständen.
+
+Ein Fach, das du nicht sehen darfst, zeigt statt Plätzen die Erklärung des Spiels. Der Gildenmeister findet den Preis und die Schaltfläche zum Kaufen des nächsten Fachs beim Fach nach dem letzten.
+
+Solange die Gildenbank offen ist, lagert ein Rechtsklick auf einen Gegenstand in deinen Taschen ihn ein. Der Platz sagt In die Gildenbank einlagern.
+
 ## Einstellungen
 
 Die Taschen und die Bank haben die Einstellung Taschenform, die oben beschrieben ist. In Retail und WoW: Forever haben die Taschen außerdem Gegenstandslisten anzeigen (standardmäßig aus; siehe [Gegenstandslisten](#gegenstandslisten)). Wie jedes Fenster haben die Taschen einen Schalter Aktiviert im WowVision-Menü, unter Fenster, dann Behälter. Sie haben keine Alarme und, abgesehen von Plunder auswählen und Favorit auswählen, die standardmäßig unbelegt sind, keine eigenen Tastenbelegungen. Die Tasten auf dieser Seite sind die gemeinsamen Fenstertasten, die du im Fenster für die Tastenbelegung ändern kannst. Siehe [Tastenbelegung](../basics/keybindings.md).
