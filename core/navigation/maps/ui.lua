@@ -83,6 +83,8 @@ local function ensureData(screen)
     end
     local px, py = UnitPosition("player")
     if px == nil then
+        -- nothing to show without a position: a target meant for this open is not kept for a later one
+        module.pendingTarget = nil
         return false
     end
     local _, _, _, map = UnitPosition("player")

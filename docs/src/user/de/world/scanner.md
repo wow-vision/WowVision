@@ -6,7 +6,7 @@ Drücke F9, um den Scanner zu öffnen. Mit Esc schließt du ihn. Die Taste heiß
 
 Standardmäßig ist der Scanner ein Baum. Willst du ihn lieber wie das WowVision-Menü durchgehen, eine Ebene nach der anderen mit Eingabe und zurück mit Esc, schalte in den Scanner-Einstellungen Scanner als Baum aus; siehe [Der Scanner als Menü](#der-scanner-als-menü).
 
-Drückst du F9, während du im Questlog bist, öffnet sich der Scanner direkt auf dieser Quest, unter Quests, Laufend und der Zone der Quest: die Quest, auf der dein Cursor im Questlog steht, sonst die Quest, deren Details offen sind. Drücke Pfeil rechts, um ihre Questziele zu hören, oder Eingabe, um zu ihrem nächsten Ziel geführt zu werden.
+Drückst du F9, während du im Questlog bist, öffnet sich der Scanner direkt auf dieser Quest, unter Quests, Laufend und der Zone der Quest: die Quest, auf der dein Cursor im Questlog steht, sonst die Quest, deren Details offen sind. Drücke Pfeil rechts, um ihre Questziele zu hören, oder Eingabe, um zu ihrem nächsten Ziel geführt zu werden. Ist der Scanner schon offen, holt F9 ihn nach vorn, neu aufgebaut, und setzt dich genauso auf die Quest. Im Scanner selbst gedrückt, lässt F9 ihn, wie er ist.
 
 Hinweis: Die Ansagen des Scanners kommen größtenteils aus lokalisierten Texten und werden auf einem deutschen Client auf Deutsch gesprochen. Die Beispiele zeigen, was du hörst. Namen von NPCs, Orten und Questzielen stammen aus den Spieldaten und bleiben so, wie sie dort stehen.
 
