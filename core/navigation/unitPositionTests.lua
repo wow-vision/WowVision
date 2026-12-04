@@ -40,4 +40,22 @@ testRunner:addSuite("UnitPosition", {
         t:assertNil(WowVision.unitPosition("party1", game({ party1 = { math.huge, 20, 1 } })))
         t:assertNil(WowVision.unitPosition("party1", {}))
     end,
+
+    ["a map the game keeps secret is never compared: the member has no position here"] = function(t)
+        local previous = WowVision.isSecret
+        -- 77 stands for a secret map id
+        WowVision.isSecret = function(value)
+            return value == 77
+        end
+        local ok, err = pcall(function()
+            t:assertNil(WowVision.unitPosition("party1", game({ player = { 0, 0, 1 }, party1 = { 10, 20, 77 } })))
+            t:assertNil(WowVision.unitPosition("party1", game({ player = { 0, 0, 77 }, party1 = { 10, 20, 1 } })))
+            local x = WowVision.unitPosition("party1", game({ player = { 0, 0, 1 }, party1 = { 10, 20, 1 } }))
+            t:assertEqual(x, 10, "plain maps still compare")
+        end)
+        WowVision.isSecret = previous
+        if not ok then
+            error(err, 0)
+        end
+    end,
 })

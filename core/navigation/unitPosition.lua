@@ -20,13 +20,12 @@ function WowVision.unitPosition(unit, api)
     if not ok or not usable(x) or not usable(y) then
         return nil
     end
-    if map ~= nil and unit ~= "player" then
+    -- The maps are compared only as plain numbers. type() is safe on a secret value, a comparison is not: a map
+    -- the game keeps secret cannot be told from the player's, so the unit has no position here.
+    if type(map) ~= "nil" and unit ~= "player" then
         local okPlayer, px, _, _, playerMap = pcall(read, "player")
-        if okPlayer and px ~= nil and playerMap ~= nil then
-            local okCompare, differs = pcall(function()
-                return map ~= playerMap
-            end)
-            if not okCompare or differs then
+        if okPlayer and type(px) ~= "nil" and type(playerMap) ~= "nil" then
+            if not usable(map) or not usable(playerMap) or map ~= playerMap then
                 return nil
             end
         end
