@@ -483,9 +483,14 @@ end
 -- and not a short lockout:
 -- - the player has just cast the spell: its own;
 -- - the game gives the length plainly: its own when longer than a lockout;
--- - the length is secret (in combat, in instances): its own once it has
---   outlasted a lockout by our clock. Until then nothing is said, and a
---   lockout ends without a word.
+-- - the length is secret (in combat, in instances): not yet. The rule keeps
+--   polling (_activeSince) and takes the cooldown once the length reads
+--   plainly again, after combat at the latest; a lockout is over by then.
+--   Timing it by our own clock was wrong: a player reported (2026-12-06)
+--   "Divine Grace Ready" in solo fights without ever casting it. A wand's
+--   shots lock the spells one after the other, with no gap a poll can
+--   see, and an interrupt locks a school for seconds: either outlasts any
+--   threshold while nothing tells it from the spell's own cooldown.
 function SpellCooldownStateRule:isOwnCooldown(cooldown)
     local now = GetTime()
     if self._activeSince == nil then
@@ -498,7 +503,7 @@ function SpellCooldownStateRule:isOwnCooldown(cooldown)
     if not secrets.isSecret(duration) and type(duration) == "number" then
         return duration > LOCKOUT_SECONDS
     end
-    return now - self._activeSince >= LOCKOUT_SECONDS
+    return false
 end
 
 -- The state from the plain flags: a real cooldown is On Cooldown; a charge

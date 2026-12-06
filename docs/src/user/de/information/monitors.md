@@ -263,7 +263,7 @@ Zustände:
 
 Die globale Abklingzeit zählt nie. Solange der Zauber in Abklingzeit ist oder aufgeladen wird, prüft die Regel ihn etwa zehnmal pro Sekunde, weil das Spiel kein Ereignis sendet, wenn eine Abklingzeit endet.
 
-Eine kurze Sperre, die etwas anderes auf den Zauber legt, etwa ein Schuss mit deinem Zauberstab, zählt ebenfalls nicht: Eine Abklingzeit von höchstens zwei Sekunden wird ignoriert. Wo das Spiel die Länge einer Abklingzeit verbirgt (im Kampf und in Instanzen auf Retail), wird eine Abklingzeit, die nicht mit deinem eigenen Wirken des Zaubers begonnen hat, deshalb etwa zwei Sekunden nach ihrem Beginn gesagt.
+Eine kurze Sperre, die etwas anderes auf den Zauber legt, etwa ein Schuss mit deinem Zauberstab, zählt ebenfalls nicht: Eine Abklingzeit von höchstens zwei Sekunden wird ignoriert. Wo das Spiel die Länge einer Abklingzeit verbirgt (im Kampf, und auf Retail auch in Instanzen), lässt sich eine solche Sperre nicht von einer echten Abklingzeit unterscheiden. Eine Abklingzeit, die nicht mit deinem eigenen Wirken des Zaubers begonnen hat, wird deshalb erst gesagt, wenn das Spiel ihre Länge wieder nennt, spätestens nach dem Kampf. So meldet dir eine Kette von Zauberstab-Schüssen oder eine Unterbrechung durch einen Gegner nie „Bereit“ für einen Zauber, den du gar nicht gewirkt hast. In Instanzen auf Retail hörst du eine solche Abklingzeit gar nicht; die deines eigenen Wirkens hörst du überall.
 
 ### Regeltyp: Zauber-Proc-Regel
 

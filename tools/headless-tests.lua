@@ -2332,12 +2332,30 @@ WowVision.testing.testRunner:addSuite("SpellCooldownMonitor", {
             end
             t:assertEqual(#fired, 0, "secret short lockouts")
 
-            -- ...a cooldown that outlasts one is announced then, and its end too
+            -- ...and so does a chain of them with no gap to see (a wand's
+            -- shots in combat), however long it runs
+            for _ = 1, 8 do
+                fakeCooldowns[22812] = { isActive = true, isEnabled = true, remaining = 1 }
+                monitor:onCast(5019)
+                monitor:onCooldownEvent("SPELL_UPDATE_COOLDOWN")
+                tick(0.5)
+                tick(0.5)
+            end
+            t:assertEqual(rule:getCurrentState(), "ready", "a chain of secret lockouts")
+            fakeCooldowns[22812] = nil
+            tick(0.2)
+            t:assertEqual(#fired, 0, "a chain of secret lockouts")
+
+            -- A secret cooldown not begun by the player's cast waits for its
+            -- length to read plainly (after combat), then is announced, and
+            -- its end too
             fakeCooldowns[22812] = { isActive = true, isEnabled = true, remaining = 40 }
             monitor:onCooldownEvent("SPELL_UPDATE_COOLDOWN")
             tick(1.0)
-            t:assertEqual(#fired, 0)
-            tick(1.1)
+            tick(5.0)
+            t:assertEqual(#fired, 0, "still secret")
+            fakeCooldowns[22812].duration = 40
+            tick(0.2)
             t:assertEqual(fired[#fired], "Barkskin On Cooldown")
             fakeCooldowns[22812] = nil
             tick(0.2)

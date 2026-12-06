@@ -263,7 +263,7 @@ States:
 
 The global cooldown never counts. While the spell is on cooldown or charging, the rule checks it about ten times a second, because the game sends no event when a cooldown ends.
 
-A short lockout that something else puts on the spell, such as a shot of your wand, does not count either: a cooldown of two seconds or less is ignored. Where the game hides the length of a cooldown (in combat and in instances on Retail), a cooldown that did not start with your own cast of the spell is therefore said about two seconds after it began.
+A short lockout that something else puts on the spell, such as a shot of your wand, does not count either: a cooldown of two seconds or less is ignored. Where the game hides the length of a cooldown (in combat, and on Retail also in instances), such a lockout cannot be told from a real cooldown. A cooldown that did not start with your own cast of the spell is therefore said only once the game gives its length again, after combat at the latest. That way a chain of wand shots or an interrupt by an enemy never tells you "Ready" for a spell you did not cast. In instances on Retail you do not hear such a cooldown at all; the one from your own cast you hear everywhere.
 
 ### Rule type: Spell Proc Rule
 
