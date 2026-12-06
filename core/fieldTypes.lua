@@ -591,12 +591,14 @@ local function spellRank(spellID)
 end
 classes.spellRank = spellRank
 
--- "Devouring Plague Rank 3 (19277)": the name, the rank when the spell has
--- one, and the id. Every spell picker reads its spells this way.
+-- "Devouring Plague Rank 3": the name and the rank when the spell has one,
+-- else the name and the id, "Barkskin (22812)". The rank tells a spell's
+-- ids apart in words, so the id would add nothing for the player. Every
+-- spell picker reads its spells this way.
 local function spellLabel(spellID, name)
     local rank = spellRank(spellID)
     if rank ~= nil then
-        return name .. " " .. rank .. " (" .. spellID .. ")"
+        return name .. " " .. rank
     end
     return name .. " (" .. spellID .. ")"
 end

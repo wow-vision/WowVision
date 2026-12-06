@@ -373,9 +373,9 @@ Bind them in the keybinding window, see [Keybindings](../basics/keybindings.md).
 Every rule has a Spell setting. Press Enter on it to open a small screen:
 
 - Spell Name opens a text field. Type the spell's name or its number and press Enter. If WowVision cannot find the spell you hear "Not Found". On the classic versions the name usually has to be a spell you know; for anything else, use the spell's number.
-- Below it is a list of quick picks, each read as "Spell name (number)". A spell with ranks also says its rank before the number, for example "Devouring Plague Rank 3 (19277)". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
+- Below it is a list of quick picks, each read as "Spell name (number)". A spell with ranks says its rank instead of the number, for example "Devouring Plague Rank 3". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
 
-When a spell is set, the Spell setting reads like "Moonfire (8921)", or with its rank, like "Devouring Plague Rank 3 (19277)".
+When a spell is set, the Spell setting reads like "Moonfire (8921)", or with its rank, like "Devouring Plague Rank 3".
 
 ### Spell ranks
 

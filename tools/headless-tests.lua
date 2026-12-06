@@ -2146,7 +2146,7 @@ WowVision.testing.testRunner:addSuite("SpellCooldownPickerRanks", {
         local without = classes.spellLabel(22812, "Barkskin")
         local value = classes.fieldTypes.Spell.valueString(nil, nil, 22812)
         C_Spell.GetSpellSubtext = savedSubtext
-        t:assertEqual(withRank, "Devouring Plague Rank 3 (19277)")
+        t:assertEqual(withRank, "Devouring Plague Rank 3")
         t:assertEqual(without, "Barkskin (22812)")
         t:assertEqual(value, "Barkskin (22812)")
     end,
