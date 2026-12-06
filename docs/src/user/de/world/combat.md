@@ -188,6 +188,24 @@ Ohne Namen lässt die Namen weg, die lang sein können ("Hammer der Gerechtigkei
 
 Du ziehst in einem Dungeon drei Monster. Du hörst "Kampf begonnen", dann "3". Du tötest eines: "2". Dein Tank nimmt dir die anderen beiden ab, du stellst Gegner zählen auf Die dich angreifen, und die Zahl fällt auf "0", obwohl sie noch leben, weil keines mehr dich angreift. Stelle es zurück auf Die dich oder deine Gruppe angreifen, um den ganzen Kampf zu verfolgen. Wenn der letzte Gegner stirbt, hörst du "0" und "Kampf beendet".
 
+## Aggroverlust
+
+Für Tanks: Hältst du die Aggro eines Gegners und greift er jemand anderen an, spielt WowVision einen Warnton und sagt "Aggro verloren". Das gilt für jeden Gegner im Kampf, nicht nur für dein Ziel. Verlierst du mehrere auf einmal, hörst du die Zahl dazu, zum Beispiel "Aggro verloren 2". Den Gegner findest du dann mit Tab: Der Kein-Aggro-Sound beim Zielwechsel sagt dir, welcher es ist (siehe [Zielerfassung](targeting.md)).
+
+Die Warnung ist standardmäßig aus. Schalte sie unter Benutzeroberfläche, Kampf ein.
+
+| Einstellung | Standard | Was sie tut |
+|-------------|----------|-------------|
+| Aggroverlust-Alarm, Aktiviert (Aggro Lost Alert) | Aus | Schaltet die Warnung ein oder aus |
+| Aggroverlust-Alarm, Klangalarm | An | Der Warnton; mit seiner Einstellung Sound kannst du einen anderen wählen |
+| Aggroverlust-Alarm, TTS-Alarm | An | Spricht "Aggro verloren" |
+
+Gut zu wissen:
+
+- Wie die Gegneranzahl braucht die Warnung die Namensplaketten für Feinde. Ein Gegner außerhalb ihrer Reichweite wird nicht beobachtet.
+- Verloren gehen kann nur Aggro, die du hattest. Ein Gegner, der stirbt oder den Kampf verlässt, löst nichts aus, und mit dem Ende des Kampfes ist alles vergessen.
+- Stirbst du, bleibt die Warnung still.
+
 ## Fehler- und Infomeldungen
 
 Wenn das Spiel dir oben auf dem Bildschirm eine rote Meldung zeigt ("Außer Reichweite.", "Fähigkeit ist noch nicht bereit.", "Du bist zu weit entfernt.") oder eine gelbe Infomeldung, spricht das Modul Fehler sie aus. Es funktioniert auch in Retail, wo das Spiel normalerweise einige davon vom Bildschirm verbirgt (außer Reichweite, nicht genug Wut, Energie oder Fokus sowie Abklingzeit-Meldungen für Zauber und Fähigkeiten): WowVision hört die Meldung selbst und sagt sie trotzdem an. Es funktioniert auch dann weiter, wenn ein anderes Addon die Fehleranzeige des Spiels verbirgt. Die Meldungen erscheinen in der Sprache deines Spielclients.

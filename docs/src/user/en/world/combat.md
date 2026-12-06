@@ -188,6 +188,24 @@ Without Names skips the names, which can be long ("Hammer of Justice"): one cont
 
 You pull three monsters in a dungeon. You hear "combat started", then "3". You kill one: "2". Your tank grabs the other two, you switch Count Enemies to Attacking You, and the number now falls to "0" while they are still alive, because none of them is attacking you any more. Switch it back to Attacking You or Your Group to follow the whole fight. When the last enemy dies you hear "0" and "combat ended".
 
+## Aggro lost
+
+For tanks: when you hold an enemy's aggro and it turns to someone else, WowVision plays a warning sound and says "aggro lost". This works for every enemy in the fight, not just your target. When you lose several at once, you hear the number too, for example "aggro lost 2". You find the enemy with Tab: the No Aggro Sound on a target change tells you which one it is (see [Targeting](targeting.md)).
+
+The warning is off by default. Switch it on under UI, Combat.
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| Aggro Lost Alert, Enabled | Off | Switches the warning on or off |
+| Aggro Lost Alert, Sound Alert | On | The warning sound; you can choose a different one with its Sound setting |
+| Aggro Lost Alert, TTS Alert | On | Says "aggro lost" |
+
+Good to know:
+
+- Like the enemy count, the warning needs enemy nameplates. An enemy out of their range is not watched.
+- Only aggro you had can be lost. An enemy that dies or leaves the fight sets off nothing, and when the fight ends everything is forgotten.
+- When you die, the warning stays silent.
+
 ## Errors and info messages
 
 When the game shows you a red message at the top of the screen ("Out of range.", "Ability is not ready yet.", "You are too far away.") or a yellow information message, the Errors module speaks it. It also works on Retail, where the game normally hides some of these (out of range, out of rage, energy or focus, and spell and ability cooldown messages) from the screen: WowVision hears the message itself and says them anyway. It keeps working even when another addon hides the game's error display.

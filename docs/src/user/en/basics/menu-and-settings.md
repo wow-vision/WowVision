@@ -76,7 +76,7 @@ Press U in the main menu, then Enter. It contains:
 
 | Entry | Default | What it does |
 |---|---|---|
-| Combat | | Enemy count and the combat started and ended alerts, see [Combat](../world/combat.md). |
+| Combat | | Enemy count, aggro lost and the combat started and ended alerts, see [Combat](../world/combat.md). |
 | Cursor | | Only an Enabled checkbox. Turning it off removes the Destroy Cursor Item key. |
 | Tooltip, then Quality | | Which item quality colours are spoken, see [Tooltips](./tooltips.md#item-quality-in-names). |
 | Bindings | | The keybinding screen, see [Keybindings](./keybindings.md). |

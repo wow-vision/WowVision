@@ -71,6 +71,7 @@ Menu paths read from the first level of the WowVision menu. The state in bracket
 | Combat Started Alert | UI, Combat | You enter combat. | TTS "combat started" |
 | Combat Ended Alert | UI, Combat | You leave combat. | TTS "combat ended" |
 | Enemy Count Alert | UI, Combat | The number of enemies in the fight changes. Needs enemy nameplates switched on in the game: if they are off when combat starts, WowVision says "Turn on enemy nameplates to count enemies" once per session. See [Combat](../world/combat.md). | TTS (the number), Voice Alert (off; recorded numbers) |
+| Aggro Lost Alert | UI, Combat | An enemy in the fight whose aggro you held turns to someone else. Off by default. See [Combat](../world/combat.md). | Sound Alert (a warning sound), TTS ("aggro lost") |
 
 ### Navigation
 
@@ -96,7 +97,7 @@ Inside instances the game does not report which way you face, so Speak Compass D
 
 | Alert | Menu path | When it fires | Outputs |
 |---|---|---|---|
-| Target Change | Targeting, Hard Target | You target something. Speaks the facts you picked under Targeting, Names (by default name, level and the like), optionally starting with its raid marker. | TTS with Priority Message (interrupts) on and the setting Announce Raid Target Marker on Hard Target (on); Target in Combat Sound (plays a chime when your target is in combat with you or your group) |
+| Target Change | Targeting, Hard Target | You target something. Speaks the facts you picked under Targeting, Names (by default name, level and the like), optionally starting with its raid marker. | TTS with Priority Message (interrupts) on and the setting Announce Raid Target Marker on Hard Target (on); Target in Combat Sound (plays a chime when your target is in combat with you or your group); No Aggro Sound (off; a loud sound before the announcement when your target is in the fight and you do not have its aggro, instead of the chime) |
 | Health Monitor | Targeting, Hard Target | The target's health crosses a 5 percent step. Speaks the step, for example "75%". Not on Retail and WoW: Forever, where the game hides the health in combat; see [Targeting](../world/targeting.md). | TTS, Voice Alert (off; recorded numbers) |
 | Target Crowd Control | Targeting, Hard Target | Your target becomes crowd controlled by anyone (stunned, feared, polymorphed and the like), or you switch to one that is; and again when it is free, or when you switch from a crowd controlled target to a free one. Not available on The Burning Crusade Anniversary. | Controlled Sound, Free Sound, TTS Alert (off; speaks "Controlled" or "Free") |
 | Soft Target Enemy, Soft Target Friend, Soft Target Interact | Targeting | The game's soft target of that kind changes. Speaks the facts you picked under Targeting, Names, and plays a sound. The whole alert is off by default. Switch each alert on with Shift+I (enemy), Shift+P (friend) and Shift+O (interact), or its Enabled checkbox. It also holds the arc and range of that soft target, see [Targeting](../world/targeting.md). | TTS, Sound Alert |

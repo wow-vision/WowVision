@@ -44,6 +44,21 @@ local hardTargetChange = module:addAlert({
     label = L["Target Change"],
 })
 
+-- A target change in a fight, when you do not hold the new target's aggro
+-- (ui modules/aggro.lua). Added first so it plays before the target is
+-- said. Off by default: it is for whoever holds enemies, a healer or damage
+-- dealer would hear it on nearly every target.
+local noAggroSound = hardTargetChange:addOutput({
+    type = "Sound",
+    key = "noAggroSound",
+    label = L["No Aggro Sound"],
+    enabled = false,
+    shouldFire = function(self, message)
+        return message.noAggro == true
+    end,
+    path = "Sound/WowVision/errors/brang.mp3",
+})
+
 local hardTargetSpeak = hardTargetChange:addOutput({
     key = "tts",
     type = "TTS",
@@ -83,16 +98,25 @@ hardTargetChange:addOutput({
     key = "combatSound",
     label = L["Target in Combat Sound"],
     shouldFire = function(self, message)
-        --local threat = UnitThreatSituation("player", "target")
-        --if threat then
-        --return threat >= 0
-        --else
-        --return nil
-        --end
+        -- The No Aggro sound says the target is in the fight too: one sound
+        -- per target, so the two tell "yours" from "not yours".
+        if message.noAggro == true and noAggroSound.enabled then
+            return false
+        end
         return inCombatWith("target")
     end,
     path = "Sound/WowVision/alerts/notification21.mp3",
 })
+
+-- The game reads for aggro.targetWithoutAggro.
+local aggroApi = {
+    fighting = inCombatWith,
+    isDead = UnitIsDead,
+    threat = function(unit)
+        return UnitThreatSituation("player", unit)
+    end,
+    isSecret = secrets.isSecret,
+}
 
 local hardTargetHealth = module:addAlert({
     key = "hardTargetHealth",
@@ -534,7 +558,9 @@ function module:updateHardTarget()
         -- the last target's.
         self.targetHealthInterval = nil
         module.tooltips.hardTarget:set(nil, { type = "Unit", unit = "target" })
-        hardTargetChange:fire({ target = target })
+        -- A client without UnitThreatSituation cannot tell aggro.
+        local noAggro = UnitThreatSituation ~= nil and WowVision.aggro.targetWithoutAggro(aggroApi, "target")
+        hardTargetChange:fire({ target = target, noAggro = noAggro })
     end
     if self.targetHealthRemoved then
         return

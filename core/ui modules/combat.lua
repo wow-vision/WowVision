@@ -83,10 +83,39 @@ controlEndedAlert:addOutput({
     path = "Sound/WowVision/alerts/off1.mp3",
 })
 
+-- An enemy whose aggro you held turned to someone else, target or not
+-- (aggro.lua). Off by default, like the No Aggro sound: it is for whoever
+-- holds enemies.
+local aggroLostAlert = module:addAlert({
+    key = "aggroLost",
+    label = L["Aggro Lost Alert"],
+    enabled = false,
+})
+
+aggroLostAlert:addOutput({
+    type = "Sound",
+    key = "sound",
+    label = L["Sound Alert"],
+    path = "Sound/WowVision/errors/dang.mp3",
+})
+
+aggroLostAlert:addOutput({
+    type = "TTS",
+    key = "tts",
+    label = L["TTS Alert"],
+    buildMessage = function(self, message)
+        if message.count > 1 then
+            return L["aggro lost"] .. " " .. message.count
+        end
+        return L["aggro lost"]
+    end,
+})
+
 settings:addRef("combatStarted", combatStartedAlert.parameters)
 settings:addRef("combatEnded", combatEndedAlert.parameters)
 settings:addRef("enemyCount", enemyCountAlert.parameters)
 settings:addRef("enemyControlEnded", controlEndedAlert.parameters)
+settings:addRef("aggroLost", aggroLostAlert.parameters)
 
 settings:add({
     key = "enemyCountMode",
@@ -392,6 +421,19 @@ local function recount(skip)
     end
 end
 
+local aggroWatch = WowVision.aggro.Watch:new()
+
+-- Looks at every plate for an enemy whose aggro you lost (aggro.lua).
+local function checkAggro()
+    if not aggroLostAlert.enabled or UnitThreatSituation == nil then
+        return
+    end
+    local lost = aggroWatch:update(api)
+    if lost > 0 then
+        aggroLostAlert:fire({ count = lost })
+    end
+end
+
 -- Threat and flag events come in bursts; one recount serves a burst.
 local function queueRecount()
     if recountQueued then
@@ -401,6 +443,7 @@ local function queueRecount()
     C_Timer.After(0.1, function()
         recountQueued = false
         recount()
+        checkAggro()
     end)
 end
 
@@ -416,6 +459,7 @@ module:registerEvent("event", "PLAYER_REGEN_ENABLED")
 module:registerEvent("event", "NAME_PLATE_UNIT_ADDED")
 module:registerEvent("event", "NAME_PLATE_UNIT_REMOVED")
 module:registerEvent("event", "UNIT_THREAT_LIST_UPDATE")
+module:registerEvent("event", "UNIT_THREAT_SITUATION_UPDATE")
 module:registerEvent("event", "UNIT_FLAGS")
 -- Crowd control comes and goes as an aura on the enemy's plate.
 module:registerEvent("event", "UNIT_AURA")
@@ -430,6 +474,8 @@ function module:onEvent(event, ...)
         queueRecount()
     elseif event == "PLAYER_REGEN_ENABLED" then
         combatEndedAlert:fire({})
+        -- The fight is over: no aggro left to lose.
+        aggroWatch:reset()
         queueRecount()
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         local unit = ...
@@ -437,6 +483,7 @@ function module:onEvent(event, ...)
         recount(unit)
         -- Its token may come back on another enemy.
         tracker:forget(unit)
+        aggroWatch:forget(unit)
     elseif event == "UNIT_AURA" then
         local unit = ...
         if controlOn() and type(unit) == "string" and unit:find("^nameplate") then
@@ -460,6 +507,9 @@ function module:onEnable()
         local function check()
             if counting() or UnitAffectingCombat("player") then
                 recount()
+            end
+            if UnitAffectingCombat("player") then
+                checkAggro()
             end
         end
         if controlOn() then
