@@ -373,9 +373,15 @@ Bind them in the keybinding window, see [Keybindings](../basics/keybindings.md).
 Every rule has a Spell setting. Press Enter on it to open a small screen:
 
 - Spell Name opens a text field. Type the spell's name or its number and press Enter. If WowVision cannot find the spell you hear "Not Found". On the classic versions the name usually has to be a spell you know; for anything else, use the spell's number.
-- Below it is a list of quick picks, each read as "Spell name (number)". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
+- Below it is a list of quick picks, each read as "Spell name (number)". A spell with ranks also says its rank before the number, for example "Devouring Plague Rank 3 (19277)". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
 
-When a spell is set, the Spell setting reads like "Moonfire (8921)".
+When a spell is set, the Spell setting reads like "Moonfire (8921)", or with its rank, like "Devouring Plague Rank 3 (19277)".
+
+### Spell ranks
+
+On WoW: Forever and the classic versions every rank of a spell has a number of its own, and a rule watches exactly the number you give it. Choose the rank you have learned: a rank you do not know never goes on cooldown, so its rule stays silent. Typing the spell's name under Spell Name gives you the rank you know.
+
+The Spell Cooldowns rules (Retail and WoW: Forever) offer each spell only once in their quick picks, as the rank you know. To see every rank instead, turn off Hide Other Ranks in the Monitors menu (the screen with Enabled and the Monitors button). It is on by default. The rank is read either way.
 
 ## Examples
 

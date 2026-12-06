@@ -2032,6 +2032,138 @@ WowVision.testing.testRunner:addSuite("ClassicAuraMonitor", {
     end,
 })
 
+-- WoW: Forever lists a spell's ranks, each an id of its own, under one
+-- entry: the pickers offer the spell once, as the rank the player has.
+-- Runs body with the Essential viewer holding one ranked Devouring Plague
+-- entry; known (id -> bool, or nil for no API) and byName (the id the name
+-- resolves to) stand in for the game.
+local function withRankedEntry(known, byName, body)
+    local saved = {
+        viewer = EssentialCooldownViewer,
+        alertTypes = C_CooldownViewer.GetValidAlertTypes,
+        info = C_Spell.GetSpellInfo,
+        isPlayerSpell = IsPlayerSpell,
+    }
+    local ranks = { 2944, 19276, 19277 }
+    for _, id in ipairs(ranks) do
+        fakeSpellNames[id] = "Devouring Plague"
+    end
+    local plague = fakeItem(2944, false)
+    plague.info.cooldownID, plague.info.linkedSpellIDs = 91, ranks
+    EssentialCooldownViewer = { GetItemFrames = function()
+        return { plague, starsurgeEssential }
+    end }
+    C_CooldownViewer.GetValidAlertTypes = function(cooldownID)
+        if cooldownID == 91 then
+            return { 1, 3 }
+        end
+        return saved.alertTypes(cooldownID)
+    end
+    C_Spell.GetSpellInfo = function(spell)
+        if spell == "Devouring Plague" then
+            return byName ~= nil and { name = spell, spellID = byName } or nil
+        end
+        return saved.info(spell)
+    end
+    IsPlayerSpell = known ~= nil and function(id)
+        return known[id] == true
+    end or nil
+    local ok, err = pcall(body)
+    EssentialCooldownViewer = saved.viewer
+    C_CooldownViewer.GetValidAlertTypes = saved.alertTypes
+    C_Spell.GetSpellInfo = saved.info
+    IsPlayerSpell = saved.isPlayerSpell
+    for _, id in ipairs(ranks) do
+        fakeSpellNames[id] = nil
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
+local function plaguePicks(t)
+    local picks = {}
+    for _, spell in ipairs(WowVision.monitors.SpellCooldownMonitor.cooldownSpells()) do
+        if spell.name == "Devouring Plague" then
+            tinsert(picks, spell.spellID)
+        end
+    end
+    t:assertEqual(#picks, 1, "one pick for all ranks")
+    return picks[1]
+end
+
+WowVision.testing.testRunner:addSuite("SpellCooldownPickerRanks", {
+    ["the rank the name resolves to, when the player knows it"] = function(t)
+        withRankedEntry({ [2944] = true, [19276] = true }, 19276, function()
+            t:assertEqual(plaguePicks(t), 19276)
+        end)
+    end,
+    ["else the highest known rank"] = function(t)
+        withRankedEntry({ [2944] = true, [19276] = true }, nil, function()
+            t:assertEqual(plaguePicks(t), 19276)
+        end)
+        -- A name that resolves to a rank the player lacks loses to a known one
+        withRankedEntry({ [2944] = true }, 19277, function()
+            t:assertEqual(plaguePicks(t), 2944)
+        end)
+    end,
+    ["with nothing known, the name's rank, else the highest"] = function(t)
+        withRankedEntry(nil, 19276, function()
+            t:assertEqual(plaguePicks(t), 19276)
+        end)
+        withRankedEntry(nil, nil, function()
+            t:assertEqual(plaguePicks(t), 19277)
+            t:assertEqual(#WowVision.monitors.SpellCooldownMonitor.cooldownSpells(), 2)
+        end)
+    end,
+    ["with Hide Other Ranks off, every rank in id order"] = function(t)
+        local savedBase = WowVision.base
+        WowVision.base = { monitors = { settings = { hideOtherRanks = false } } }
+        local ok, err = pcall(withRankedEntry, { [2944] = true }, nil, function()
+            local ids = {}
+            for _, spell in ipairs(WowVision.monitors.SpellCooldownMonitor.cooldownSpells()) do
+                if spell.name == "Devouring Plague" then
+                    tinsert(ids, spell.spellID)
+                end
+            end
+            t:assertEqual(table.concat(ids, ","), "2944,19276,19277")
+        end)
+        WowVision.base = savedBase
+        if not ok then
+            error(err, 0)
+        end
+    end,
+    ["a spell reads with its rank when the game gives one"] = function(t)
+        local savedSubtext = C_Spell.GetSpellSubtext
+        C_Spell.GetSpellSubtext = function(id)
+            if id == 19277 then
+                return "Rank 3"
+            end
+            return ""
+        end
+        local classes = WowVision.classes
+        local withRank = classes.spellLabel(19277, "Devouring Plague")
+        local without = classes.spellLabel(22812, "Barkskin")
+        local value = classes.fieldTypes.Spell.valueString(nil, nil, 22812)
+        C_Spell.GetSpellSubtext = savedSubtext
+        t:assertEqual(withRank, "Devouring Plague Rank 3 (19277)")
+        t:assertEqual(without, "Barkskin (22812)")
+        t:assertEqual(value, "Barkskin (22812)")
+    end,
+    ["procs list the ranked spell once too"] = function(t)
+        withRankedEntry({ [19277] = true }, nil, function()
+            local count = 0
+            for _, spell in ipairs(WowVision.monitors.SpellCooldownMonitor.procSpells()) do
+                if spell.name == "Devouring Plague" then
+                    count = count + 1
+                    t:assertEqual(spell.spellID, 19277)
+                end
+            end
+            t:assertEqual(count, 1)
+        end)
+    end,
+})
+
 WowVision.testing.testRunner:addSuite("SpellCooldownMonitor", {
     ["the pickers list the Essential and Utility spells, cooldowns only for cooldown rules"] = function(t)
         -- An entry's linked spells are picks of their own, the base is not

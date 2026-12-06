@@ -373,9 +373,15 @@ Belege sie im Fenster für die Tastenbelegung, siehe [Tastenbelegung](../basics/
 Jede Regel hat eine Einstellung Zauber. Drücke Eingabe darauf, um einen kleinen Bildschirm zu öffnen:
 
 - Zaubername öffnet ein Textfeld. Tippe den Namen oder die Nummer des Zaubers und drücke Eingabe. Wenn WowVision den Zauber nicht findet, hörst du „Nicht gefunden“. Bei den Classic-Versionen muss der Name meist ein Zauber sein, den du kennst; für alles andere nimm die Nummer des Zaubers.
-- Darunter steht eine Liste von Schnellauswahlen, jede gelesen als „Zaubername (Nummer)“. Wähle eine mit Eingabe. Bei den Regeln Aura, Cooldown und Zauber-Abklingzeiten ist die Liste die der Zauber, die du auf diesem Charakter gewirkt oder als Auren getroffen hast. Die Regeln der Auren des Abklingzeitmanagers und der Zauber-Abklingzeiten bieten stattdessen die eigenen Einträge des Abklingzeitmanagers an, wie oben beschrieben.
+- Darunter steht eine Liste von Schnellauswahlen, jede gelesen als „Zaubername (Nummer)“. Hat ein Zauber Ränge, steht der Rang vor der Nummer, zum Beispiel „Verschlingende Seuche Rang 3 (19277)“. Wähle eine mit Eingabe. Bei den Regeln Aura, Cooldown und Zauber-Abklingzeiten ist die Liste die der Zauber, die du auf diesem Charakter gewirkt oder als Auren getroffen hast. Die Regeln der Auren des Abklingzeitmanagers und der Zauber-Abklingzeiten bieten stattdessen die eigenen Einträge des Abklingzeitmanagers an, wie oben beschrieben.
 
-Wenn ein Zauber gesetzt ist, liest sich die Einstellung Zauber etwa „Mondfeuer (8921)“.
+Wenn ein Zauber gesetzt ist, liest sich die Einstellung Zauber etwa „Mondfeuer (8921)“, mit Rang etwa „Verschlingende Seuche Rang 3 (19277)“.
+
+### Zauberränge
+
+In WoW: Forever und den Classic-Versionen hat jeder Rang eines Zaubers seine eigene Nummer, und eine Regel beobachtet genau die Nummer, die du ihr gibst. Wähle den Rang, den du gelernt hast: Ein Rang, den du nicht kennst, hat nie eine Abklingzeit, und seine Regel bleibt still. Wenn du bei Zaubername den Namen tippst, bekommst du den Rang, den du kennst.
+
+Die Regeln der Zauber-Abklingzeiten (Retail und WoW: Forever) bieten in ihren Schnellauswahlen jeden Zauber nur einmal an, mit dem Rang, den du kennst. Um stattdessen jeden Rang zu sehen, schalte Andere Ränge ausblenden im Menü Monitor aus (dem Bildschirm mit Aktiviert und der Schaltfläche Monitor). Die Einstellung ist standardmäßig an. Der Rang wird in beiden Fällen gesagt.
 
 ## Beispiele
 

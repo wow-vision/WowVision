@@ -133,7 +133,7 @@ local function spellControl(field, owner, picks, emptyText)
                     builder:addItem(
                         ControlId.structural("spell:" .. spellID),
                         nodes.button({
-                            label = spell.name .. " (" .. spellID .. ")",
+                            label = WowVision.classes.spellLabel(spellID, spell.name),
                             onActivate = function()
                                 field:set(owner, spellID)
                                 local host = WowVision.graphHost

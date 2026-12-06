@@ -39,6 +39,27 @@ local LOCKOUT_SECONDS = 2
 -- The viewers whose spells the picker offers: the cooldown ones.
 local SPELL_VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer" }
 
+-- In the Monitors menu: whether the pickers offer a ranked spell once, as
+-- the rank the player has (on), or every rank (off). Ranks are always read.
+local monitorsModule = WowVision.base ~= nil and WowVision.base.monitors or nil
+if monitorsModule ~= nil then
+    monitorsModule:hasSettings():add({
+        type = "Bool",
+        key = "hideOtherRanks",
+        label = L["Hide Other Ranks"],
+        default = true,
+    })
+end
+
+local function hideOtherRanks()
+    local module = WowVision.base ~= nil and WowVision.base.monitors or nil
+    local settings = module ~= nil and module.settings or nil
+    if settings == nil then
+        return true
+    end
+    return settings.hideOtherRanks ~= false
+end
+
 local stateOutputs = {
     { type = "Sound", key = "sound", label = L["Sound Alert"], enabled = false },
     { type = "TTS", key = "tts", label = L["TTS Alert"], enabled = false },
@@ -238,12 +259,66 @@ local function entrySpellIDs(frame, displaySpellID)
     return ids
 end
 
+-- Whether the player knows the spell: true, false, or nil when no API says.
+local function knowsSpell(id)
+    local checks = {
+        _G.IsPlayerSpell,
+        C_SpellBook ~= nil and C_SpellBook.IsSpellKnown or nil,
+        _G.IsSpellKnown,
+    }
+    for i = 1, 3 do
+        local check = checks[i]
+        if check ~= nil then
+            local ok, known = pcall(check, id)
+            if ok and type(known) == "boolean" then
+                return known
+            end
+        end
+    end
+    return nil
+end
+
+-- One id for a spell name the entries gave under several ids. On WoW:
+-- Forever every rank is an id of its own (Devouring Plague 2944, 19276,
+-- ...) and the rule watches exactly the id it is given, so the pick is the
+-- rank the player has: the one the name resolves to when known, else the
+-- highest known, else the name's, else the highest.
+local function pickRank(name, ids)
+    local byName = spellType.validate(nil, name)
+    if byName ~= nil and knowsSpell(byName) then
+        return byName
+    end
+    local best = nil
+    for _, id in ipairs(ids) do
+        if knowsSpell(id) and (best == nil or id > best) then
+            best = id
+        end
+    end
+    if best ~= nil then
+        return best
+    end
+    if byName ~= nil then
+        return byName
+    end
+    best = ids[1]
+    for _, id in ipairs(ids) do
+        if id > best then
+            best = id
+        end
+    end
+    return best
+end
+
+-- The picks from the Essential and Utility entries: one per spell name,
+-- however many ids (ranks) the entries list for it, or with Hide Other
+-- Ranks off every id, the ranks of a spell in id order.
 local function viewerSpells(accept)
     local seen = {}
-    local list = {}
+    local idsByName = {}
+    local names = {}
     local displaySpellID = monitors.CdmAuraMonitor ~= nil and monitors.CdmAuraMonitor.displaySpellID or nil
     if displaySpellID == nil then
-        return list
+        return {}
     end
     for _, viewerName in ipairs(SPELL_VIEWERS) do
         local viewer = _G[viewerName]
@@ -253,10 +328,14 @@ local function viewerSpells(accept)
                 if accept == nil or accept(frame) then
                     for _, id in ipairs(entrySpellIDs(frame, displaySpellID)) do
                         if not seen[id] then
+                            seen[id] = true
                             local name = spellNameOf(id)
                             if name ~= nil then
-                                seen[id] = true
-                                tinsert(list, { spellID = id, name = name })
+                                if idsByName[name] == nil then
+                                    idsByName[name] = {}
+                                    tinsert(names, name)
+                                end
+                                tinsert(idsByName[name], id)
                             end
                         end
                     end
@@ -264,8 +343,22 @@ local function viewerSpells(accept)
             end
         end
     end
+    local list = {}
+    local hide = hideOtherRanks()
+    for _, name in ipairs(names) do
+        if hide then
+            tinsert(list, { spellID = pickRank(name, idsByName[name]), name = name })
+        else
+            for _, id in ipairs(idsByName[name]) do
+                tinsert(list, { spellID = id, name = name })
+            end
+        end
+    end
     table.sort(list, function(a, b)
-        return a.name < b.name
+        if a.name ~= b.name then
+            return a.name < b.name
+        end
+        return a.spellID < b.spellID
     end)
     return list
 end
