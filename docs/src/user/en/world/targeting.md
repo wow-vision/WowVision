@@ -141,12 +141,11 @@ Target Change is the announcement above.
 | Setting | Default | What it does |
 |---------|---------|--------------|
 | Enabled (alert) | On | Switches the whole Target Change alert on or off |
-| No Aggro Sound | Off | Plays a loud sound before anything else when the new target is in combat with you or your group and is not attacking you, so you do not have its aggro. The Target in Combat Sound is left out then, so you hear exactly one sound per target: the chime for an enemy attacking you, the loud sound for one that is not. You can choose a different sound with its Sound setting |
 | TTS Alert | On | Speaks the target. Its Priority Message (interrupts) setting is on by default, and Voice lets you pick a voice just for this alert |
 | Announce Raid Target Marker on Hard Target | On | Puts the raid marker in front of the target's description |
 | Target in Combat Sound | On | Plays the sound when the new target is in combat with you or your group, also when only your group is fighting it and you have not joined yet; you can choose a different sound with its Sound setting |
 
-The No Aggro Sound is meant for tanks: in a fight you press Tab through the enemies, and the loud sound tells you at once which one you still have to pick up. Out of combat, and on enemies neither you nor your group are fighting, it stays silent. There is no key that targets the enemy without aggro for you: the game does not let addons choose a target in combat. When you lose the aggro of an enemy you do not have targeted, the Aggro Lost Alert warns you, see [Combat](combat.md#aggro-lost).
+For tanks there is the Target Without Aggro alert under UI, Combat, Aggro: when you switch in a fight to an enemy whose aggro you do not have, it plays a loud sound before anything else, in place of the Target in Combat Sound. See [Combat](combat.md#aggro).
 
 (Classic Era, The Burning Crusade and Mists of Pandaria) Health Monitor reads your target's health aloud as it drops (or rises) in steps of five percent.
 

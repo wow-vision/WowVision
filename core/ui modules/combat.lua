@@ -83,9 +83,28 @@ controlEndedAlert:addOutput({
     path = "Sound/WowVision/alerts/off1.mp3",
 })
 
--- An enemy whose aggro you held turned to someone else, target or not
--- (aggro.lua). Off by default, like the No Aggro sound: it is for whoever
--- holds enemies.
+-- Aggro (aggro.lua): two warnings for whoever holds enemies, both off by
+-- default (a healer or damage dealer would hear them all the time) and
+-- together in one submenu, Combat > Aggro.
+--
+-- A target change in a fight to an enemy whose aggro you do not hold. The
+-- targeting module fires it (targeting/module.lua), before the target is
+-- said and in place of its Target in Combat sound.
+local targetWithoutAggroAlert = module:addAlert({
+    key = "targetWithoutAggro",
+    label = L["Target Without Aggro"],
+    enabled = false,
+})
+module.targetWithoutAggroAlert = targetWithoutAggroAlert
+
+targetWithoutAggroAlert:addOutput({
+    type = "Sound",
+    key = "sound",
+    label = L["Sound Alert"],
+    path = "Sound/WowVision/errors/brang.mp3",
+})
+
+-- An enemy whose aggro you held turned to someone else, target or not.
 local aggroLostAlert = module:addAlert({
     key = "aggroLost",
     label = L["Aggro Lost Alert"],
@@ -115,7 +134,13 @@ settings:addRef("combatStarted", combatStartedAlert.parameters)
 settings:addRef("combatEnded", combatEndedAlert.parameters)
 settings:addRef("enemyCount", enemyCountAlert.parameters)
 settings:addRef("enemyControlEnded", controlEndedAlert.parameters)
-settings:addRef("aggroLost", aggroLostAlert.parameters)
+local aggroSettings = settings:add({
+    type = "Category",
+    key = "aggro",
+    label = L["Aggro"],
+})
+aggroSettings:addRef("targetWithoutAggro", targetWithoutAggroAlert.parameters)
+aggroSettings:addRef("aggroLost", aggroLostAlert.parameters)
 
 settings:add({
     key = "enemyCountMode",

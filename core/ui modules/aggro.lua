@@ -1,12 +1,13 @@
 -- Aggro rules, kept free of frames so they run in the headless tests.
 --
 -- Two warnings for whoever has to hold enemies (a tank), both only for
--- enemies you or your group are fighting:
---   * No Aggro Sound (targeting/module.lua): a target change in a fight
---     plays it when you do not hold the new target's aggro, before anything
---     else about the target is said;
---   * Aggro Lost (ui modules/combat.lua): an enemy whose aggro you held
---     turns to someone else, target or not.
+-- enemies you or your group are fighting, both under Combat > Aggro
+-- (ui modules/combat.lua):
+--   * Target Without Aggro: a target change in a fight plays it when you
+--     do not hold the new target's aggro, before anything else about the
+--     target is said (fired by targeting/module.lua);
+--   * Aggro Lost: an enemy whose aggro you held turns to someone else,
+--     target or not.
 --
 -- The game cannot pick the enemy for you: addon code may not change the
 -- target in combat, and the secure code that may cannot read threat

@@ -143,12 +143,11 @@ Zielwechsel (Target Change) ist die oben beschriebene Ansage.
 | Einstellung | Standard | Was sie tut |
 |-------------|----------|-------------|
 | Aktiviert (Alarm) | An | Schaltet den ganzen Alarm Zielwechsel ein oder aus |
-| Kein-Aggro-Sound (No Aggro Sound) | Aus | Spielt einen lauten Ton vor allem anderen, wenn das neue Ziel im Kampf mit dir oder deiner Gruppe ist und nicht dich angreift, du also seine Aggro nicht hast. Der Ziel-im-Kampf-Sound entfällt dann, so hörst du pro Ziel genau einen Ton: den Glockenton für einen Gegner, der dich angreift, den lauten Ton für einen, der es nicht tut. Mit seiner Einstellung Sound kannst du einen anderen Ton wählen |
 | TTS-Alarm | An | Spricht das Ziel. Seine Einstellung Prioritätsnachricht (unterbricht) ist standardmäßig an, und mit Stimme kannst du eine Stimme nur für diesen Alarm wählen |
 | Schlachtzugmarkierung bei festem Ziel ansagen | An | Stellt die Schlachtzugmarkierung vor die Beschreibung des Ziels |
 | Ziel-im-Kampf-Sound | An | Spielt den Ton, wenn das neue Ziel im Kampf mit dir oder deiner Gruppe ist, auch wenn nur deine Gruppe es bekämpft und du noch nicht mitkämpfst; mit seiner Einstellung Sound kannst du einen anderen Ton wählen |
 
-Der Kein-Aggro-Sound ist für Tanks gedacht: Du schaltest im Kampf mit Tab durch die Gegner, und der laute Ton sagt dir sofort, welchen du dir noch holen musst. Außerhalb des Kampfes und bei Gegnern, gegen die weder du noch deine Gruppe kämpft, bleibt er still. Eine Taste, die den Gegner ohne Aggro direkt anwählt, gibt es nicht: Das Spiel erlaubt Addons nicht, im Kampf selbst ein Ziel zu wählen. Verlierst du die Aggro bei einem Gegner, den du nicht im Ziel hast, warnt dich der Aggroverlust-Alarm, siehe [Kampf](combat.md#aggroverlust).
+Für Tanks gibt es unter Benutzeroberfläche, Kampf, Aggro den Alarm Ziel ohne Aggro: Wechselst du im Kampf auf einen Gegner, dessen Aggro du nicht hast, spielt er vor allem anderen einen lauten Ton, statt des Ziel-im-Kampf-Sounds. Siehe [Kampf](combat.md#aggro).
 
 (Classic Era, The Burning Crusade und Mists of Pandaria) Die Lebensüberwachung (Health Monitor) liest die Gesundheit deines Ziels in Fünf-Prozent-Schritten vor, wenn sie sinkt (oder steigt).
 

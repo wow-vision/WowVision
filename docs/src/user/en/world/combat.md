@@ -188,23 +188,30 @@ Without Names skips the names, which can be long ("Hammer of Justice"): one cont
 
 You pull three monsters in a dungeon. You hear "combat started", then "3". You kill one: "2". Your tank grabs the other two, you switch Count Enemies to Attacking You, and the number now falls to "0" while they are still alive, because none of them is attacking you any more. Switch it back to Attacking You or Your Group to follow the whole fight. When the last enemy dies you hear "0" and "combat ended".
 
-## Aggro lost
+## Aggro
 
-For tanks: when you hold an enemy's aggro and it turns to someone else, WowVision plays a warning sound and says "aggro lost". This works for every enemy in the fight, not just your target. When you lose several at once, you hear the number too, for example "aggro lost 2". You find the enemy with Tab: the No Aggro Sound on a target change tells you which one it is (see [Targeting](targeting.md)).
+For tanks there are two warnings, both under UI, Combat, Aggro and both off by default. Each has its own Enabled switch, and the Sound setting of its Sound Alert picks a different sound.
 
-The warning is off by default. Switch it on under UI, Combat.
+Target Without Aggro: when you switch targets in a fight and the new enemy is not attacking you, so you do not have its aggro, a loud sound plays, before the target is announced. The Target in Combat Sound is left out then, so you hear exactly one sound per target: the chime for an enemy attacking you, the loud sound for one that is not. So you press Tab through the enemies and hear at once which one you still have to pick up. Out of combat, and on enemies neither you nor your group are fighting, it stays silent.
+
+There is no key that targets the enemy without aggro for you: the game does not let addons choose a target in combat.
+
+Aggro Lost Alert: when you hold an enemy's aggro and it turns to someone else, you hear a warning sound and "aggro lost". This works for every enemy in the fight, not just your target. When you lose several at once, you hear the number too, for example "aggro lost 2". You find the enemy with Tab and the Target Without Aggro sound.
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
+| Target Without Aggro, Enabled | Off | Switches the sound on a target change on or off |
+| Target Without Aggro, Sound Alert | On | The loud sound; its Sound setting picks a different one |
 | Aggro Lost Alert, Enabled | Off | Switches the warning on or off |
-| Aggro Lost Alert, Sound Alert | On | The warning sound; you can choose a different one with its Sound setting |
+| Aggro Lost Alert, Sound Alert | On | The warning sound; its Sound setting picks a different one |
 | Aggro Lost Alert, TTS Alert | On | Says "aggro lost" |
 
 Good to know:
 
-- Like the enemy count, the warning needs enemy nameplates. An enemy out of their range is not watched.
+- Like the enemy count, the Aggro Lost Alert needs enemy nameplates. An enemy out of their range is not watched.
 - Only aggro you had can be lost. An enemy that dies or leaves the fight sets off nothing, and when the fight ends everything is forgotten.
 - When you die, the warning stays silent.
+- An enemy attacking your pet does not count as your aggro.
 
 ## Errors and info messages
 

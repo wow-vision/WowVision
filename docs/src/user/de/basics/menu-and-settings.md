@@ -78,7 +78,7 @@ Drücke im Hauptmenü B, dann Eingabe. Es enthält:
 
 | Eintrag | Standard | Was er tut |
 |---|---|---|
-| Kampf | | Gegneranzahl, Aggroverlust und die Alarme für Kampfbeginn und Kampfende, siehe [Kampf](../world/combat.md). |
+| Kampf | | Gegneranzahl, die Aggro-Warnungen und die Alarme für Kampfbeginn und Kampfende, siehe [Kampf](../world/combat.md). |
 | Cursor | | Nur ein Kontrollkästchen Aktiviert. Schaltest du es aus, verschwindet die Taste Cursorgegenstand zerstören. |
 | Tooltip, dann Qualität | | Welche Farben der Gegenstandsqualität gesprochen werden, siehe [Tooltips](./tooltips.md#gegenstandsqualität-in-namen). |
 | Tastenbelegung | | Der Tastenbelegungs-Bildschirm, siehe [Tastenbelegung](./keybindings.md). |
