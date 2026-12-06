@@ -182,8 +182,9 @@ The global cooldown never counts as a cooldown. The first state a rule sees (at 
 
 On Retail the game hides aura information from addons in combat and in instances, so the ordinary aura functions cannot see your debuffs there. Blizzard's own cooldown manager can, and this monitor reads what it shows. It tells you, for each aura in the cooldown manager's Tracked Buffs and Tracked Bars, whether the aura is up on the unit and whether it is in its pandemic window.
 
-Before you can use it, the aura must be one of the cooldown manager's tracked buffs or bars:
+Before you can use it, the cooldown manager must be on and the aura must be one of its tracked buffs or bars:
 
+- The cooldown manager is a game option that may be off. Turn on Enable Cooldown Manager in the game options under Gameplay Enhancements, or type `/console cooldownViewerEnabled 1`. See [A cooldown manager list is empty](../getting-started/troubleshooting.md#a-cooldown-manager-list-is-empty).
 - Only auras in the Tracked Buffs and Tracked Bars categories can be watched. The Essential and Utility categories hold spells, not auras.
 - Only two units can be watched: Target and Player, the two the cooldown manager follows. While you target yourself, a Target monitor hears the auras on you. In instances the game may hide whether you are your own target; WowVision then goes by the last answer it could read since your target changed, so your aura is not reported Missing while you still target yourself.
 - The cooldown manager must be showing the aura. A cooldown manager row that you have hidden, or set to appear only in combat, reads as empty while it is hidden, and your rule will report Missing. If an alert plays at the wrong time, check that the rows are shown.

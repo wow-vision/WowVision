@@ -120,6 +120,19 @@ Die weiche Zielerfassung ändert Konsolenvariablen des Spiels, und manche davon 
 
 Die Controller-Unterstützung gibt es für Retail und WoW: Forever. In den Spieloptionen unter Gamepad müssen Gamepad aktivieren (Enable Gamepad) und Gamepad-Oberfläche aktivieren (Enable Gamepad UI) beide an sein. Im Kampf gibt WowVision die Fenstertasten an das Spiel zurück. Alles Weitere steht unter [Controller](../controller.md), auch wie du mit /wv padlog für eine Fehlermeldung ein frisches Protokoll beginnst.
 
+## Eine Liste des Abklingzeitmanagers ist leer
+
+In Retail und WoW: Forever kommen mehrere Listen von WowVision aus dem Abklingzeitmanager von Blizzard. Ist er ausgeschaltet, sind sie leer:
+
+- Die Schnellauswahlen unter Zauber in einer Monitor-Regel sagen „Keine Zauber mit Abklingzeit“, „Keine essenziellen oder Hilfszauber“ oder „Keine verfolgten Buffs oder Leisten“.
+- Regeln der Auren des Abklingzeitmanagers melden jede Aura als Fehlend, und Verfolgte Auren ansagen sagt „Keine verfolgten Auren“.
+
+Der Abklingzeitmanager ist eine Spieloption, und sie kann aus sein. Schalte sie in den Spieloptionen unter Gameplay Enhancements ein: Hake Enable Cooldown Manager an. (So heißen sie im englischen Spiel; auf einem deutschen Client lauten sie anders.) Du kannst auch `/console cooldownViewerEnabled 1` eingeben. Öffne danach die Einstellung Zauber noch einmal; die Liste wird bei jedem Öffnen neu gelesen.
+
+Ist eine Liste dann immer noch leer, hat der Abklingzeitmanager in dieser Kategorie noch nichts. Öffne seine Einstellungen mit `/cdm` und lege den Zauber oder die Aura in die passende Kategorie: Essential oder Utility für Zauber, Verfolgte Buffs oder Verfolgte Leisten für Auren. Gib danach /reload ein. Siehe [Monitore](../information/monitors.md#auren-des-abklingzeitmanagers).
+
+Eine Regel der Zauber-Abklingzeiten braucht den Abklingzeitmanager nicht, um einen Zauber zu beobachten. Wenn du ihn nicht benutzen willst, tippe den Namen des Zaubers bei Zaubername ein, statt ihn aus der Liste zu wählen.
+
 ## Ich hänge auf einer Route fest
 
 Das Beacon führt dich an eine Stelle, an der du nicht weiterkommst, oder ein Wegpunkt gilt nie als erreicht. Probiere Folgendes, eins nach dem anderen:
