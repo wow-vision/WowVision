@@ -68,6 +68,12 @@ local function joinTarget(screen, target)
     if row ~= nil then
         wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
     end
+    -- a destination of its own at the same place (a custom point opened from its list) is not listed twice
+    for id, other in pairs(screen._waypoints) do
+        if other.virtual and other.x == target.x and other.y == target.y then
+            screen._waypoints[id] = nil
+        end
+    end
     screen._waypoints[TARGET_ID] = wp
     screen._target = wp
     screen._destinations = nil

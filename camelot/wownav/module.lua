@@ -145,6 +145,62 @@ local function playerFacing()
     return facing
 end
 
+-- The player's custom danger points (core/navigation/maps/customPointsUi.lua) join the monster spawns of the safe
+-- routes: the danger source is wrapped once, and a changed point list rebuilds the danger tables (bumpDanger).
+-- A zone's token stays while the source's own token and the list's generation stay, so its table is kept.
+local customDangerGen = 0
+local function useCustomDangers(N)
+    local maps = WowVision.base.navigation.maps
+    local cp = WowVision.customPoints
+    if N.customDangersWrapped or maps == nil or cp == nil or maps.customPointStore == nil then
+        return
+    end
+    N.customDangersWrapped = true
+    local original = N.DangerSource
+    local tokens = {}   -- [zoneId] = { source = the source's token, gen = customDangerGen, token = the token handed on }
+    N.DangerSource = function(zoneId)
+        local token, list = original(zoneId)
+        local store = maps:customPointStore()
+        if store == nil then
+            return token, list
+        end
+        -- the zone's own map and boxes (its index entry), not the active continent's
+        local entry = N.index[zoneId]
+        local map = entry ~= nil and entry.nativeMapId or N.activeMapId
+        local extra = cp.dangerSpawns(store, map, function(x, y)
+            for _, box in pairs(entry ~= nil and entry.worldBoxes or {}) do
+                if x >= box.xmin and x <= box.xmax and y >= box.ymin and y <= box.ymax then
+                    return true
+                end
+            end
+            return false
+        end)
+        if #extra == 0 then
+            return token, list
+        end
+        local merged = {}
+        for i, spawn in ipairs(list or {}) do
+            merged[i] = spawn
+        end
+        for _, spawn in ipairs(extra) do
+            merged[#merged + 1] = spawn
+        end
+        local own = tokens[zoneId]
+        if own == nil or own.source ~= token or own.gen ~= customDangerGen then
+            own = { source = token, gen = customDangerGen, token = {} }
+            tokens[zoneId] = own
+        end
+        return own.token, merged
+    end
+    -- "danger": the danger points or the store changed (a rename or a waypoint leaves the tables alone)
+    maps.customPointsChanged:subscribe(module, function(_, _, kind)
+        if kind == "danger" then
+            customDangerGen = customDangerGen + 1
+            bumpDanger(N)
+        end
+    end)
+end
+
 local indexed = false
 local function ready(self)
     local N, G = self:network()
@@ -154,6 +210,7 @@ local function ready(self)
     if not indexed then
         N.LoadIndex()
         N.ActionAllowed = actionAllowed
+        useCustomDangers(N)
         indexed = true
         route = Route.new({
             N = N, G = G, R = _G.WowVisionNavigationTargetResolver, C = _G.WowVisionNavigationTargetCatalog,
