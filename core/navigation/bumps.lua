@@ -6,7 +6,8 @@ module:setLabel(L["Name What I Bump Into"])
 -- "blocked", held for a moment), the object in the way ("barrel", "fence", "mine cart"), or outdoors the
 -- wall of the building or structure ahead ("wall of Stormwind Keep"), or indoors a wall. Once per bump;
 -- the same thing again only after moving freely. The data (mapdata/bumps/<client>/, tools/bumps/pack.lua)
--- covers the zones the surroundings data has been exported for; elsewhere nothing is said. Nothing while
+-- covers the open-world zones of each client with data (the surroundings data's zones, the rest from a
+-- bump-only export); where there is none (dungeons, Mists, Retail) nothing is said. Nothing while
 -- the wall detection is off. Toggle it via the alert's enable.
 --
 -- Which room the player is in comes from bumpLogic's tracker (doorways walked through, room floors, the
@@ -58,6 +59,22 @@ end
 
 bumpLogic.locale = locale()
 
+-- How long reading a zone in took (unpacking the packed text and building its tables), to check the cost in the
+-- game: WowVisionDump.bumpsUnpack, the last UNPACK_KEPT lines "<date time> <zone> <ms>".
+local UNPACK_KEPT = 50
+local function recordUnpack(key, ms)
+    WowVisionDump = WowVisionDump or {}
+    local list = WowVisionDump.bumpsUnpack
+    if type(list) ~= "table" then
+        list = {}
+        WowVisionDump.bumpsUnpack = list
+    end
+    list[#list + 1] = string.format("%s %s %.1f", date("%Y-%m-%d %H:%M:%S"), key, ms)
+    while #list > UNPACK_KEPT do
+        table.remove(list, 1)
+    end
+end
+
 local function setZone(found)
     if found == zone then
         return
@@ -70,7 +87,9 @@ local function setZone(found)
     tracker:reset()
     if found then
         found.held = true
+        local started = debugprofilestop()
         bumpLogic.unpack(found, bumpLogic.locale)
+        recordUnpack(found.key, debugprofilestop() - started)
     end
 end
 

@@ -7,6 +7,7 @@ return function(client)
     WowVision = WowVision or {}
     dofile("core/navigation/bumpLogic.lua")
     local bumpLogic = WowVision.bumpLogic
+    bumpLogic.inflate = dofile("tools/bumps/inflate.lua") -- (the game uses its C_EncodingUtil)
     local base = "mapdata/bumps/" .. client .. "/"
     local xml = io.open(base .. "data.xml", "r")
     assert(xml, "no bump data for " .. tostring(client) .. " (" .. base .. "data.xml)")

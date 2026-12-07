@@ -18,8 +18,9 @@ asked position is read in when needed.
 
 `map` and the positions are what `UnitPosition("player")` gives. `which`: nil every object, 0 the outdoor ones, a
 room id that room's. An object comes as a table: `x`, `y`, `halfLength`, `halfWidth`, `angle` (radians, the long
-axis), `name` (in the game's language), `room` (0 outdoors), `distance`. Footprints are boxes around the model (a
-tree's holds its crown): enough to tell that something stands in the way, not exact collision.
+axis), `name` (in the game's language), `room` (0 outdoors), `distance`. Footprints are boxes around the part of
+the model's collision mesh at body height (a tree's holds its trunk, not its crown): enough to tell that something
+stands in the way, not exact collision.
 
 ## Where the data comes from
 
@@ -32,23 +33,34 @@ The chain, from the game's files to the addon:
    zone files in format 4 (a Lua header with the zone's frame, then JSON text). The export tools change with
    every round of the surroundings work and are published with the surroundings module. Object names come
    from the model file names (the community listfile) with a word list per language.
-2. **Pack** (`pack.lua`, here): keeps of each zone only what naming a bump needs and writes it as Lua into
-   `mapdata/bumps/<client>/`, with a `data.xml` per client that `vanilla/`, `tbc/` and `camelot/modules.xml`
-   include. Mists and Retail have no data yet: the module loads there and says nothing.
-3. **Game**: a zone's text is registered at login and read into tables (`bumpLogic.unpack`) only while the
-   player is in the zone.
+   The zones without a surroundings export come from a **bump-only export** of the same tools
+   (`tools/bumpzone.py`): every open-world zone of the client, only its objects, buildings, rooms and doorways (no
+   structures: outdoors the module then says a plain "wall"), the same format 4, with each zone's chunk mask. It is
+   kept in the same public repository, in each client's `bumps/` folder (`zones/`, `masks/`); the game does not
+   load that folder, only this pack step reads it.
+2. **Pack** (`pack.lua`, here): keeps of each zone only what naming a bump needs, compresses it and writes it as
+   Lua into `mapdata/bumps/<client>/`, with the client's name list (`names.lua`) and a `data.xml` per client that
+   `vanilla/`, `tbc/` and `camelot/modules.xml` include. Mists and Retail have no data yet: the module loads there
+   and says nothing.
+3. **Game**: a zone's packed text is registered at login; only while the player is in the zone it is unpacked by
+   the game's own `C_EncodingUtil` (Base64, then zlib) and read into tables (`bumpLogic.unpack`). The module logs
+   how long that took per zone in `WowVisionDump.bumpsUnpack`.
 
 Only static things that are on screen for everyone are in the data: the objects, buildings and structures of the
 world, and the names of places the game shows.
 
 ## What a zone file holds
 
-All lists are numbers separated by spaces, in one string each (decoded on zone entry):
+In plain Lua only what finding the zone needs: its frame (`key`, `label`, `map`, `top`, `left`, `cell`, `rows`,
+`cols`), `chunks` and `roomsId` (below). Everything else is one text in `packed`, zlib-compressed (level 9) and
+Base64-coded; `compact.lua` describes it field by field. Unpacked, its lists are numbers separated by spaces:
 
-- `objects`: per object x, y (tenths of a yard), half length, half width (tenths), angle of the long axis
-  (degrees), name number, room (0 outdoors).
-- `objectNames`, `interiorNames`, `interiorWalls`, `structNames`, `roomAreas`, `ofTemplate`: per language
-  (enUS, deDE, frFR); an empty or missing name falls back to English.
+- `objects`: grouped by room (0 outdoors): per group the room, the count, then per object x, y (tenths of a yard,
+  each the step from the object before it in the group; sorted by x and y, so the steps stay small), half length,
+  half width (tenths), angle of the long axis (degrees), name number.
+- `objectNames`, `interiorNames`, `interiorWalls`, `structNames`, `roomAreas`, `ofTemplate`: numbers into the
+  client's name list (`names.lua`, packed the same way: one name to a line, its English, German and French; an
+  empty one falls back to English; 0: no name).
 - `interiors`: per building its frame, ox, oy, scale, m00, m01, m10, m11 (world x = ox - scale * (m00 vx + m01 vy),
   world y = oy - scale * (m10 vx + m11 vy)).
 - `rooms`: per room its building, its hall map (the UI map of a hall the game calls outdoors, 0 none), the count of
@@ -57,18 +69,41 @@ All lists are numbers separated by spaces, in one string each (decoded on zone e
 - `doors`: per doorway room a, room b (0 outside), building, x, y, the plane's normal nx ny, side, half width.
 - `structCells`, `waterStructs`: the floor cells of structures (gates, city walls, bridges) as runs along a grid
   row (row, column, count, structure); water edges are no wall.
+- `chunks`: the map chunks (33.3 yd squares of the game's terrain) that are the zone's, as runs "row column count"
+  with row = floor(x / 33.33) + 1 and column = floor(y / 33.33) + 1 of a point in it. The frames of neighbouring zones
+  overlap; `bumpLogic.findZone` takes the zone whose chunks hold the spot. A zone without `chunks` holds its whole
+  frame.
 - `roomsId`: a fingerprint of the rooms and doorways. A room kept over a reload, or handed over by another module
   (`bumps:setRoomSource`), counts only while it is the same.
 
 ## pack.lua: write the data
 
+The pack compresses with `deflate.py` (Python's zlib: LuaJIT has none; the launcher is `py` on Windows, `python3`
+elsewhere, or `WV_PYTHON`), and checks every result by unpacking it again with `inflate.lua`, a plain Lua decoder
+that the headless tests and these tools use in place of the game's.
+
 ```
-luajit tools/bumps/pack.lua <WowVision_Surroundings folder>
-luajit tools/bumps/pack.lua <WowVision_Surroundings folder> --check
+luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <bump-only export folder>]
+luajit tools/bumps/pack.lua <WowVision_Surroundings folder> [--extra <bump-only export folder>] --check
 ```
 
 The first writes every client folder it finds; the second only reports stale or orphaned files and exits with 1
-when there are any (a data commit that changes no room or object leaves the files as they are).
+when there are any (a data commit that changes no room or object leaves the files as they are; a file counts as up
+to date when it unpacks to the same text, whatever zlib build packed it). The zones of the
+bump-only export (`<client>/bumps/` of the surroundings data) are packed too; a zone the surroundings data has is
+taken from there. `--extra` names a fresh bump-only export instead (its `<client>/` folders), to try it before it is
+committed to the data repository. From either source:
+
+- `masks/<zone>.txt`: the zone's chunk mask (`chunks` above).
+- `obstacles/<zone>.txt` (bump-only export only): building obstacles for a zone whose surroundings file has none
+  yet, per obstacle "x y halfLength halfWidth angle room" (tenths of a yard, degrees). Each is kept only where its
+  centre lies on a floor box of its room (1 yd margin), which guards against rooms numbered otherwise.
+
+Building obstacles are free-standing solid pieces of a building's own model inside a room (the counters of
+Stormwind's bank, a pillar standing in a hall): at walking height (0.4 to 2 yd over the floor) solid, with that
+floor on at least 90 % of the half-yard cells round them, at least 1 yd on the short side and at most 15 yd on the
+long side (shorter is a sliver of a wall's detail, longer a room's own wall with floor on both sides). The model
+names no parts, so they are called "obstacle".
 
 ## stacked.lua: the worst case on stacked floors
 
@@ -122,3 +157,8 @@ position against the zone's rooms and objects in `mapdata/bumps/<client>/`.
 - A ramp's or stairs' side is not named (it needs the surroundings' place grid); a module that has it can give the
   wall text (the same hook).
 - Object names are only as good as the model names: a few are generic ("object").
+- Server-spawned game objects (mailboxes, chairs, chests, ore veins) are not in the map files and not in the data.
+  Measured on Forever 2026-11-24: a mailbox holds the player, the inns' chairs do not (walked through at full run)
+  although their models carry a collision mesh.
+- An object of the neighbouring zone within reach of the border is not looked at (each object belongs to the zone
+  its origin lies in).
