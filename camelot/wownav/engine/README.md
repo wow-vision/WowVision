@@ -85,6 +85,19 @@ Keep this list current; everything else is his text, line for line (line endings
   `points` only while the factor is above 0, so a repeated search inside a job is answered as before when it is off.
   The module sets the factor from the setting Safe Routes (`N.SetSafety`), and `../route.lua` passes the player's and
   the target's position as `points` only while it is on.
+- `NavNetwork.lua`, safe routes, danger tables in steps (2026-11-26/27): `BuildDanger` builds the spawns and the
+  grid, `DangerLinks` the links' danger yards from `danger.nextLink` on, resumable (256 links per clock check).
+  `N.BuildDangerInSteps(zoneId, budget, clock)` builds a table in slices; the module's preloader builds the tables of
+  the kept zones with it (the player's own zones first, 4 ms a frame, only with safe routes on and no search running,
+  and no more once all are current). `DangerOf` finishes a half-done table: inside a job in slices that yield like the
+  search, outside at once. `CurrentDanger` holds his rule when a table is kept or rebuilt.
+- `NavNetwork.lua`, safe routes, a radius per spawn (2026-11-26/27): a spawn may bring `radius` (the danger source
+  sets it; without one his `DANGER_RADIUS`). `danger.sr[i]` is the
+  radius of spawn i, `danger.maxRadius` the largest; of two duplicates the larger radius stays. A spawn wider than
+  `DANGER_RADIUS` lies in every grid cell within its radius minus `DANGER_RADIUS` and counts once per link (`cx0`,
+  `cy0`), so the cells searched per link stay his. The start or target of a route leaves out the spawns within
+  `DANGER_RADIUS` of it (or the spawn's own radius when smaller), and `EdgeDanger` then subtracts the whole yards the
+  table counted for such a spawn. Without radii the tables are his.
 - His walk-in portal as a link of the route (WowVisionNavigation.lua, 5a1290b) is in `../route.lua`, not here:
   `Route.triggerPoint` (his `WowVisionNavigationTriggerPoint`) and the leg's last waypoint in the trigger
   (`Route:begin`). His `PendingTriggerEntered` was already WowVision's `Route:walkInTransit`, and the exit zone of a
