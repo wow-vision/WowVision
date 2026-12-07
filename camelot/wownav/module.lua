@@ -514,14 +514,15 @@ local function heightHintText(N, request, outcome)
 end
 
 -- His safety_route_info: the yards the route leads near monsters, and those of the shortest route; nil while the
--- setting is off, or when the shortest route passes none.
+-- setting is off, or when the shortest route passes none. WowVision (2026-12-01): the yards each stretch counts once
+-- (near, nearA); his danger sums them per spawn, so a shortest route of 2665 yd was said as 3753 yd near monsters.
 local function dangerText(result)
-    if type(result) ~= "table" or type(result.danger) ~= "number" or type(result.dangerA) ~= "number"
-        or result.dangerA <= 0 then
+    if type(result) ~= "table" or type(result.near) ~= "number" or type(result.nearA) ~= "number"
+        or type(result.dangerA) ~= "number" or result.dangerA <= 0 then
         return nil
     end
     return string.format(L["The route leads %d yards near monsters, the shortest route %d yards."],
-        math.floor(result.danger + 0.5), math.floor(result.dangerA + 0.5))
+        math.floor(result.near + 0.5), math.floor(result.nearA + 0.5))
 end
 
 local function startRoute(self, request, outcome)
