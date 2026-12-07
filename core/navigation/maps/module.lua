@@ -272,8 +272,13 @@ function module:navigateToName(fragment)
     local waypoints, engine = self:destinationWaypoints()
     local foldCase = WowVision.utils.foldCase
     local needle = foldCase(fragment)
-    local matches = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+    local function named(wp)
         return wp.n ~= nil and (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil
+    end
+    -- A custom danger point (wp.danger) is a place to keep away from: it is taken only when no other place has the
+    -- name, so "monastery" finds the monastery and not a danger point on the way to it.
+    local matches = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+        return not wp.danger and named(wp)
     end)
     local target = matches[1] and matches[1].waypoint
     local _, _, _, map = UnitPosition("player")
@@ -283,6 +288,12 @@ function module:navigateToName(fragment)
         if hit ~= nil and (target == nil or hit.distance <= matches[1].distance) then
             target = hit
         end
+    end
+    if target == nil then
+        local dangers = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+            return wp.danger and named(wp)
+        end)
+        target = dangers[1] and dangers[1].waypoint
     end
     if target == nil then
         WowVision:notify(L["No route found"] .. " " .. fragment)

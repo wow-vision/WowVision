@@ -1,7 +1,7 @@
 -- Custom points (user request 2026-11-27): places the player saves for himself, kept per account.
 --   waypoint  a place to navigate to; it joins the destination list of the navigation window (F10)
---   danger    a place a route keeps away from (a monster the route data does not know); the route engine's safe
---             routes (WowNav) count it like a monster spawn. It is no destination (the Custom Points list shows it)
+--   danger    a place a route keeps away from (a monster the route data does not know); it joins the destination list
+--             too, and the route engine's safe routes (WowNav) count it like a monster spawn
 -- The addon may ship points as well (customPoints.shipped, filled by data files of a version): a shipped point is
 -- handed to the player's list once and is then his like any other. Nothing in his list is ever replaced: his names
 -- stay, and a shipped point he deleted does not come back (shippedSeen remembers every one handed over).

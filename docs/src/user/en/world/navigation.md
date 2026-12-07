@@ -275,7 +275,7 @@ Auto mode needs visited places switched on, because they are what it skips. With
 You can save places of your own. There are two kinds:
 
 - A custom waypoint is a place you want to walk to again: a quest spot a guide gives as coordinates, a meeting point, a good fishing place. It joins the destinations of the navigation window, /beacon to and Auto Route. You find it by its name, and searching for "custom waypoint" lists all of them.
-- A danger point is a place routes should keep away from, for example a spot where a monster attacked you that the map data does not know. With Safe Routes on (WowNav, WoW: Forever), everything within 45 yards of it counts as near monsters, so a route goes around it where it can; see [Safe routes](./wownav.md#safe-routes). A danger point is not a destination. Without Safe Routes, and on game versions without WowNav, it is only a note in your list.
+- A danger point is a place routes should keep away from, for example a spot where a monster attacked you that the map data does not know. With Safe Routes on (WowNav, WoW: Forever), everything within 45 yards of it counts as near monsters, so a route goes around it where it can; see [Safe routes](./wownav.md#safe-routes). It joins the destinations too, so you can walk to one, and searching for "danger point" lists all of them. /beacon to takes a danger point only when no other place has the name. Without Safe Routes, and on game versions without WowNav, a danger point changes no route.
 
 To save a point:
 

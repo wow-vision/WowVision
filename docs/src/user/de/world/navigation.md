@@ -260,7 +260,7 @@ Der Automatikmodus braucht die besuchten Orte, denn die überspringt er. Ist das
 Du kannst eigene Orte speichern. Es gibt zwei Arten:
 
 - Ein eigener Wegpunkt ist ein Ort, zu dem du wieder gehen willst: eine Queststelle, die ein Guide als Koordinaten angibt, ein Treffpunkt, ein guter Angelplatz. Er steht bei den Zielen des Navigationsfensters, von /beacon to und von Automatisch routen. Du findest ihn über seinen Namen, und die Suche nach "eigener wegpunkt" listet alle auf.
-- Ein Gefahrenpunkt ist ein Ort, von dem Routen sich fernhalten sollen, zum Beispiel eine Stelle, an der dich ein Monster angegriffen hat, das die Kartendaten nicht kennen. Mit Sichere Routen an (WowNav, WoW: Forever) zählt alles im Umkreis von 45 Metern als in der Nähe von Monstern, eine Route geht also darum herum, wo sie kann; siehe [Sichere Routen](./wownav.md#sichere-routen). Ein Gefahrenpunkt ist kein Ziel. Ohne Sichere Routen und auf Spielversionen ohne WowNav ist er nur eine Notiz in deiner Liste.
+- Ein Gefahrenpunkt ist ein Ort, von dem Routen sich fernhalten sollen, zum Beispiel eine Stelle, an der dich ein Monster angegriffen hat, das die Kartendaten nicht kennen. Mit Sichere Routen an (WowNav, WoW: Forever) zählt alles im Umkreis von 45 Metern als in der Nähe von Monstern, eine Route geht also darum herum, wo sie kann; siehe [Sichere Routen](./wownav.md#sichere-routen). Er steht ebenfalls bei den Zielen, du kannst also zu ihm gehen, und die Suche nach "gefahrenpunkt" listet alle auf. /beacon to nimmt einen Gefahrenpunkt nur, wenn kein anderer Ort den Namen trägt. Ohne Sichere Routen und auf Spielversionen ohne WowNav ändert ein Gefahrenpunkt keine Route.
 
 So speicherst du einen Punkt:
 
