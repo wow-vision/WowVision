@@ -28,6 +28,7 @@ local catalog = WowVision.wownavCatalog
 local Route = WowVision.wownavRoute
 local dock = WowVision.wownavDock
 local fishing = WowVision.wownavFishing
+local danger = WowVision.wownavDanger
 
 local module = WowVision.base.navigation:createModule("wownav")
 local L = module.L
@@ -39,7 +40,8 @@ settings:add({ key = "enabled", type = "Bool", label = L["Routes from WowNav"], 
 -- since 2026-10-25).
 settings:add({ key = "comfort", type = "Number", label = L["Road Preference (Percent Longer)"], default = 60, min = 0, max = 300 })
 -- his /vn safety (default 0 = off): a route may be up to this many percent longer than the shortest way to keep away
--- from monster spawns. Off, the search is the one without it (no extra pass, no spawn table).
+-- from monster spawns and from creatures of the other faction or far above the player's level (danger.lua, the
+-- sources from Questie). Off, the search is the one without it (no extra pass, no spawn table).
 settings:add({ key = "safety", type = "Number", label = L["Safe Routes (Percent Longer)"], default = 0, min = 0, max = 300 })
 -- his /vn outposts (Z2, default on): routes go around the outposts and capitals of the opposing faction; without a way
 -- around they lead through one and say so
@@ -85,6 +87,14 @@ local function bumpDanger(N)
         return
     end
     N.dangerGen = (N.dangerGen or 0) + 1
+end
+-- The danger rules' inputs may have changed (danger.lua: a level-up, the login, Questie ready): the catalogue is asked
+-- again; its token tells whether the spawn list really changed.
+local function askDangerAgain()
+    local N = _G.WowVisionNavigationNavNetwork
+    if N ~= nil then
+        bumpDanger(N)
+    end
 end
 local passive = nil          -- the noted dock (his passive mode): { name, near }
 local recalcAt = nil         -- when the running route is searched again with a changed road preference
@@ -156,10 +166,13 @@ local function ready(self)
             end,
             speed = playerSpeed,
         })
+        -- the faction and level sources of the safe routes (danger.lua), set once; the events at the end of this
+        -- file ask the catalogue again when one of their inputs may have changed
+        danger.install(_G.WowVisionNavigationTargetCatalog)
     end
     N.SetComfort(self.settings.comfort or 60)
-    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or 0) then
-        N.SetSafety(0)
+    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or N.SAFETY_DEFAULT) then
+        N.SetSafety(N.SAFETY_DEFAULT)
     end
     N.SetAvoidOutposts(self.settings.avoidOutposts ~= false)
     -- his settings live in WowVisionNavigationDB, where his resolver and route rules read them (R:Settings,
@@ -1521,11 +1534,23 @@ function module:onEnable()
             stepCatalog(self)
         end
     end)
+    danger.watch(self, WowVision.base.quests, askDangerAgain)
+end
+
+function module:onDisable()
+    danger.unwatch(self, WowVision.base.quests)
 end
 
 module:registerEvent("event", "PLAYER_DEAD")
+-- the inputs of the safe routes' danger rules (danger.lua): the player's level, and faction and level at login
+for _, event in ipairs(danger.EVENTS) do
+    module:registerEvent("event", event)
+end
 
-function module:onEvent(event)
+function module:onEvent(event, arg1)
+    if danger.onEvent(event, arg1) then
+        askDangerAgain()
+    end
     if event == "PLAYER_DEAD" and (self.path ~= nil or job ~= nil or (route ~= nil and route.action ~= nil)) then
         self:stopRoute()
     end
