@@ -387,6 +387,25 @@ testRunner:addSuite("BumpLogic", {
         t:assertFalse(bumpLogic.covers(east, 10, 10))
         bumpLogic.zones = saved
     end,
+
+    ["a zone with chunks is found before a zone without that claims its whole frame, whatever their order"] = function(t)
+        local saved = bumpLogic.zones
+        bumpLogic.zones = {}
+        -- the city zone has no chunks and is registered first, as the data files list it; the neighbour holds
+        -- row 1, columns 2 and 3 (x 0..33.3, y 33.3..100) of the same frame
+        local city = { key = "city", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50 }
+        local neighbour = { key = "neighbour", map = 0, top = 100, left = 100, cell = 4, rows = 50, cols = 50,
+            chunks = "1 2 2" }
+        bumpLogic.addZone(city)
+        bumpLogic.addZone(neighbour)
+        t:assertEqual(bumpLogic.findZone(10, 40, 0), neighbour, "the neighbour's own ground inside the city's frame")
+        t:assertEqual(bumpLogic.findZone(10, 70, 0), neighbour)
+        t:assertEqual(bumpLogic.findZone(10, 10, 0), city, "ground no zone with chunks holds stays the city's")
+        t:assertEqual(bumpLogic.findZone(-10, 40, 0), city)
+        t:assertNil(bumpLogic.findZone(150, 0, 0), "outside every frame")
+        t:assertNil(bumpLogic.findZone(10, 40, 1), "another map")
+        bumpLogic.zones = saved
+    end,
 })
 
 -- The packed form (tools/bumps/compact.lua): offline only, the game has no dofile. The text goes in unpacked (the

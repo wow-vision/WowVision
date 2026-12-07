@@ -112,14 +112,22 @@ function bumpLogic.covers(zone, x, y)
     return false
 end
 
--- The registered zone of map `map` that covers the position, or nil.
+-- The registered zone of map `map` that covers the position, or nil. A zone with chunks holds exactly its own
+-- ground; one without (the zones with full surroundings data: Elwynn with Stormwind, Dun Morogh, ...) claims its
+-- whole frame, which reaches over its neighbours. So a covering zone with chunks comes before one without,
+-- whatever their order: taking the first that covers left 11,367 of Forever's 247,578 objects where their zone was
+-- never looked up (71 % of the Western Plaguelands), this order 1,716 (measured 2026-12-07).
 function bumpLogic.findZone(x, y, map)
+    local frame = nil
     for _, zone in ipairs(bumpLogic.zones) do
         if zone.map == map and bumpLogic.covers(zone, x, y) then
-            return zone
+            if zone.chunks ~= nil then
+                return zone
+            end
+            frame = frame or zone
         end
     end
-    return nil
+    return frame
 end
 
 -- A name in the player's locale, English where the locale has none; nil for none at all.
