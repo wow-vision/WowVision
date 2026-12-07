@@ -270,6 +270,31 @@ Ctrl+W and Ctrl+S step through the chain the way they step through a route. Past
 
 Auto mode needs visited places switched on, because they are what it skips. With the Visited Waypoints module off, both entries only say "Auto mode needs Visited Waypoints switched on".
 
+## Custom waypoints and danger points
+
+You can save places of your own. There are two kinds:
+
+- A custom waypoint is a place you want to walk to again: a quest spot a guide gives as coordinates, a meeting point, a good fishing place. It joins the destinations of the navigation window, /beacon to and Auto Route. You find it by its name, and searching for "custom waypoint" lists all of them.
+- A danger point is a place routes should keep away from, for example a spot where a monster attacked you that the map data does not know. With Safe Routes on (WowNav, WoW: Forever), everything within 45 yards of it counts as near monsters, so a route goes around it where it can; see [Safe routes](./wownav.md#safe-routes). A danger point is not a destination. Without Safe Routes, and on game versions without WowNav, it is only a note in your list.
+
+To save a point:
+
+1. Press Alt+Ctrl+W for a custom waypoint, or Alt+Ctrl+D for a danger point. A small window opens with two entries.
+2. Press Enter on Current Position to save the place where you stand. Or press Down to reach Map Coordinates, press Enter, type the coordinates and press Enter again. The box takes the same forms as the search of the navigation window, for example "45.2 63.1", "45,2 63,1" or "/way 45.2 63.1", in the zone you are in.
+3. For a custom waypoint you are now asked for a name. For your own position the name of the subzone is already filled in. Press Enter to keep it, or type another name first. You hear "Waypoint saved" and the name. Escape saves nothing, and you hear "Not saved". A waypoint without a name is called "Custom waypoint".
+4. A danger point asks for no name. You hear "Danger point saved", and it is called "Monster spawn" until you rename it.
+
+To see, rename or delete your points:
+
+1. Open the WowVision menu (/wv), then Navigation, then Custom Points.
+2. There are two lists, Custom Waypoints and Danger Points; Tab moves between them. Each shows the points of the continent you are on, with their distance.
+3. Press Enter on a point to open the navigation window aimed at it: the point is the first destination, and Enter there starts the route.
+4. Press Shift+F10 on a point for Rename and Delete. Delete asks first. A name you clear goes back to "Custom waypoint" or "Monster spawn".
+
+Your points are saved for the whole account, so all your characters share them. On WoW: Forever, wait a few seconds after logging in before you save a point: the game hands over your account's saved data a moment after login, and a point saved before that can be lost.
+
+WoW: Forever comes with five danger points in the Western Plaguelands, on the way from Chillwind Camp to the Scarlet Monastery, where monsters that no map data knows attacked players. They are named "Monster on the shortcut to the monastery 1" to "5". They are in your list like your own: you can rename or delete them, and one you deleted does not come back.
+
 ## Straight beacons and the /beacon command
 
 You can set a beacon without the window. Type these commands in the chat box:

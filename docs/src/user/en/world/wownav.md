@@ -190,6 +190,16 @@ The water point is only there to face. WowNav never routes you into the water. I
 
 Safe Routes lets a route make a detour around monsters. WowNav knows where the monsters and creatures of each zone usually stand: the same ones you find in the destination list. A stretch of the route that passes within 20 yards of one counts as near monsters. Monsters more than 8 yards above or below the route do not count (a cave under you, the floor above you), and neither do the monsters right around your start and your destination, because a quest target often stands in the middle of a camp.
 
+With Questie installed, WowNav also knows which side a creature is on and what level it is:
+
+- A creature that is friendly only to the other faction counts, whatever it is: the guards and quest givers of the other side too.
+- A creature that is friendly to your side, or to both sides, does not count.
+- A creature five or more levels above you counts within 45 yards instead of 20, because it notices you from farther away.
+
+Without Questie, or for a creature Questie does not know, the first rule alone decides: monsters and creatures count, within 20 yards.
+
+Your own danger points count as well, within 45 yards; see [Custom waypoints and danger points](./navigation.md#custom-waypoints-and-danger-points).
+
 The setting is a percentage, like Road Preference: the route may be up to that much longer than the shortest way. 50 means up to one and a half times as long, 100 up to twice as long, 300 up to four times as long. Of the routes within that length, WowNav takes the one that leads the fewest yards near monsters. Where no route is safer, you get the usual one. Safe Routes never leaves you without a route.
 
 Safe Routes is off (0) by default. Off, routes are planned exactly as before and just as fast. On, planning a route takes a little longer, because WowNav compares several routes.
@@ -201,7 +211,7 @@ To turn it on:
 
 When the shortest way passes monsters, the summary at the start of the route says how much, for example "The route leads 40 yards near monsters, the shortest route 160 yards." The first number is your route, the second the shortest way. The WowNav Route Status key says it again while you walk.
 
-WowNav knows where monsters usually stand, not where they are now, how strong they are or whether they would attack you. Monsters that wander around, and monsters the destination list does not have, are not avoided.
+WowNav knows where monsters usually stand, not where they are now. Monsters that wander around, and monsters the destination list does not have, are not avoided. Where one of those attacked you, save a danger point (Alt+Ctrl+D), and later routes keep away from the spot.
 
 ## As few zone changes as possible
 

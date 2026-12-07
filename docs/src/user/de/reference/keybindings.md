@@ -122,6 +122,8 @@ Siehe [Plunder](../windows/bags-and-bank.md#plunder) und [Favoriten](../windows/
 | Route zu deinem Ziel (Route to Your Target) | Unbelegt | Startet eine Route zu deinem aktuellen Ziel |
 | Route zum nächsten unbesuchten gleichnamigen Ziel (Route to the Nearest Unvisited of the Same Name) | Unbelegt | Führt per Route zu dem Ort mit demselben Namen, den du noch nicht besucht hast, der den kürzesten Fußweg entfernt ist |
 | Direkt zum nächsten unbesuchten gleichnamigen Ziel (Direct to the Nearest Unvisited of the Same Name) | Unbelegt | Dasselbe als gerades Beacon statt als Route |
+| Neuer eigener Wegpunkt (New Custom Waypoint) | Alt+Strg+W | Speichert einen eigenen Ort als Ziel: deine Position oder getippte Kartenkoordinaten, dann ein Name. Siehe [Eigene Wegpunkte und Gefahrenpunkte](../world/navigation.md#eigene-wegpunkte-und-gefahrenpunkte) |
+| Neuer Gefahrenpunkt (New Danger Point) | Alt+Strg+D | Speichert einen Ort, von dem Routen sich fernhalten sollen, deine Position oder getippte Kartenkoordinaten. Sichere Routen (WoW: Forever) führen darum herum |
 | WowNav-Routenstatus (WowNav Route Status) | Unbelegt | (WoW: Forever) Spricht den Zustand der WowNav-Route |
 | Neue WowNav-Route um eine versperrte Stelle (New WowNav Route Around a Blocked Spot) | Unbelegt | (WoW: Forever) Plant eine neue Route, die die Stelle meidet, an der du feststeckst |
 

@@ -118,6 +118,8 @@ See [Junk](../windows/bags-and-bank.md#junk) and [Favorites](../windows/bags-and
 | Route to Your Target | Unbound | Starts a route to your current target |
 | Route to the Nearest Unvisited of the Same Name | Unbound | Routes to the place with the same name you have not visited yet that is the shortest walk away |
 | Direct to the Nearest Unvisited of the Same Name | Unbound | The same as a straight beacon instead of a route |
+| New Custom Waypoint | Alt+Ctrl+W | Saves a place of your own as a destination: your position or typed map coordinates, then a name. See [Custom waypoints and danger points](../world/navigation.md#custom-waypoints-and-danger-points) |
+| New Danger Point | Alt+Ctrl+D | Saves a place routes should keep away from, your position or typed map coordinates. Safe Routes (WoW: Forever) lead around it |
 | WowNav Route Status | Unbound | (WoW: Forever) Speaks the state of the WowNav route |
 | New WowNav Route Around a Blocked Spot | Unbound | (WoW: Forever) Plans a new route that avoids the spot where you are stuck |
 

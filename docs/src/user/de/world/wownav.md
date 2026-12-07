@@ -192,6 +192,16 @@ Der Punkt im Wasser ist nur zum Ausrichten da. WowNav schickt dich nie ins Wasse
 
 Mit Sichere Routen darf eine Route einen Umweg um Monster machen. WowNav weiß, wo die Monster und Kreaturen jedes Gebiets gewöhnlich stehen: dieselben, die du in der Zielliste findest. Ein Stück der Route, das näher als 20 Meter an einem vorbeiführt, zählt als in der Nähe von Monstern. Monster, die mehr als 8 Meter über oder unter der Route stehen, zählen nicht (eine Höhle unter dir, das Stockwerk über dir), und auch nicht die Monster direkt um deinen Start und um dein Ziel, weil ein Questziel oft mitten in einem Lager steht.
 
+Ist Questie installiert, weiß WowNav außerdem, auf welcher Seite eine Kreatur steht und welche Stufe sie hat:
+
+- Eine Kreatur, die nur der anderen Fraktion freundlich gesinnt ist, zählt, was immer sie ist: auch die Wachen und Questgeber der anderen Seite.
+- Eine Kreatur, die deiner Seite oder beiden Seiten freundlich gesinnt ist, zählt nicht.
+- Eine Kreatur, die fünf oder mehr Stufen über dir ist, zählt im Umkreis von 45 Metern statt 20, weil sie dich von weiter weg bemerkt.
+
+Ohne Questie, oder bei einer Kreatur, die Questie nicht kennt, entscheidet allein die erste Regel: Monster und Kreaturen zählen, im Umkreis von 20 Metern.
+
+Deine eigenen Gefahrenpunkte zählen ebenfalls, im Umkreis von 45 Metern; siehe [Eigene Wegpunkte und Gefahrenpunkte](./navigation.md#eigene-wegpunkte-und-gefahrenpunkte).
+
 Die Einstellung ist eine Prozentzahl, wie Straßen bevorzugen: Die Route darf bis zu so viel länger sein als der kürzeste Weg. 50 heißt bis zu anderthalbmal so lang, 100 bis zu doppelt so lang, 300 bis zu viermal so lang. Von den Routen in dieser Länge nimmt WowNav die, die am wenigsten Meter in der Nähe von Monstern führt. Wo keine Route sicherer ist, bekommst du die übliche. Sichere Routen lässt dich nie ohne Route.
 
 Sichere Routen ist standardmäßig aus (0). Aus werden Routen genau wie bisher und genauso schnell geplant. An dauert das Planen einer Route etwas länger, weil WowNav mehrere Routen vergleicht.
@@ -203,7 +213,7 @@ So schaltest du es ein:
 
 Führt der kürzeste Weg an Monstern vorbei, sagt die Zusammenfassung beim Start der Route, wie weit, zum Beispiel "Die Route führt 40 Meter in der Nähe von Monstern, die kürzeste Route 160 Meter." Die erste Zahl ist deine Route, die zweite der kürzeste Weg. Die Taste WowNav-Routenstatus sagt es unterwegs noch einmal.
 
-WowNav weiß, wo Monster gewöhnlich stehen, nicht, wo sie gerade sind, wie stark sie sind oder ob sie dich angreifen würden. Monster, die umherlaufen, und Monster, die die Zielliste nicht kennt, werden nicht gemieden.
+WowNav weiß, wo Monster gewöhnlich stehen, nicht, wo sie gerade sind. Monster, die umherlaufen, und Monster, die die Zielliste nicht kennt, werden nicht gemieden. Wo dich so eines angegriffen hat, speichere einen Gefahrenpunkt (Alt+Strg+D), und spätere Routen halten sich von der Stelle fern.
 
 ## So wenige Zonenwechsel wie möglich
 
