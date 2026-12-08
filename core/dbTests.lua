@@ -159,7 +159,7 @@ testRunner:addSuite("DB migrations", {
         local db = { someKey = 1 }
         local ok, err = pcall(dbManager.beginReconcile, dbManager, {}, db)
         t:assertTrue(ok, err)
-        t:assertEqual(db._version, 10)
+        t:assertEqual(db._version, 11)
         t:assertType(db.bindings, "table")
     end,
 
@@ -301,6 +301,29 @@ testRunner:addSuite("DB migrations", {
         t:assertEqual(alerts.questProgress.enabled, false)
         t:assertEqual(alerts.objectiveComplete.enabled, false)
         t:assertEqual(alerts.questComplete.enabled, false)
+    end,
+
+    ["Passive takes Reaction's saved choice in both stores"] = function(t)
+        local function saved()
+            return { submodules = { targeting = { settings = { names = {
+                enabled = true,
+                outOfCombat = { mob = { reaction = true }, npc = { reaction = false }, totem = { name = true } },
+                inCombat = { mob = { reaction = false, passive = true } },
+            } } } } }
+        end
+        local char = saved()
+        char._version = 9
+        dbManager:beginReconcile({}, char)
+        local global = saved()
+        global._version = 7
+        dbManager:beginReconcileGlobal({}, global)
+        for _, db in ipairs({ char, global }) do
+            local names = db.submodules.targeting.settings.names
+            t:assertEqual(names.outOfCombat.mob.passive, true)
+            t:assertEqual(names.outOfCombat.npc.passive, false)
+            t:assertNil(names.outOfCombat.totem.passive, "no Reaction saved: Passive takes its default")
+            t:assertEqual(names.inCombat.mob.passive, true, "a Passive choice already saved stays")
+        end
     end,
 
     ["errors left on add no quest alert records"] = function(t)
@@ -460,6 +483,6 @@ testRunner:addSuite("DB migrations", {
         dbManager:beginReconcileGlobal({}, db)
         t:assertEqual(#general.items, 7)
         t:assertEqual(general.items[7].object.type, "GameClock")
-        t:assertEqual(db._version, 8)
+        t:assertEqual(db._version, 9)
     end,
 })

@@ -6,7 +6,8 @@ module:setLabel(L["Name What I Bump Into"])
 -- "blocked", held for a moment), the object in the way ("barrel", "fence", "mine cart"), or outdoors the
 -- wall of the building or structure ahead ("wall of Stormwind Keep"), or indoors a wall. Once per bump;
 -- the same thing again only after moving freely. The data (mapdata/bumps/<client>/, tools/bumps/pack.lua)
--- covers the zones the surroundings data has been exported for; elsewhere nothing is said. Nothing while
+-- covers the open-world zones of each client with data (the surroundings data's zones, the rest from a
+-- bump-only export); where there is none (dungeons, Mists, Retail) nothing is said. Nothing while
 -- the wall detection is off. Toggle it via the alert's enable.
 --
 -- Which room the player is in comes from bumpLogic's tracker (doorways walked through, room floors, the
@@ -58,6 +59,22 @@ end
 
 bumpLogic.locale = locale()
 
+-- How long reading a zone in took (unpacking the packed text and building its tables), to check the cost in the
+-- game: WowVisionDump.bumpsUnpack, the last UNPACK_KEPT lines "<date time> <zone> <ms>".
+local UNPACK_KEPT = 50
+local function recordUnpack(key, ms)
+    WowVisionDump = WowVisionDump or {}
+    local list = WowVisionDump.bumpsUnpack
+    if type(list) ~= "table" then
+        list = {}
+        WowVisionDump.bumpsUnpack = list
+    end
+    list[#list + 1] = string.format("%s %s %.1f", date("%Y-%m-%d %H:%M:%S"), key, ms)
+    while #list > UNPACK_KEPT do
+        table.remove(list, 1)
+    end
+end
+
 local function setZone(found)
     if found == zone then
         return
@@ -66,11 +83,21 @@ local function setZone(found)
         zone.held = nil
         bumpLogic.pack(zone)
     end
-    zone = found
+    zone = nil
     tracker:reset()
     if found then
+        local started = debugprofilestop()
+        local ok, err = pcall(bumpLogic.unpack, found, bumpLogic.locale)
+        if not ok then
+            -- A zone that cannot be read (no decoder on this client, damaged data) is left out until the next reload:
+            -- the error is reported once, not at every check.
+            found.unreadable = true
+            geterrorhandler()(err)
+            return
+        end
+        zone = found
         found.held = true
-        bumpLogic.unpack(found, bumpLogic.locale)
+        recordUnpack(found.key, debugprofilestop() - started)
     end
 end
 
@@ -123,7 +150,7 @@ end
 -- The way the player pushes from the movement keys held and the facing, as a unit vector, or nil.
 local function pushDirection()
     local facing = GetPlayerFacing()
-    if facing == nil or WowVision.isSecret(facing) then
+    if WowVision.isSecret(facing) or facing == nil then
         return nil
     end
     local flags = WowVision.movement.flags
@@ -168,13 +195,18 @@ module:hasUpdate(function(self)
         return
     end
     local x, y, _, map = UnitPosition("player")
-    if x == nil or WowVision.isSecret(x) then
+    if WowVision.isSecret(x) or WowVision.isSecret(y) or WowVision.isSecret(map) or x == nil then
         forget()
         return
     end
     local found = zone
-    if zone == nil or zone.map ~= map or not bumpLogic.covers(zone, x, y) then
+    -- A zone without chunks claims its whole frame, over its neighbours' ground too: while it is held the zone is
+    -- looked up at every check, so a neighbour with chunks takes over where the ground is its own.
+    if zone == nil or zone.map ~= map or zone.chunks == nil or not bumpLogic.covers(zone, x, y) then
         found = bumpLogic.findZone(x, y, map)
+        if found ~= nil and found.unreadable then
+            found = nil
+        end
     end
     setZone(found)
     local px, py, dt = lastX, lastY, lastTime and now - lastTime

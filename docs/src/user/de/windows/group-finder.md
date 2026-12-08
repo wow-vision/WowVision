@@ -44,7 +44,7 @@ Die Stationen von oben nach unten:
    Eingabe setzt oder entfernt den Haken. Setzt du den Haken bei einer Gruppe, werden alle Einträge darin angehakt. Um eine Gruppe ein- oder auszuklappen, öffne das Kontextmenü (Umschalt+F10) und wähle Aus-/Einklappen (Expand/Collapse). Eine Gruppe ohne Aktivität für deine Stufe startet eingeklappt.
 4. Zurück (Back): führt von den Aktivitäten zurück zu den Kategorien (wenn das Spiel seine Zurück-Schaltfläche zeigt).
 5. Rollen: drei Kontrollkästchen, Tank, Heiler und Schadensausteiler, solange du allein bist. Bist du in einer Gruppe, steht stattdessen ein Rollen-Dropdown und eine Schaltfläche zum Starten einer Rollenabfrage da (mit den Beschriftungen des Spiels). Danach kann ein Kontrollkästchen Neuspielerfreundlich folgen.
-6. Kommentar: ein Eingabefeld für den Text, den andere Spieler sehen. Wenn du mit Tab ankommst, kannst du sofort tippen.
+6. Kommentar: ein Eingabefeld für den Text, den andere Spieler sehen. Wenn du mit Tab ankommst, kannst du sofort tippen. In WoW: Forever schaltet das Spiel dieses Feld für einen Account ohne Authenticator ab. Es liest dann Deaktiviert mit der Begründung des Spiels, und Eingabe sagt die Begründung noch einmal.
 7. Nur in WoW: Forever, nach dem Kommentar und nur solange die Aktivitäten (nicht die Kategorien) angezeigt werden: Spielstil (ein Dropdown, das „Spielstil“ und deine Auswahl sagt; das Spiel verlangt eine Auswahl, bevor du einen Eintrag aufgeben kannst), ein Kontrollkästchen für den Stufenfilter der Aktivitätenliste und ein Dropdown für den Sprach-Chat, das seine Beschriftung und deine Auswahl sagt.
 8. Die Schaltfläche des Spiels zum Aufgeben des Eintrags (Post); ihr Text ist der, den das Spiel anzeigt.
 
@@ -80,6 +80,8 @@ In WoW: Forever hat die Liste zwei einklappbare Überschriften, Solo Players und
 | Eingabe | Wählt die Gruppe aus |
 | Rücktaste | Öffnet das Menü des Spiels für diesen Eintrag (Flüstern und Ähnliches) |
 | Leertaste | Liest den Tooltip der Gruppe vor |
+
+Der Tooltip eines Ergebnisses nennt den Anführer, die Mitglieder mit Stufe, Klasse und Rolle, wie viele es von jeder Rolle gibt, den Kommentar, den Spielstil, die Aktivitäten, für die die Gruppe eingetragen ist (deine eigenen sind markiert), und die schon besiegten Bosse.
 
 Wenn du einen Eintrag aufgibst und das Spiel „Blocked: Search()“ meldet, sagt WowVision „Gruppensuche blockiert, zum erneuten Suchen neu laden“. Die Suchen-Schaltfläche des Spiels bleibt dann deaktiviert, bis du /reload eingibst. Das ist eine Einschränkung des Spiels, kein Fehler in deinen Einstellungen.
 

@@ -2,9 +2,11 @@
 --   Alt+Ctrl+W  a new custom waypoint: the current position or typed map coordinates, then a name
 --   Alt+Ctrl+D  a new custom danger point: the current position or typed map coordinates; no name asked ("Monster
 --               spawn", renamed in the list when wanted)
--- Both kinds join the destinations (module:destinationWaypoints: F10, /beacon to, Auto Route). The WowVision menu's
--- Navigation page has a "Custom Points" button that lists them with Rename and Delete (Shift+F10 on a point); Enter
--- on one opens F10 aimed at it. A route engine's safe routes count the danger points
+-- Both kinds join the destinations (module:destinationWaypoints: F10, /beacon to, Auto Route): the player can
+-- navigate to any custom point he placed (user decision 2026-12-07). A danger point's row is marked `danger`, and a
+-- name search (module:navigateToName) takes it only when no other place has the name. The WowVision menu's
+-- Navigation page has a "Custom Points" button that lists both kinds with Rename and Delete (Shift+F10 on a point);
+-- Enter on one opens F10 aimed at it. A route engine's safe routes count the danger points
 -- (customPointsChanged tells it when they change; camelot/wownav/module.lua). Its argument says what changed: "danger"
 -- (the danger points or the store itself), "waypoint" (the waypoints), "blocked" (the blocked passages), "rename"
 -- (only a name).
@@ -23,6 +25,7 @@ local nodes = graph.nodes
 local ControlId = graph.ControlId
 
 local NEW_WINDOW = "customPointNew"
+local KINDS = { "waypoint", "danger" }
 local KIND_WORDS = {
     waypoint = function()
         return L["Custom waypoint"]
@@ -83,7 +86,9 @@ end
 
 local function playerPosition()
     local ok, x, y, _, map = pcall(UnitPosition, "player")
-    if not ok or x == nil or (issecretvalue ~= nil and (issecretvalue(x) or issecretvalue(y))) then
+    -- the secret check comes first: a secret value may not even be compared with nil
+    local isSecret = WowVision.isSecret
+    if not ok or isSecret(x) or isSecret(y) or isSecret(map) or x == nil then
         return nil
     end
     return x, y, map
@@ -271,7 +276,7 @@ module:registerBinding({
 
 -- The points of the player's map join every consumer of the destinations (F10, /beacon to, Auto Route, Ctrl-Shift-N):
 -- module:destinationWaypoints gives a fresh table each call, so they are added to it. Each is a virtual destination,
--- so without a route it gets a straight beacon.
+-- so without a route it gets a straight beacon. A danger point's row says so (`danger`), for the name search.
 local destinationWaypoints = module.destinationWaypoints
 function module:destinationWaypoints()
     local waypoints, engine = destinationWaypoints(self)
@@ -281,14 +286,14 @@ function module:destinationWaypoints()
         return waypoints, engine
     end
     local foldCase = WowVision.utils.foldCase
-    for _, kind in ipairs({ "waypoint", "danger" }) do
+    for _, kind in ipairs(KINDS) do
+        local detail = KIND_WORDS[kind]()
         for _, point in ipairs(cp.list(store, kind, map)) do
             local label = cp.label(point, kind, L)
-            local detail = KIND_WORDS[kind]()
             local id = "custom:" .. point.id
             waypoints[id] = {
                 id = id, n = label, detail = detail, x = point.x, y = point.y, z = point.z, virtual = true,
-                search = foldCase(label .. " " .. detail),
+                search = foldCase(label .. " " .. detail), danger = kind == "danger" or nil,
             }
         end
     end

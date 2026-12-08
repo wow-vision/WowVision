@@ -31,7 +31,7 @@ The examples on this page use the plain place names of WowNav. Classic routes re
 
 Press F10 to open the navigation window. Press Escape to close it. On a controller, hold both shoulder buttons and press D-pad up (see [Controller](../controller.md)). If the game cannot tell WowVision where you are (for example inside an instance on Retail), the window stays empty.
 
-Pressing F10 while you are in the quest log opens the window aimed at that quest's next target, the same place the Scanner's Enter on the quest leads to: the nearest target of its first unfinished objective, or its turn-in once it is complete. That target heads the destination list and is selected, so Enter starts the route. The quest is the one your cursor is on in the log, or else the one whose details are open. A quest with nowhere to go, or a place without route data, opens the window as usual.
+Pressing F10 while you are in the quest log opens the window aimed at that quest's next target, the same place the Scanner's Enter on the quest leads to: the nearest target of its first unfinished objective, or its turn-in once it is complete. That target heads the destination list and is selected, so Enter starts the route. The quest is the one your cursor is on in the log, or else the one whose details are open. A quest with nowhere to go, or a place without route data, opens the window as usual. If the navigation window is already open, F10 brings it to the front instead of opening a second one. It reads the entry points and distances again from where you stand now, keeps what you set in it (your search, Direct, and the entry point you picked while it is still among the nearest), and the quest's target joins the top of the destination list and is selected, in place of a target from before. Pressed in the navigation window itself, F10 leaves it as it is.
 
 The window has four stops. Move between them with Tab and Shift+Tab, and move inside a list with Up and Down. See [Interface](../basics/interface.md) for the general keys.
 
@@ -53,7 +53,6 @@ Each entry reads its name, its distance and the direction relative to where you 
 - The closest entry point is selected when the window opens. With WowNav, the closest one at about the height of the last waypoint you reached is selected instead, see "Starting at the right height" below.
 - Press Enter on another entry to select that one instead. You hear selected at once, and again whenever you move back onto it. Only one entry is selected at a time.
 - While you swim or dive, the nearest entry that lies in water is preselected instead, if the data knows about water points. With WowNav, if there is no water point nearby, you hear "No water point nearby". The classic data has no water points, so there the nearest entry stays selected.
-
 - With WowNav the list holds every waypoint within 10 yards, then the places nearby. In a building with several floors it also holds the nearest waypoint of each other floor within 50 yards (one per floor, up to five floors), named with its height, for example "Auto, height 736". So if the entry selected for you is on the wrong floor, you can pick the floor you are on.
 
 The route you get includes the walk from where you stand to the entry point. So choose an entry that you can really walk to.
@@ -270,6 +269,31 @@ You hear "Auto Direct" or "Auto Route" when it starts, then the usual words of e
 Ctrl+W and Ctrl+S step through the chain the way they step through a route. Past the end of the current leg, Ctrl+W goes to the next spawn: with Auto Direct at once, since a straight beacon has only one point, with Auto Route after the route's last waypoint. It skips a spawn you cannot reach or that is empty, and the chain does not offer it again. When a leg finds no route, Ctrl+W moves on the same way. Ctrl+S before the start of a leg goes back to the spawn before. After stepping back, the chain goes on through the spawns it already led to, then to new ones. Before the first one you hear Start of route.
 
 Auto mode needs visited places switched on, because they are what it skips. With the Visited Waypoints module off, both entries only say "Auto mode needs Visited Waypoints switched on".
+
+## Custom waypoints and danger points
+
+You can save places of your own. There are two kinds:
+
+- A custom waypoint is a place you want to walk to again: a quest spot a guide gives as coordinates, a meeting point, a good fishing place. It joins the destinations of the navigation window, /beacon to and Auto Route. You find it by its name, and searching for "custom waypoint" lists all of them.
+- A danger point is a place routes should keep away from, for example a spot where a monster attacked you that the map data does not know. With Safe Routes on (WowNav, WoW: Forever), everything within 45 yards of it counts as near monsters, so a route goes around it where it can; see [Safe routes](./wownav.md#safe-routes). It joins the destinations too, so you can walk to one, and searching for "danger point" lists all of them. /beacon to takes a danger point only when no other place has the name. Without Safe Routes, and on game versions without WowNav, a danger point changes no route.
+
+To save a point:
+
+1. Press Alt+Ctrl+W for a custom waypoint, or Alt+Ctrl+D for a danger point. A small window opens with two entries.
+2. Press Enter on Current Position to save the place where you stand. Or press Down to reach Map Coordinates, press Enter, type the coordinates and press Enter again. The box takes the same forms as the search of the navigation window, for example "45.2 63.1", "45,2 63,1" or "/way 45.2 63.1", in the zone you are in.
+3. For a custom waypoint you are now asked for a name. For your own position the name of the subzone is already filled in. Press Enter to keep it, or type another name first. You hear "Waypoint saved" and the name. Escape saves nothing, and you hear "Not saved". A waypoint without a name is called "Custom waypoint".
+4. A danger point asks for no name. You hear "Danger point saved", and it is called "Monster spawn" until you rename it.
+
+To see, rename or delete your points:
+
+1. Open the WowVision menu (/wv), then Navigation, then Custom Points.
+2. There are two lists, Custom Waypoints and Danger Points; Tab moves between them. Each shows the points of the continent you are on, with their distance.
+3. Press Enter on a point to open the navigation window aimed at it: the point is the first destination, and Enter there starts the route.
+4. Press Shift+F10 on a point for Rename and Delete. Delete asks first. A name you clear goes back to "Custom waypoint" or "Monster spawn".
+
+Your points are saved for the whole account, so all your characters share them. On WoW: Forever, wait a few seconds after logging in before you save a point: the game hands over your account's saved data a moment after login, and a point saved before that can be lost.
+
+WoW: Forever comes with five danger points in the Western Plaguelands, on the way from Chillwind Camp to the Scarlet Monastery, where monsters that no map data knows attacked players. They are named "Monster on the shortcut to the monastery 1" to "5". They are in your list like your own: you can rename or delete them, and one you deleted does not come back.
 
 ## Straight beacons and the /beacon command
 

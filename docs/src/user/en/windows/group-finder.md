@@ -43,7 +43,7 @@ Stops from top to bottom:
    Enter ticks or unticks. Ticking a group ticks everything in it. To fold or unfold a group open the context menu (Shift+F10) and choose Expand/Collapse. A group with no activity at your level starts folded.
 4. Back: returns from the activities to the categories (when the game shows its Back button).
 5. Roles: three checkboxes, Tank, Healer and Damage Dealer, when you are alone. When you are in a group it is instead a role dropdown and a button to start a role poll (the game's own labels). A New Player Friendly checkbox may follow.
-6. Comment: an edit box for the text other players see. When you arrive with Tab you can type at once.
+6. Comment: an edit box for the text other players see. When you arrive with Tab you can type at once. On WoW: Forever the game turns this box off for an account without an authenticator. It then reads Disabled with the game's reason, and Enter says the reason again.
 7. WoW: Forever only, after the comment, and only while the activities (not the categories) are showing: Play Style (a dropdown that reads "Play Style" and your pick; the game requires one before you can post), a checkbox for the level range filter of the activity list, and a voice chat dropdown that reads its label and your pick.
 8. The game's Post button (its label is whatever the game shows).
 
@@ -79,6 +79,8 @@ On WoW: Forever the list has two collapsible headers, Solo Players and Groups, e
 | Enter | Selects the group |
 | Backspace | Opens the game's menu for that listing (whisper and the like) |
 | Space | Reads the group's tooltip |
+
+The tooltip of a result names the leader, the members with their level, class and role, how many of each role the group has, the comment, the play style, the activities it is listed for (the ones you listed for are marked) and the bosses already defeated.
 
 If you post a listing and the game reports "Blocked: Search()", WowVision says "Group search blocked, reload to search again". The game's own Search button then stays disabled until you type /reload. This is a game restriction, not a fault in your settings.
 

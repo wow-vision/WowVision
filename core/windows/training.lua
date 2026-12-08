@@ -173,10 +173,50 @@ local function serviceAnnouncements(index)
     return announcements
 end
 
-local function emitService(builder, data, position, helpers)
+-- WoW: Forever can group the list under category rows (the trainer's
+-- Categorize setting, on for every trainer but the hunter's pet). A category
+-- row carries { categoryInfo = { name } } and no skillIndex; a click on its
+-- button folds it, and collapsed services leave the list.
+local function emitCategory(builder, node, categoryInfo, helpers)
     builder:addItem(helpers.id, {
         controlType = graph.controlTypes.button,
-        announcements = serviceAnnouncements(servicePayload(data).skillIndex),
+        announcements = {
+            { text = categoryInfo.name, kind = kinds.label },
+            {
+                text = function()
+                    if type(node) == "table" and node.IsCollapsed ~= nil then
+                        return node:IsCollapsed() and L["Collapsed"] or L["Expanded"]
+                    end
+                    return nil
+                end,
+                kind = kinds.value,
+                live = "focus",
+            },
+        },
+        bindings = {
+            { binding = "leftClick", type = "Click", emulatedKey = "LeftButton", target = helpers.target },
+        },
+        onFocus = helpers.onFocus,
+        onFocusTick = helpers.onFocusTick,
+        onUnfocus = helpers.onUnfocus,
+    })
+end
+
+local function emitService(builder, data, position, helpers)
+    local payload = servicePayload(data)
+    if type(payload) ~= "table" then
+        return
+    end
+    if payload.categoryInfo ~= nil then
+        emitCategory(builder, data, payload.categoryInfo, helpers)
+        return
+    end
+    if payload.skillIndex == nil then
+        return
+    end
+    builder:addItem(helpers.id, {
+        controlType = graph.controlTypes.button,
+        announcements = serviceAnnouncements(payload.skillIndex),
         bindings = {
             { binding = "leftClick", type = "Click", emulatedKey = "LeftButton", target = helpers.target },
         },
@@ -186,6 +226,18 @@ local function emitService(builder, data, position, helpers)
         tooltipFrame = helpers.target,
     })
 end
+
+-- Category rows are keyed by their name, services by their skill index, so
+-- focus stays put when a category folds or the filter rebuilds the list.
+local function serviceId(data)
+    local payload = servicePayload(data)
+    if type(payload) == "table" and payload.categoryInfo ~= nil then
+        return ControlId.structural("services:category:" .. tostring(payload.categoryInfo.name))
+    end
+    return ControlId.structural("services:" .. tostring(type(payload) == "table" and payload.skillIndex or nil))
+end
+module.serviceId = serviceId
+module.emitService = emitService
 
 local function detailText(builder, id, label)
     builder:addItem(
@@ -314,9 +366,7 @@ local function render(builder, screen)
             scrollBox = ClassTrainerFrame.ScrollBox,
             key = "services",
             label = L["Training"],
-            id = function(data)
-                return ControlId.structural("services:" .. tostring(servicePayload(data).skillIndex))
-            end,
+            id = serviceId,
             emit = emitService,
         })
     elseif ClassTrainerListScrollFrame ~= nil then

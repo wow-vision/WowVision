@@ -22,7 +22,8 @@
 --   UnitIsPVPFreeForAll, UnitIsAFK, UnitIsDND, UnitIsDead, UnitIsGhost,
 --   UnitIsCharmed, UnitAffectingCombat, UnitClassification, UnitIsBossMob,
 --   UnitCreatureType, UnitCreatureFamily, UnitReaction, UnitIsQuestBoss,
---   UnitIsTapDenied, UnitIsOwnerOrControllerOfUnit, UnitGUID, GetGuildInfo:
+--   UnitIsTapDenied, UnitIsOwnerOrControllerOfUnit, UnitIsEnemy, UnitIsFriend,
+--   UnitGUID, GetGuildInfo:
 --   as in the game
 --   questRelated(unit)    C_QuestLog.UnitIsRelatedToActiveQuest
 --   tooltipLines(unit)    the unit tooltip's lines as { type, text, completed }
@@ -292,16 +293,48 @@ local function classificationToken(ctx, key)
     return nil
 end
 
-local function reactionText(reaction)
-    if reaction == nil or isSecret(reaction) then
+-- A yes-or-no answer: true or false, nil when missing or secret.
+function Context:answer(name, ...)
+    local value = self:call(name, ...)
+    if value == nil or isSecret(value) then
         return nil
     end
-    if reaction <= 3 then
-        return L["Hostile"]
-    elseif reaction == 4 then
-        return L["Neutral"]
+    return value == true
+end
+
+-- How the unit stands toward the player: "hostile", "passive" (neutral,
+-- yellow: it fights only when attacked) or "friendly", nil when unknown.
+-- UnitReaction first; when it has no plain answer, UnitIsEnemy and
+-- UnitIsFriend: neither enemy nor friend is passive, but only when both
+-- answered.
+local function reactionKind(ctx)
+    if ctx.cache.reactionKind ~= nil then
+        return ctx.cache.reactionKind or nil
     end
-    return L["Friendly"]
+    local kind
+    local reaction = ctx:call("UnitReaction", ctx.unit, "player")
+    if reaction ~= nil and not isSecret(reaction) then
+        if reaction <= 3 then
+            kind = "hostile"
+        elseif reaction == 4 then
+            kind = "passive"
+        else
+            kind = "friendly"
+        end
+    else
+        local enemy = ctx:answer("UnitIsEnemy", "player", ctx.unit)
+        local friend = ctx:answer("UnitIsFriend", "player", ctx.unit)
+        if enemy == true then
+            kind = "hostile"
+        elseif friend == true then
+            kind = "friendly"
+        elseif enemy == false and friend == false then
+            kind = "passive"
+        end
+    end
+    -- false caches "unknown" so the reads run once.
+    ctx.cache.reactionKind = kind or false
+    return kind
 end
 
 local ROLE_TEXTS = {
@@ -534,11 +567,28 @@ PARTS.dnd = {
     end,
 }
 
+-- Friendly or hostile, and passive on its own: most mobs are hostile, so a
+-- player can hear only the passive ones. The key stays "reaction" so the
+-- saved choices keep their meaning for friendly and hostile.
 PARTS.reaction = {
-    label = L["Reaction"],
+    label = L["Friendly or Hostile"],
     requires = { "UnitReaction" },
     read = function(ctx)
-        return token("reaction", reactionText(ctx:call("UnitReaction", ctx.unit, "player")))
+        local kind = reactionKind(ctx)
+        if kind == "hostile" then
+            return token("reaction", L["Hostile"])
+        elseif kind == "friendly" then
+            return token("reaction", L["Friendly"])
+        end
+        return nil
+    end,
+}
+
+PARTS.passive = {
+    label = L["Passive"],
+    requires = { "UnitReaction" },
+    read = function(ctx)
+        return reactionKind(ctx) == "passive" and token("passive", L["Passive"]) or nil
     end,
 }
 
@@ -666,6 +716,7 @@ targetNames.ORDER = {
         { "creatureType", false, false },
         { "creatureFamily", false, false },
         { "reaction", false, false },
+        { "passive", false, false },
         { "questBoss", false, false },
         { "quest", false, true },
         { "questProgress", false, true },
@@ -683,6 +734,7 @@ targetNames.ORDER = {
         { "creatureType", false, true },
         { "creatureFamily", false, false },
         { "reaction", false, true },
+        { "passive", false, true },
         { "questBoss", false, true },
         { "quest", false, true },
         { "questProgress", false, true },
@@ -698,6 +750,7 @@ targetNames.ORDER = {
         { "creatureType", false, false },
         { "creatureFamily", false, true },
         { "reaction", false, false },
+        { "passive", false, false },
         { "combat", false, false },
         { "dead", true, true },
     },

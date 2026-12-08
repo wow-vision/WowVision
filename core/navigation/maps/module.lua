@@ -272,8 +272,13 @@ function module:navigateToName(fragment)
     local waypoints, engine = self:destinationWaypoints()
     local foldCase = WowVision.utils.foldCase
     local needle = foldCase(fragment)
-    local matches = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+    local function named(wp)
         return wp.n ~= nil and (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil
+    end
+    -- A custom danger point (wp.danger) is a place to keep away from: it is taken only when no other place has the
+    -- name, so "monastery" finds the monastery and not a danger point on the way to it.
+    local matches = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+        return not wp.danger and named(wp)
     end)
     local target = matches[1] and matches[1].waypoint
     local _, _, _, map = UnitPosition("player")
@@ -283,6 +288,12 @@ function module:navigateToName(fragment)
         if hit ~= nil and (target == nil or hit.distance <= matches[1].distance) then
             target = hit
         end
+    end
+    if target == nil then
+        local dangers = WowVision.Router.nearest(waypoints, px, py, 1, function(wp)
+            return wp.danger and named(wp)
+        end)
+        target = dangers[1] and dangers[1].waypoint
     end
     if target == nil then
         WowVision:notify(L["No route found"] .. " " .. fragment)
@@ -801,7 +812,8 @@ function module:openNavigationTo(wx, wy, label, onArrive, data, match)
         return false
     end
     self.pendingTarget = { x = wx, y = wy, label = label, onArrive = onArrive, data = data, match = match }
-    WowVision.UIHost:openWindow("atlas")
+    -- opened, or the open window takes the target (ui.lua)
+    self:showNavigation()
     return true
 end
 
@@ -824,10 +836,14 @@ function module:engineMatch(engine, target, map)
 end
 
 -- F10. From the quest log the window opens aimed at the quest's next target (as the scanner's Enter on that
--- quest), where there is a network to route through; otherwise as usual.
+-- quest), where there is a network to route through; otherwise as usual. Pressed in the navigation window itself
+-- (the quest log may still be on screen behind it), the window stays as it is.
 function module:openNavigationFromKey()
     local quests = WowVision.base.quests
-    local questId = quests ~= nil and quests.safeLogQuest ~= nil and quests:safeLogQuest() or nil
+    local questId = nil
+    if not WowVision.UIHost:isWindowInFront("atlas") then
+        questId = quests ~= nil and quests.safeLogQuest ~= nil and quests:safeLogQuest() or nil
+    end
     if questId ~= nil and (self:activeRouteEngine() ~= nil or next(self:currentWaypoints()) ~= nil) then
         local ok, target = pcall(quests.questNavigationTarget, quests, questId)
         if not ok then

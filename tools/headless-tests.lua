@@ -80,11 +80,15 @@ loadAddonFile("core/navigation/customPoints.lua")
 loadAddonFile("core/navigation/customPointsTests.lua")
 loadAddonFile("core/navigation/corpseFind.lua")
 loadAddonFile("core/navigation/corpseTests.lua")
+loadAddonFile("core/navigation/unitPosition.lua")
+loadAddonFile("core/navigation/unitPositionTests.lua")
 loadAddonFile("core/navigation/targetFind.lua")
 loadAddonFile("core/navigation/targetTests.lua")
 
 -- What the player bumps into: the logic, then the bump data of every client (mapdata/bumps, tools/bumps/pack.lua).
 loadAddonFile("core/navigation/bumpLogic.lua")
+-- (the packed data is unpacked by the game's C_EncodingUtil; offline by tools/bumps/inflate.lua)
+WowVision.bumpLogic.inflate = dofile("tools/bumps/inflate.lua")
 for _, client in ipairs({ "era", "tbc", "forever" }) do
     local base = "mapdata/bumps/" .. client .. "/"
     local xml = io.open(base .. "data.xml", "r")
@@ -125,6 +129,7 @@ loadAddonFile("camelot/wownav/route.lua")
 loadAddonFile("camelot/wownav/blocked.lua")
 loadAddonFile("camelot/wownav/dock.lua")
 loadAddonFile("camelot/wownav/fishing.lua")
+loadAddonFile("camelot/wownav/danger.lua")
 loadAddonFile("camelot/wownav/tests.lua")
 
 -- Movement intent: stand-ins record the hooks and the event frame so the
@@ -279,6 +284,8 @@ loadAddonFile("core/navigation/maps/unitAim.lua")
 loadAddonFile("core/navigation/maps/unitAimTests.lua")
 loadAddonFile("core/quests/Adapter.lua")
 loadAddonFile("core/quests/tests.lua")
+-- the Questie backend (a stand-in Questie in the WowNav danger tests)
+loadAddonFile("classic/quests/questie.lua")
 loadAddonFile("core/quests/completion.lua")
 loadAddonFile("core/quests/completionTests.lua")
 loadAddonFile("core/quests/nearbyEngine.lua")
@@ -2550,6 +2557,33 @@ loadAddonFile("core/graph/fieldControls.lua")
 loadAddonFile("core/graph/tests.lua")
 loadAddonFile("core/graph/doublePressTests.lua")
 loadAddonFile("core/graph/controlTests.lua")
+-- The trainer window (core/windows/training.lua): loads against a stand-in windows module; the suite renders its
+-- service list over a stand-in ScrollBox.
+do
+    local savedBase = WowVision.base
+    local savedEnum = Enum
+    local stub = { L = WowVision:getLocale() }
+    function stub:createModule(key)
+        local child = { L = self.L }
+        function child:setLabel(label)
+            self.label = label
+        end
+        function child:registerWindow(def)
+            self.window = def
+        end
+        self[key] = child
+        return child
+    end
+    WowVision.base = { windows = stub }
+    Enum = Enum or {}
+    Enum.PlayerInteractionType = Enum.PlayerInteractionType or { Trainer = 7 }
+    loadAddonFile("core/windows/training.lua")
+    WowVision._trainingTestHarness = { module = stub.training }
+    WowVision.base = savedBase
+    Enum = savedEnum
+    loadAddonFile("core/windows/trainingTests.lua")
+    WowVision._trainingTestHarness = nil
+end
 -- The graph host, with its frame stubbed (its announcer words saved and restored so the graph suites keep their
 -- own), then the scanner window and the key-press suite on it and the window manager loaded further up.
 do
@@ -2569,6 +2603,7 @@ do
 end
 loadAddonFile("core/graph/hostTooltipTests.lua")
 loadAddonFile("core/scanner/menuTests.lua")
+loadAddonFile("core/navigation/maps/openAgainTests.lua")
 -- Group invitations: the popups window and the role popups load against a stand-in window module (the
 -- windows they register and the popups module come back to the suite); the game's frames are per test.
 do
@@ -2627,6 +2662,22 @@ do
     WowVision._socialUITestHarness = stub
     loadAddonFile("retail/socialUITests.lua")
     WowVision._socialUITestHarness = nil
+end
+-- The trainer's selection fix: loads against a stand-in training module.
+do
+    local savedBase = WowVision.base
+    local stub = {
+        servicePayload = function(data)
+            return data
+        end,
+    }
+    function stub:registerEvent() end
+    WowVision.base = { windows = { training = stub } }
+    loadAddonFile("retail/trainer.lua")
+    WowVision.base = savedBase
+    WowVision._trainerTestHarness = { module = stub }
+    loadAddonFile("retail/trainerTests.lua")
+    WowVision._trainerTestHarness = nil
 end
 -- LFG Forever's window (camelot/lfgForever): the files load against a stand-in window module, as many times as a test
 -- asks (harness.load takes the addons that count as loaded); the window, key and command they register come back
@@ -2847,7 +2898,6 @@ local parseOnly = {
     "core/windows/mail.lua",
     "classic/mail.lua",
     "classic/friends.lua",
-    "classic/quests/questie.lua",
     "core/quests/module.lua",
     "core/quests/nearbySounds.lua",
     "core/quests/scanner.lua",

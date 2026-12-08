@@ -192,6 +192,16 @@ Der Punkt im Wasser ist nur zum Ausrichten da. WowNav schickt dich nie ins Wasse
 
 Mit Sichere Routen darf eine Route einen Umweg um Monster machen. WowNav weiß, wo die Monster und Kreaturen jedes Gebiets gewöhnlich stehen: dieselben, die du in der Zielliste findest. Ein Stück der Route, das näher als 20 Meter an einem vorbeiführt, zählt als in der Nähe von Monstern. Monster, die mehr als 8 Meter über oder unter der Route stehen, zählen nicht (eine Höhle unter dir, das Stockwerk über dir), und auch nicht die Monster direkt um deinen Start und um dein Ziel, weil ein Questziel oft mitten in einem Lager steht.
 
+Ist Questie installiert, weiß WowNav außerdem, auf welcher Seite eine Kreatur steht und welche Stufe sie hat:
+
+- Eine Kreatur, die nur der anderen Fraktion freundlich gesinnt ist, zählt, was immer sie ist: auch die Wachen und Questgeber der anderen Seite.
+- Eine Kreatur, die deiner Seite oder beiden Seiten freundlich gesinnt ist, zählt nicht.
+- Eine Kreatur, die fünf oder mehr Stufen über dir ist, zählt im Umkreis von 45 Metern statt 20, weil sie dich von weiter weg bemerkt.
+
+Ohne Questie, oder bei einer Kreatur, die Questie nicht kennt, entscheidet allein die erste Regel: Monster und Kreaturen zählen, im Umkreis von 20 Metern.
+
+Deine eigenen Gefahrenpunkte zählen ebenfalls, im Umkreis von 45 Metern; siehe [Eigene Wegpunkte und Gefahrenpunkte](./navigation.md#eigene-wegpunkte-und-gefahrenpunkte).
+
 Die Einstellung ist eine Prozentzahl, wie Straßen bevorzugen: Die Route darf bis zu so viel länger sein als der kürzeste Weg. 50 heißt bis zu anderthalbmal so lang, 100 bis zu doppelt so lang, 300 bis zu viermal so lang. Von den Routen in dieser Länge nimmt WowNav die, die am wenigsten Meter in der Nähe von Monstern führt. Wo keine Route sicherer ist, bekommst du die übliche. Sichere Routen lässt dich nie ohne Route.
 
 Sichere Routen ist standardmäßig aus (0). Aus werden Routen genau wie bisher und genauso schnell geplant. An dauert das Planen einer Route etwas länger, weil WowNav mehrere Routen vergleicht.
@@ -203,7 +213,24 @@ So schaltest du es ein:
 
 Führt der kürzeste Weg an Monstern vorbei, sagt die Zusammenfassung beim Start der Route, wie weit, zum Beispiel "Die Route führt 40 Meter in der Nähe von Monstern, die kürzeste Route 160 Meter." Die erste Zahl ist deine Route, die zweite der kürzeste Weg. Die Taste WowNav-Routenstatus sagt es unterwegs noch einmal.
 
-WowNav weiß, wo Monster gewöhnlich stehen, nicht, wo sie gerade sind, wie stark sie sind oder ob sie dich angreifen würden. Monster, die umherlaufen, und Monster, die die Zielliste nicht kennt, werden nicht gemieden.
+WowNav weiß, wo Monster gewöhnlich stehen, nicht, wo sie gerade sind. Monster, die umherlaufen, und Monster, die die Zielliste nicht kennt, werden nicht gemieden. Wo dich so eines angegriffen hat, speichere einen Gefahrenpunkt (Alt+Strg+D), und spätere Routen halten sich von der Stelle fern.
+
+## So wenige Zonenwechsel wie möglich
+
+Mit So wenige Zonenwechsel wie möglich wechselt eine Route so selten in eine andere Zone, wie es geht. Liegt dein Ziel in der Zone, in der du stehst, bleibt die Route in dieser Zone, auch wenn der Weg durch eine Nachbarzone kürzer wäre. Wie viel länger die Route dadurch wird, spielt keine Rolle.
+
+Ein Beispiel: Du stehst im Silberwald am Übergang zum Vorgebirge des Hügellands und willst zum Übergang nach Tirisfal. Der kürzeste Weg führt ein Stück durch das Vorgebirge des Hügellands, wo die Gegner für dich zu stark sein können. Mit der Einstellung bleibt die Route im Silberwald.
+
+Liegt das Ziel in einer anderen Zone, führt die Route durch so wenige Zonen wie möglich dorthin.
+
+Diese Regel geht allen anderen vor. Straßen bevorzugen, Sichere Routen und Feindliche Posten meiden wählen nur noch unter den Routen mit den wenigsten Zonenwechseln. Führt der Weg um einen feindlichen Posten herum durch mehr Zonen als der Weg hindurch, führt die Route hindurch und warnt dich.
+
+Manche Orte erreicht das Netz innerhalb ihrer eigenen Zone nicht, zum Beispiel ein Stück Küste, zu dem der Weg nur durch die Nachbarzone führt. Dann führt die Route durch so wenige andere Zonen wie nötig. Die Einstellung lässt dich nie ohne Route.
+
+So wenige Zonenwechsel wie möglich ist standardmäßig aus. So schaltest du es ein:
+
+1. Öffne das WowVision-Menü (/wv), dann Navigation, dann WowNav-Routen.
+2. Schalte So wenige Zonenwechsel wie möglich ein.
 
 ## Einstellungen
 
@@ -213,6 +240,7 @@ WowNav weiß, wo Monster gewöhnlich stehen, nicht, wo sie gerade sind, wie star
 |-------------|----------|-------------|
 | Aktiviert | An | Schaltet das ganze Modul ein oder aus. |
 | Routen von WowNav | An | Schickt jede Routenanfrage an WowNav statt an die klassischen Routen. |
+| So wenige Zonenwechsel wie möglich | Aus | Eine Route wechselt so selten in eine andere Zone, wie es geht, egal wie viel länger sie dadurch wird. Diese Regel geht Straßen bevorzugen, Sicheren Routen und Feindliche Posten meiden vor; siehe [So wenige Zonenwechsel wie möglich](#so-wenige-zonenwechsel-wie-möglich). Änderst du es während einer Route, hörst du nach einer Sekunde "Route wird mit der neuen Zonenwechsel-Einstellung neu gesucht". |
 | Straßen bevorzugen (Prozent länger) | 60 | Eine Route auf Straßen und Wegen darf um so viel Prozent länger sein als der kürzeste Weg. 0 heißt immer der kürzeste. Bis zu 300. Auch Schwimmen zählt um so viel länger. Änderst du es während einer Route, hörst du eine Sekunde nach dem letzten Verstellen "Route wird mit der neuen Straßenvorliebe neu gesucht". |
 | Sichere Routen (Prozent länger) | 0 | Wie viel länger eine Route sein darf, um Monstern aus dem Weg zu gehen; siehe [Sichere Routen](#sichere-routen). 0 heißt aus. Bis zu 300. Änderst du es während einer Route, hörst du eine Sekunde nach dem letzten Verstellen "Route wird mit der neuen Sicherheitseinstellung neu gesucht". |
 | Feindliche Posten meiden | An | Routen führen um die Posten und Hauptstädte der gegnerischen Fraktion herum. Wo es keinen Weg drumherum gibt, führt die Route hindurch und warnt dich. Ändern plant eine laufende Route neu. |

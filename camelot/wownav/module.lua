@@ -29,6 +29,7 @@ local Route = WowVision.wownavRoute
 local dock = WowVision.wownavDock
 local fishing = WowVision.wownavFishing
 local blocked = WowVision.wownavBlocked
+local danger = WowVision.wownavDanger
 
 local module = WowVision.base.navigation:createModule("wownav")
 -- the Custom Points list shows its Blocked Passages section only where a route engine uses them (blocked.lua)
@@ -38,11 +39,15 @@ module:setLabel(L["WowNav Routes"])
 
 local settings = module:hasSettings()
 settings:add({ key = "enabled", type = "Bool", label = L["Routes from WowNav"], default = true })
+-- as few zone changes as possible (default off): a hard rule, above the road preference, enemy outposts and safe
+-- routes; a target in the player's zone is reached without leaving it whenever the network allows (N.SetFewestZoneChanges)
+settings:add({ key = "fewestZoneChanges", type = "Bool", label = L["As Few Zone Changes as Possible"], default = false })
 -- WowNav's comfort level: a road route may be up to this many percent longer than the shortest way (his default 60
 -- since 2026-10-25).
 settings:add({ key = "comfort", type = "Number", label = L["Road Preference (Percent Longer)"], default = 60, min = 0, max = 300 })
 -- his /vn safety (default 0 = off): a route may be up to this many percent longer than the shortest way to keep away
--- from monster spawns. Off, the search is the one without it (no extra pass, no spawn table).
+-- from monster spawns and from creatures of the other faction or far above the player's level (danger.lua, the
+-- sources from Questie). Off, the search is the one without it (no extra pass, no spawn table).
 settings:add({ key = "safety", type = "Number", label = L["Safe Routes (Percent Longer)"], default = 0, min = 0, max = 300 })
 -- his /vn outposts (Z2, default on): routes go around the outposts and capitals of the opposing faction; without a way
 -- around they lead through one and say so
@@ -88,6 +93,14 @@ local function bumpDanger(N)
         return
     end
     N.dangerGen = (N.dangerGen or 0) + 1
+end
+-- The danger rules' inputs may have changed (danger.lua: a level-up, the login, Questie ready): the catalogue is asked
+-- again; its token tells whether the spawn list really changed.
+local function askDangerAgain()
+    local N = _G.WowVisionNavigationNavNetwork
+    if N ~= nil then
+        bumpDanger(N)
+    end
 end
 local passive = nil          -- the noted dock (his passive mode): { name, near }
 local recalcAt = nil         -- when the running route is searched again with a changed road preference
@@ -223,12 +236,18 @@ local function ready(self)
                 return (blocked.penaltyTable(N, cp, store))
             end,
         })
+        -- the faction and level sources of the safe routes (danger.lua), set once; the events at the end of this
+        -- file ask the catalogue again when one of their inputs may have changed
+        danger.install(_G.WowVisionNavigationTargetCatalog)
     end
     N.SetComfort(self.settings.comfort or 60)
-    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or 0) then
-        N.SetSafety(0)
+    if N.SetSafety ~= nil and not N.SetSafety(self.settings.safety or N.SAFETY_DEFAULT) then
+        N.SetSafety(N.SAFETY_DEFAULT)
     end
     N.SetAvoidOutposts(self.settings.avoidOutposts ~= false)
+    if N.SetFewestZoneChanges ~= nil then
+        N.SetFewestZoneChanges(self.settings.fewestZoneChanges == true)
+    end
     -- his settings live in WowVisionNavigationDB, where his resolver and route rules read them (R:Settings,
     -- Route.chokeFallback); while the standalone addon is loaded this module is off and the table is his
     WowVisionNavigationDB = type(WowVisionNavigationDB) == "table" and WowVisionNavigationDB or {}
@@ -581,14 +600,15 @@ local function heightHintText(N, request, outcome)
 end
 
 -- His safety_route_info: the yards the route leads near monsters, and those of the shortest route; nil while the
--- setting is off, or when the shortest route passes none.
+-- setting is off, or when the shortest route passes none. WowVision (2026-12-01): the yards each stretch counts once
+-- (near, nearA); his danger sums them per spawn, so a shortest route of 2665 yd was said as 3753 yd near monsters.
 local function dangerText(result)
-    if type(result) ~= "table" or type(result.danger) ~= "number" or type(result.dangerA) ~= "number"
-        or result.dangerA <= 0 then
+    if type(result) ~= "table" or type(result.near) ~= "number" or type(result.nearA) ~= "number"
+        or type(result.dangerA) ~= "number" or result.dangerA <= 0 then
         return nil
     end
     return string.format(L["The route leads %d yards near monsters, the shortest route %d yards."],
-        math.floor(result.danger + 0.5), math.floor(result.dangerA + 0.5))
+        math.floor(result.near + 0.5), math.floor(result.nearA + 0.5))
 end
 
 local function startRoute(self, request, outcome)
@@ -1377,8 +1397,7 @@ local function checkRecalculation(self)
         say(text)
         local start = restartPoint(self, request)
         self:stopRoute()
-        search(self, { contract = contract, nodeId = request.nodeId, label = request.label,
-            onArrive = request.onArrive, start = start })
+        search(self, Route.searchAgain(request, contract, start))
     end
 end
 
@@ -1442,8 +1461,7 @@ function module:newRoute()
         return false
     end
     say(L["Searching a new route"])
-    search(self, { contract = contract, nodeId = request.nodeId, label = request.label,
-        onArrive = request.onArrive, start = start })
+    search(self, Route.searchAgain(request, contract, start))
     return true
 end
 
@@ -1634,11 +1652,23 @@ function module:onEnable()
             stepCatalog(self)
         end
     end)
+    danger.watch(self, WowVision.base.quests, askDangerAgain)
+end
+
+function module:onDisable()
+    danger.unwatch(self, WowVision.base.quests)
 end
 
 module:registerEvent("event", "PLAYER_DEAD")
+-- the inputs of the safe routes' danger rules (danger.lua): the player's level, and faction and level at login
+for _, event in ipairs(danger.EVENTS) do
+    module:registerEvent("event", event)
+end
 
-function module:onEvent(event)
+function module:onEvent(event, arg1)
+    if danger.onEvent(event, arg1) then
+        askDangerAgain()
+    end
     if event == "PLAYER_DEAD" and (self.path ~= nil or job ~= nil or (route ~= nil and route.action ~= nil)) then
         self:stopRoute()
     end
@@ -1713,6 +1743,18 @@ module.settings.class:getField("avoidOutposts").events.valueChange:subscribe(mod
     if module:runningRequest() ~= nil then
         recalcAt = GetTime() + RECALC_DELAY
         recalcText = nil
+    end
+end)
+
+-- as few zone changes as possible: the new rule at once, and the running route searched again with it
+module.settings.class:getField("fewestZoneChanges").events.valueChange:subscribe(module, function(_, _, _, _, value)
+    local N = module:network()
+    if N ~= nil and N.SetFewestZoneChanges ~= nil then
+        N.SetFewestZoneChanges(value == true)
+    end
+    if module:runningRequest() ~= nil then
+        recalcAt = GetTime() + RECALC_DELAY
+        recalcText = L["Searching the route again with the new zone change setting"]
     end
 end)
 

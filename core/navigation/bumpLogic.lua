@@ -16,7 +16,10 @@ bumpLogic.zones = {}
 
 bumpLogic.REACH = 1.5 -- yd from the player to an object that can be what they push against
 bumpLogic.ANGLE = 0.34 -- cosine: the object lies at most 70 degrees off the way they push
-bumpLogic.TOUCHING = 0.3 -- yd; this close an object counts whichever way the player pushes
+-- yd; this close an object counts whichever way the player pushes (standing in or flat against its box, where
+-- no direction can be told). 0.3 named a bush brushed beside or behind while a slope stopped the player: 0.1 since
+-- the tight boxes (2026-11-26, Talondeep walk: wrong names 10 -> 5 of 19, real 15 of 16)
+bumpLogic.TOUCHING = 0.1
 bumpLogic.WALL_REACH = 2.5 -- yd ahead looked at for the building or structure whose wall it is
 bumpLogic.WALL_STEP = 0.5 -- yd between the points looked at ahead
 bumpLogic.ROOM_MARGIN = 0.5 -- yd around a room's floor boxes that count as on them
@@ -37,7 +40,12 @@ bumpLogic.JUMP = 100 -- yd between two looks from which the player was moved (a 
 -- takes some microseconds.
 bumpLogic.BLOCK = 8
 
+-- The client's name list registered last (bumpLogic.addNames): a packed zone registered after it takes its names
+-- from it (the headless tests load all three clients' data, each folder's names.lua before its zones).
+local namesNow = nil
+
 function bumpLogic.addZone(zone)
+    zone._names = namesNow
     bumpLogic.zones[#bumpLogic.zones + 1] = zone
 end
 
@@ -59,19 +67,67 @@ function bumpLogic.cellOf(zone, x, y)
     return math.floor((zone.top - x) / zone.cell), math.floor((zone.left - y) / zone.cell)
 end
 
-function bumpLogic.covers(zone, x, y)
-    local r, c = bumpLogic.cellOf(zone, x, y)
-    return r >= 0 and r < zone.rows and c >= 0 and c < zone.cols
+-- The map chunks of the game's terrain (33.3 yd squares): a zone with `chunks` (runs "row column count", row =
+-- floor(x / CHUNK) + 1, column = floor(y / CHUNK) + 1) holds only those spots of its frame. The frames of
+-- neighbouring zones overlap; the chunks do not.
+bumpLogic.CHUNK = 100 / 3
+
+local function chunkRuns(zone)
+    local runs = zone._chunkRuns
+    if runs == nil then
+        runs = {}
+        local list = numbers(zone.chunks)
+        for i = 1, #list - 2, 3 do
+            local row = runs[list[i]]
+            if row == nil then
+                row = {}
+                runs[list[i]] = row
+            end
+            row[#row + 1] = list[i + 1]
+            row[#row + 1] = list[i + 2]
+        end
+        zone._chunkRuns = runs
+    end
+    return runs
 end
 
--- The registered zone of map `map` that covers the position, or nil.
-function bumpLogic.findZone(x, y, map)
-    for _, zone in ipairs(bumpLogic.zones) do
-        if zone.map == map and bumpLogic.covers(zone, x, y) then
-            return zone
+function bumpLogic.covers(zone, x, y)
+    local r, c = bumpLogic.cellOf(zone, x, y)
+    if not (r >= 0 and r < zone.rows and c >= 0 and c < zone.cols) then
+        return false
+    end
+    if zone.chunks == nil then
+        return true
+    end
+    local row = chunkRuns(zone)[math.floor(x / bumpLogic.CHUNK) + 1]
+    if row == nil then
+        return false
+    end
+    local col = math.floor(y / bumpLogic.CHUNK) + 1
+    for i = 1, #row - 1, 2 do
+        if col >= row[i] and col < row[i] + row[i + 1] then
+            return true
         end
     end
-    return nil
+    return false
+end
+
+-- The registered zone of map `map` that covers the position, or nil. A zone with chunks holds exactly its own
+-- ground; one without (the zones with full surroundings data: Elwynn with Stormwind, Dun Morogh, ...) claims its
+-- whole frame, which reaches over its neighbours. So a covering zone with chunks comes before one without,
+-- whatever their order: taking the first that covers left 11,367 of Forever's 247,578 objects where their zone was
+-- never looked up (71 % of the Western Plaguelands), this order 1,716 (measured 2026-12-07).
+function bumpLogic.findZone(x, y, map)
+    local frame = nil
+    for _, zone in ipairs(bumpLogic.zones) do
+        if zone.map == map and bumpLogic.covers(zone, x, y) then
+            if zone.chunks ~= nil then
+                return zone
+            end
+            frame = frame or zone
+        end
+    end
+    return frame
 end
 
 -- A name in the player's locale, English where the locale has none; nil for none at all.
@@ -93,12 +149,99 @@ local function blockOf(zone, r, c)
     return math.floor(r / b) * (math.floor(zone.cols / b) + 1) + math.floor(c / b)
 end
 
+-- The packed form (tools/bumps/compact.lua): a zone's data as one text, zlib-compressed and Base64-coded, and the
+-- client's names as one such list (bumpLogic.addNames). bumpLogic.inflate unpacks it: in the game C_EncodingUtil,
+-- offline tools/bumps/inflate.lua (the headless tests and tools set it).
+if C_EncodingUtil and C_EncodingUtil.DecompressString and Enum and Enum.CompressionMethod then
+    bumpLogic.inflate = function(packed)
+        local raw = C_EncodingUtil.DecodeBase64(packed)
+        return raw and C_EncodingUtil.DecompressString(raw, Enum.CompressionMethod.Zlib)
+    end
+end
+local NAME_LOCALES = { enUS = 1, deDE = 2, frFR = 3 }
+
+function bumpLogic.addNames(packed)
+    namesNow = packed and { packed = packed } or nil
+end
+
+-- Name n of a client's name list in a locale ("" where it has none; English is the fallback, as in localized). The
+-- list is unpacked when a zone first needs it and kept (about 0.1 MB).
+local function clientName(list, n, locale)
+    if list == nil then
+        return ""
+    end
+    if list.lines == nil then
+        list.lines = {}
+        for line in (bumpLogic.inflate(list.packed) or ""):gmatch("[^\n]+") do
+            list.lines[#list.lines + 1] = line
+        end
+    end
+    local entry, k = list.lines[n], NAME_LOCALES[locale]
+    if entry == nil or k == nil then
+        return ""
+    end
+    local i = 0
+    for part in (entry .. "\31"):gmatch("([^\31]*)\31") do
+        i = i + 1
+        if i == k then
+            return part
+        end
+    end
+    return ""
+end
+
+-- A packed zone's data in the plain form's fields (names as lists in English and `locale` only, objects as the flat
+-- list objectList). Measured (2026-12-01, offline with a native zlib like the game's): the largest Forever zone,
+-- 210 KB packed, unpacks in about 1 ms before it is read into tables as before (bumps.lua logs the game's times).
+local function readPacked(zone, locale)
+    local text = assert(bumpLogic.inflate, "no zlib decoder for the packed bump data")(zone.packed)
+    local src = {}
+    for field, value in (text or ""):gmatch("([^\t\n]+)\t([^\n]*)") do
+        src[field] = value
+    end
+    local wanted = { "enUS" }
+    if locale ~= "enUS" and NAME_LOCALES[locale] then
+        wanted[2] = locale
+    end
+    for _, field in ipairs({ "objectNames", "interiorNames", "interiorWalls", "structNames", "roomAreas" }) do
+        local lists = {}
+        for _, l in ipairs(wanted) do
+            lists[l] = {}
+        end
+        for i, n in ipairs(numbers(src[field])) do
+            for _, l in ipairs(wanted) do
+                lists[l][i] = n > 0 and clientName(zone._names, n, l) or ""
+            end
+        end
+        src[field] = lists
+    end
+    local template = tonumber(src.ofTemplate) or 0
+    if template > 0 then
+        src.ofTemplate = { enUS = clientName(zone._names, template, "enUS") }
+        local own = locale ~= "enUS" and clientName(zone._names, template, locale) or ""
+        if own ~= "" then
+            src.ofTemplate[locale] = own
+        end
+    else
+        src.ofTemplate = nil
+    end
+    src.waterStructs = numbers(src.waterStructs)
+    -- objects: groups of one room (room, count, then per object the steps in x and y, half length, half width,
+    -- angle, name), read by unpack as they are
+    src.objectGroups = numbers(src.objects)
+    return src
+end
+
 -- Reads the zone's data into its index (zone._index): objects in the buckets of the blocks their footprint's circle
 -- touches, each with that box of cells; the buildings' frames, rooms and doorways; the structures' cells.
 -- `locale`: the game's (GetLocale()).
 function bumpLogic.unpack(zone, locale)
     if zone._index then
         return zone._index
+    end
+    local src = zone
+    if zone.packed then
+        src = readPacked(zone, locale)
     end
     local ix = {
         objects = {}, interiors = {}, rooms = {}, doorsOf = {}, neighbours = {}, struct = {}, waterStructs = {},
@@ -111,16 +254,16 @@ function bumpLogic.unpack(zone, locale)
     local or0, or1, oc0, oc1 = {}, {}, {}, {}
     ix.ox, ix.oy, ix.ohl, ix.ohw, ix.ocos, ix.osin, ix.oname, ix.oroom = ox, oy, ohl, ohw, ocos, osin, oname, oroom
     ix.or0, ix.or1, ix.oc0, ix.oc1 = or0, or1, oc0, oc1
-    local list = numbers(zone.objects)
     local n = 0
-    for i = 1, #list - 6, 7 do
-        local name = localized(zone.objectNames, locale, list[i + 5])
+    -- one object: x, y, half length, half width in tenths of a yard, the angle in degrees, name number, room
+    local function addObject(x10, y10, hl10, hw10, degrees, nameNumber, room)
+        local name = localized(src.objectNames, locale, nameNumber)
         if name then
             n = n + 1
-            local x, y, hl, hw = list[i] / 10, list[i + 1] / 10, list[i + 2] / 10, list[i + 3] / 10
-            local angle = math.rad(list[i + 4])
+            local x, y, hl, hw = x10 / 10, y10 / 10, hl10 / 10, hw10 / 10
+            local angle = math.rad(degrees)
             ox[n], oy[n], ohl[n], ohw[n], ocos[n], osin[n] = x, y, hl, hw, math.cos(angle), math.sin(angle)
-            oname[n], oroom[n] = name, list[i + 6]
+            oname[n], oroom[n] = name, room
             local radius = math.sqrt(hl * hl + hw * hw)
             local r0, c0 = bumpLogic.cellOf(zone, x + radius, y + radius)
             local r1, c1 = bumpLogic.cellOf(zone, x - radius, y - radius)
@@ -142,19 +285,38 @@ function bumpLogic.unpack(zone, locale)
             end
         end
     end
+    local groups = src.objectGroups
+    if groups then
+        local i, last = 1, #groups
+        while i <= last do
+            local room, count = groups[i], groups[i + 1]
+            i = i + 2
+            local x, y = 0, 0
+            for _ = 1, count do
+                x, y = x + groups[i], y + groups[i + 1]
+                addObject(x, y, groups[i + 2], groups[i + 3], groups[i + 4], groups[i + 5], room)
+                i = i + 6
+            end
+        end
+    else
+        local list = numbers(src.objects)
+        for i = 1, #list - 6, 7 do
+            addObject(list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6])
+        end
+    end
 
-    list = numbers(zone.interiors)
+    local list = numbers(src.interiors)
     for i = 1, #list - 6, 7 do
         local n = #ix.interiors + 1
         ix.interiors[n] = {
             ox = list[i], oy = list[i + 1], scale = list[i + 2], m00 = list[i + 3], m01 = list[i + 4],
-            m10 = list[i + 5], m11 = list[i + 6], name = localized(zone.interiorNames, locale, n),
-            wall = localized(zone.interiorWalls, locale, n),
+            m10 = list[i + 5], m11 = list[i + 6], name = localized(src.interiorNames, locale, n),
+            wall = localized(src.interiorWalls, locale, n),
         }
     end
 
     -- rooms: interior, hall map (the UI map of a hall the game calls outdoors, 0 none), the box values, the outline
-    list = numbers(zone.rooms)
+    list = numbers(src.rooms)
     local i = 1
     while i <= #list do
         local id = #ix.rooms + 1
@@ -162,7 +324,7 @@ function bumpLogic.unpack(zone, locale)
         if list[i + 1] ~= 0 then
             room.hallMap = list[i + 1]
             ix.hallMaps[room.hallMap] = true
-            room.area = localized(zone.roomAreas, locale, id)
+            room.area = localized(src.roomAreas, locale, id)
         end
         local nBoxes = list[i + 2]
         for k = 1, nBoxes do
@@ -177,7 +339,7 @@ function bumpLogic.unpack(zone, locale)
         ix.rooms[id] = room
     end
 
-    list = numbers(zone.doors)
+    list = numbers(src.doors)
     for k = 1, #list - 8, 9 do
         local door = {
             a = list[k], b = list[k + 1], interior = list[k + 2], x = list[k + 3], y = list[k + 4],
@@ -193,7 +355,7 @@ function bumpLogic.unpack(zone, locale)
     end
 
     -- structure cells as runs along a row: row, column, count (< 0: the columns go down), structure
-    list = numbers(zone.structCells)
+    list = numbers(src.structCells)
     for k = 1, #list - 3, 4 do
         local r, c, n, struct = list[k], list[k + 1], list[k + 2], list[k + 3]
         local step = n > 0 and 1 or -1
@@ -201,14 +363,14 @@ function bumpLogic.unpack(zone, locale)
             ix.struct[r * zone.cols + c + j * step] = struct
         end
     end
-    for _, struct in ipairs(zone.waterStructs or {}) do
+    for _, struct in ipairs(src.waterStructs or {}) do
         ix.waterStructs[struct] = true
     end
     ix.structNames = {}
-    for k in pairs(zone.structNames and zone.structNames.enUS or {}) do
-        ix.structNames[k] = localized(zone.structNames, locale, k)
+    for k in pairs(src.structNames and src.structNames.enUS or {}) do
+        ix.structNames[k] = localized(src.structNames, locale, k)
     end
-    ix.ofTemplate = zone.ofTemplate and (zone.ofTemplate[locale] or zone.ofTemplate.enUS) or nil
+    ix.ofTemplate = src.ofTemplate and (src.ofTemplate[locale] or src.ofTemplate.enUS) or nil
 
     zone._index = ix
     return ix
@@ -725,9 +887,9 @@ end
 -- Questions other modules ask (a route avoiding objects, for one). The zone of the position is read in when
 -- needed; one zone so read is kept besides the one the bump module holds (zone.held), the one before is dropped.
 -- `which`: nil every object, 0 the outdoor ones, a room id that room's. Objects come as tables (bumpLogic.object)
--- with their `distance` in yards. Their footprints are boxes around the model (a tree's holds its crown): enough
--- to tell that something stands in the way, not exact collision. Names are in bumpLogic.locale (the bump module
--- sets the game's), English by default.
+-- with their `distance` in yards. Their footprints are boxes around the model's collision mesh at body height (a
+-- tree's holds its trunk): enough to tell that something stands in the way, not exact collision. Names are in
+-- bumpLogic.locale (the bump module sets the game's), English by default.
 bumpLogic.locale = "enUS"
 local queried = nil
 

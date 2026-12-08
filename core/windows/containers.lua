@@ -126,6 +126,9 @@ function module.slotClickLabels(locate)
             if shown(BankFrame) then
                 return L["Move to Bank"]
             end
+            if shown(GuildBankFrame) then
+                return L["Deposit to Guild Bank"]
+            end
             if shown(SendMailFrame) then
                 return L["Attach to Mail"]
             end

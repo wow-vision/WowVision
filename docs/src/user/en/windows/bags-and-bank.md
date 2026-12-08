@@ -211,6 +211,25 @@ Example: put an item in your Warband bank on Retail.
 2. Press Ctrl+Tab to your bags, find the item, and press Enter to pick it up.
 3. Ctrl+Tab back, walk to a free slot in the Warband bank, and press Enter to drop the item there.
 
+## Guild bank (WoW: Forever)
+
+(WoW: Forever only.)
+
+The guild bank opens at a guild vault. The window has four pages: the items of one bank tab, the item log, the money log and the tab's info text. On the items page the stops are:
+
+1. Bank Tabs: a row with the guild's bank tabs, by name. The one shown reads selected. Press Enter on another to show it. Backspace (the right click) on a tab opens the game's window to rename it, when your rank allows: Tab Name, the icon, and the game's buttons to confirm or cancel.
+2. Tab: the tab's name with the access you have to it, and how many items you may still withdraw, in the game's own words.
+3. Search: a text box. What you type keeps only the matching items.
+4. Items: all 98 slots of the tab, empty ones included. Enter picks an item up, or puts down what you hold. Backspace (the right click) takes the item to your bags. The Drag keys pick it up as well.
+5. Money: what the guild bank holds, what you may still withdraw, and Withdraw and Deposit. Each opens the game's popup, where you type the amount.
+6. Tabs: the four pages. Press Enter on one to switch.
+
+The two log pages read the game's lines, one entry each. The info page is a text box with the tab's text, and the game's button to save it when you may edit it. To read the log or the info of another bank tab, choose that tab on the items page first.
+
+A tab you may not see shows the game's explanation instead of slots. The guild leader finds the price and the purchase button of the next tab at the tab after the last one.
+
+While the guild bank is open, a right click on an item in your bags deposits it. The slot says Deposit to Guild Bank.
+
 ## Settings
 
 The bags and the bank have the setting Bag Shape, described above. On Retail and WoW: Forever the bags also have Show Item Lists (off by default; see [Item lists](#item-lists)). Like every window, the bags have an Enabled switch in the WowVision menu, under Windows, then Containers. They have no alerts and, apart from Select Junk and Select Favorite, which have no key by default, no key bindings of their own. The keys on this page are the shared window keys, which can be changed in the keybinding window. See [Keybindings](../basics/keybindings.md).

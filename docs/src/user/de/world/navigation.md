@@ -33,7 +33,7 @@ Die Beispiele auf dieser Seite benutzen die schlichten Ortsnamen von WowNav. Kla
 
 Drücke F10, um das Navigationsfenster zu öffnen. Mit Esc schließt du es. Auf einem Controller halte beide Schultertasten gedrückt und drücke Steuerkreuz hoch (siehe [Controller](../controller.md)). Kann das Spiel WowVision nicht sagen, wo du bist (zum Beispiel in einer Instanz auf Retail), bleibt das Fenster leer.
 
-Drückst du F10, während du im Questlog bist, öffnet sich das Fenster auf das nächste Ziel dieser Quest ausgerichtet, denselben Ort, zu dem Eingabe auf der Quest im Scanner führt: das nächste Ziel ihres ersten offenen Questziels, oder die Abgabe, sobald sie fertig ist. Dieses Ziel steht oben in der Zielliste und ist ausgewählt, Eingabe startet also die Route. Die Quest ist die, auf der dein Cursor im Questlog steht, sonst die, deren Details offen sind. Eine Quest ohne Ort, oder ein Ort ohne Routendaten, öffnet das Fenster wie gewohnt.
+Drückst du F10, während du im Questlog bist, öffnet sich das Fenster auf das nächste Ziel dieser Quest ausgerichtet, denselben Ort, zu dem Eingabe auf der Quest im Scanner führt: das nächste Ziel ihres ersten offenen Questziels, oder die Abgabe, sobald sie fertig ist. Dieses Ziel steht oben in der Zielliste und ist ausgewählt, Eingabe startet also die Route. Die Quest ist die, auf der dein Cursor im Questlog steht, sonst die, deren Details offen sind. Eine Quest ohne Ort, oder ein Ort ohne Routendaten, öffnet das Fenster wie gewohnt. Ist das Navigationsfenster schon offen, holt F10 es nach vorn, statt ein zweites zu öffnen. Es liest die Einstiegspunkte und Entfernungen von deinem jetzigen Standort neu, behält, was du darin eingestellt hast (deine Suche, Direkt und den gewählten Einstiegspunkt, solange er noch unter den nächsten ist), und das Ziel der Quest steht oben in der Zielliste und ist ausgewählt, anstelle eines früheren Ziels. Im Navigationsfenster selbst gedrückt, lässt F10 es, wie es ist.
 
 Das Fenster hat vier Stationen. Zwischen ihnen wechselst du mit Tab und Umschalt+Tab, innerhalb einer Liste bewegst du dich mit Pfeil hoch und Pfeil runter. Die allgemeinen Tasten stehen auf der Seite [Die Oberfläche bedienen](../basics/interface.md).
 
@@ -86,7 +86,7 @@ Drücke Tab von den Einstiegspunkten aus, um zu Suchen zu kommen. Das Eingabefel
 - Die Suche unterscheidet nicht zwischen Groß- und Kleinschreibung und findet jeden Teil des Textes eines Ortes. Es ist ein einziges Textstück, keine mehreren Wörter: "Auktionator Sturmwind" findet nichts, aber "Auktionator" oder "Sturmwind" funktionieren jeweils einzeln.
 - Mit WowNav ist dieser Text der Name auf Englisch und Deutsch, die Kategorien des Ortes und sein Gebiet. Bei klassischen Routen ist es der ganze lange Name, einschließlich der Rolle, des Gebiets und der Zahlen.
 - Lass das Feld leer, um alles auf deinem Kontinent aufzulisten, mit WowNav bis zu den nächsten 1000 Orten.
-- Gib Kartenkoordinaten ein, zum Beispiel "45,2 63,1", und das erste Ziel ist "Koordinaten 45,2, 63,1" in der Zone, in der du bist. Enter darauf führt dich dorthin. Ein Dezimalpunkt geht genauso ("45.2 63.1"), ebenso "45.2, 63.1", "45,2;63,1" und ein "/way 45.2 63.1" aus einem Guide. Die Zeile nennt die Zahlen so, wie sie verstanden wurden; prüfe sie also, bevor du Enter drückst. Sind zwei Lesarten möglich, zum Beispiel "45,2,63", erscheint keine Zeile.
+- Gib Kartenkoordinaten ein, zum Beispiel "45,2 63,1", und das erste Ziel ist "Koordinaten 45,2, 63,1" in der Zone, in der du bist. Eingabe darauf führt dich dorthin. Ein Dezimalpunkt geht genauso ("45.2 63.1"), ebenso "45.2, 63.1", "45,2;63,1" und ein "/way 45.2 63.1" aus einem Guide. Die Zeile nennt die Zahlen so, wie sie verstanden wurden; prüfe sie also, bevor du Eingabe drückst. Sind zwei Lesarten möglich, zum Beispiel "45,2,63", erscheint keine Zeile.
 - Die Suche umfasst alle Kartendaten des Kontinents, auf dem du bist, Routen können also das Gebiet verlassen, in dem du stehst.
 
 ### Ziele
@@ -254,6 +254,31 @@ Beim Start hörst du "Automatisch direkt" oder "Automatisch routen", danach die 
 Strg+W und Strg+S gehen durch die Kette, so wie sie durch eine Route gehen. Hinter dem Ende des aktuellen Stücks geht Strg+W zum nächsten Spawn: bei Automatisch direkt sofort, weil ein gerades Beacon nur einen Punkt hat, bei Automatisch routen nach dem letzten Wegpunkt der Route. So überspringst du einen Spawn, den du nicht erreichst oder der leer ist, und die Kette bietet ihn nicht wieder an. Findet ein Stück keine Route, geht Strg+W genauso weiter. Strg+S vor dem Anfang eines Stücks geht zum Spawn davor zurück. Nach einem Schritt zurück geht die Kette erst durch die Spawns, zu denen sie schon geführt hat, dann zu neuen. Vor dem ersten hörst du Anfang der Route.
 
 Der Automatikmodus braucht die besuchten Orte, denn die überspringt er. Ist das Modul Besuchte Wegpunkte aus, sagen beide Einträge nur "Der Automatikmodus braucht die besuchten Wegpunkte, schalte sie ein".
+
+## Eigene Wegpunkte und Gefahrenpunkte
+
+Du kannst eigene Orte speichern. Es gibt zwei Arten:
+
+- Ein eigener Wegpunkt ist ein Ort, zu dem du wieder gehen willst: eine Queststelle, die ein Guide als Koordinaten angibt, ein Treffpunkt, ein guter Angelplatz. Er steht bei den Zielen des Navigationsfensters, von /beacon to und von Automatisch routen. Du findest ihn über seinen Namen, und die Suche nach "eigener wegpunkt" listet alle auf.
+- Ein Gefahrenpunkt ist ein Ort, von dem Routen sich fernhalten sollen, zum Beispiel eine Stelle, an der dich ein Monster angegriffen hat, das die Kartendaten nicht kennen. Mit Sichere Routen an (WowNav, WoW: Forever) zählt alles im Umkreis von 45 Metern als in der Nähe von Monstern, eine Route geht also darum herum, wo sie kann; siehe [Sichere Routen](./wownav.md#sichere-routen). Er steht ebenfalls bei den Zielen, du kannst also zu ihm gehen, und die Suche nach "gefahrenpunkt" listet alle auf. /beacon to nimmt einen Gefahrenpunkt nur, wenn kein anderer Ort den Namen trägt. Ohne Sichere Routen und auf Spielversionen ohne WowNav ändert ein Gefahrenpunkt keine Route.
+
+So speicherst du einen Punkt:
+
+1. Drücke Alt+Strg+W für einen eigenen Wegpunkt oder Alt+Strg+D für einen Gefahrenpunkt. Ein kleines Fenster mit zwei Einträgen öffnet sich.
+2. Drücke Eingabe auf Aktuelle Position, um die Stelle zu speichern, an der du stehst. Oder gehe mit Pfeil runter zu Kartenkoordinaten, drücke Eingabe, tippe die Koordinaten und drücke noch einmal Eingabe. Das Feld nimmt dieselben Formen an wie die Suche des Navigationsfensters, zum Beispiel "45.2 63.1", "45,2 63,1" oder "/way 45.2 63.1", in dem Gebiet, in dem du bist.
+3. Bei einem eigenen Wegpunkt wirst du jetzt nach einem Namen gefragt. Für deine eigene Position ist der Name des Teilgebiets schon eingetragen. Drücke Eingabe, um ihn zu behalten, oder tippe vorher einen anderen. Du hörst "Wegpunkt gespeichert" und den Namen. Mit Esc wird nichts gespeichert, und du hörst "Nicht gespeichert". Ein Wegpunkt ohne Namen heißt "Eigener Wegpunkt".
+4. Ein Gefahrenpunkt fragt nicht nach einem Namen. Du hörst "Gefahrenpunkt gespeichert", und er heißt "Monster-Spawn", bis du ihn umbenennst.
+
+So siehst du deine Punkte, benennst sie um oder löschst sie:
+
+1. Öffne das WowVision-Menü (/wv), dann Navigation, dann Eigene Punkte.
+2. Es gibt zwei Listen, Eigene Wegpunkte und Gefahrenpunkte; mit Tab wechselst du zwischen ihnen. Jede zeigt die Punkte des Kontinents, auf dem du bist, mit ihrer Entfernung.
+3. Drücke Eingabe auf einem Punkt, um das Navigationsfenster darauf ausgerichtet zu öffnen: Der Punkt ist das erste Ziel, und Eingabe dort startet die Route.
+4. Drücke Umschalt+F10 auf einem Punkt für Umbenennen und Löschen. Vor dem Löschen wird nachgefragt. Ein Name, den du leerst, wird wieder "Eigener Wegpunkt" oder "Monster-Spawn".
+
+Deine Punkte werden für den ganzen Account gespeichert, alle deine Charaktere teilen sie sich also. Warte auf WoW: Forever nach dem Einloggen ein paar Sekunden, bevor du einen Punkt speicherst: Das Spiel übergibt die gespeicherten Daten deines Accounts erst einen Moment nach dem Login, und ein Punkt, der davor gespeichert wird, kann verloren gehen.
+
+WoW: Forever bringt fünf Gefahrenpunkte in den Westlichen Pestländern mit, auf dem Weg vom Zugwindlager zum Scharlachroten Kloster, wo Monster, die keine Kartendaten kennen, Spieler angegriffen haben. Sie heißen "Monster on the shortcut to the monastery 1" bis "5" und haben nur englische Namen. Sie stehen in deiner Liste wie deine eigenen: Du kannst sie umbenennen oder löschen, und ein gelöschter kommt nicht wieder.
 
 ## Gerade Beacons und der Befehl /beacon
 

@@ -54,6 +54,34 @@ end
 -- leg to it. It heads the destination list and takes the landing focus, so
 -- the closest entry point and the target are both selected on open.
 local TARGET_ID = "navigation:target"
+-- Typed coordinates are a destination of the same kind: a position without links, found by this id in the list
+-- the classic router and Auto Route are given.
+local COORDINATES_ID = "navigation:coordinates"
+
+-- The target joins the destinations (in place of an earlier one), heads the list and takes the focus.
+local function joinTarget(screen, target)
+    local wp = { id = TARGET_ID, n = target.label, x = target.x, y = target.y, virtual = true, onArrive = target.onArrive,
+        routeData = target.data }
+    -- a route engine that knows the same target (WowNav: the creature, or a target of that name, near the
+    -- position) routes to its own row, with the height the position alone lacks
+    local row = module:engineMatch(screen._engine, target, screen._map)
+    if row ~= nil then
+        wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
+    end
+    -- a destination of its own at the same place (a custom point opened from its list) is not listed twice
+    for id, other in pairs(screen._waypoints) do
+        if other.virtual and other.x == target.x and other.y == target.y then
+            screen._waypoints[id] = nil
+        end
+    end
+    screen._waypoints[TARGET_ID] = wp
+    screen._target = wp
+    screen._destinations = nil
+    screen._destIndex = 1
+    if screen.state ~= nil then
+        screen.state.nextSuggestedMove = ControlId.structural("destinations")
+    end
+end
 
 local function ensureData(screen)
     if screen._waypoints ~= nil then
@@ -61,6 +89,8 @@ local function ensureData(screen)
     end
     local px, py = UnitPosition("player")
     if px == nil then
+        -- nothing to show without a position: a target meant for this open is not kept for a later one
+        module.pendingTarget = nil
         return false
     end
     local _, _, _, map = UnitPosition("player")
@@ -80,26 +110,7 @@ local function ensureData(screen)
     local target = module.pendingTarget
     module.pendingTarget = nil
     if target ~= nil then
-        local wp = { id = TARGET_ID, n = target.label, x = target.x, y = target.y, virtual = true, onArrive = target.onArrive,
-            routeData = target.data }
-        -- a route engine that knows the same target (WowNav: the creature, or a target of that name, near the
-        -- position) routes to its own row, with the height the position alone lacks
-        local row = module:engineMatch(screen._engine, target, map)
-        if row ~= nil then
-            wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
-        end
-        -- a destination of its own at the same place (a custom point opened from its list) is not listed twice
-        for id, other in pairs(screen._waypoints) do
-            if other.virtual and other.x == target.x and other.y == target.y then
-                screen._waypoints[id] = nil
-            end
-        end
-        screen._waypoints[TARGET_ID] = wp
-        screen._target = wp
-        screen._destIndex = 1
-        if screen.state ~= nil then
-            screen.state.nextSuggestedMove = ControlId.structural("destinations")
-        end
+        joinTarget(screen, target)
     elseif screen.state ~= nil then
         -- the Direct checkbox comes first, the window lands on the selected entry point as before
         screen.state.nextSuggestedMove = ControlId.structural(screen._entryId ~= nil and ("entry:" .. screen._entryId)
@@ -141,9 +152,58 @@ local function coordinateRow(screen)
         end
     end
     local name = string.format(L["Coordinates %s, %s"], coordinateText(a), coordinateText(b))
-    local wp = { n = name, x = x, y = y, virtual = true, coordinates = true }
+    local wp = { id = COORDINATES_ID, n = name, x = x, y = y, virtual = true, coordinates = true }
     local dx, dy = x - screen._px, y - screen._py
     return { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) }
+end
+
+-- Show the window for module.pendingTarget (F10 from the quest log, the scanner's Enter, the target route). Closed,
+-- it opens and its first read takes the target. Already open, it comes to the front on its first screen and takes
+-- the target there: it reads the network and the entry points again from where the player is now, and keeps what
+-- the player set in it (the search, Direct, the entry point while it is still among the nearest); the target heads
+-- the destinations, in place of an earlier one, and takes the focus. The target is never left over for a later
+-- open. False when the window could not be shown.
+function module:showNavigation()
+    local UIHost = WowVision.UIHost
+    if UIHost:openWindowStack("atlas") == nil then
+        if UIHost:openWindow("atlas") ~= nil then
+            return true
+        end
+        self.pendingTarget = nil
+        return false
+    end
+    local target = self.pendingTarget
+    self.pendingTarget = nil
+    local stack = UIHost:bringWindowToFront("atlas", true)
+    local screen = stack ~= nil and stack.screens[1] or nil
+    if screen == nil or target == nil then
+        return screen ~= nil
+    end
+    if UnitPosition("player") == nil then
+        -- no position now: the snapshot from the open stays, the target joins it
+        if screen._waypoints ~= nil then
+            joinTarget(screen, target)
+        end
+        return true
+    end
+    local kept = screen._waypoints ~= nil
+        and { search = screen._search, direct = screen._direct, entryId = screen._entryId }
+        or nil
+    screen._waypoints = nil
+    screen._entryId = nil
+    self.pendingTarget = target
+    ensureData(screen)
+    self.pendingTarget = nil
+    if kept ~= nil then
+        screen._search = kept.search
+        screen._direct = kept.direct
+        for _, entry in ipairs(screen._entries) do
+            if entry.waypoint.id == kept.entryId then
+                screen._entryId = kept.entryId
+            end
+        end
+    end
+    return true
 end
 
 -- The destination list: every continent waypoint matching the search,
@@ -161,7 +221,8 @@ local function allDestinations(screen)
     local target = screen._target
     for _, wp in pairs(screen._waypoints) do
         -- an engine's row may bring its own search text (names in both languages, categories, zone), already folded
-        if wp ~= target and wp.n ~= nil and (needle == nil or (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil) then
+        -- typed coordinates head the list by themselves; an earlier pick left in the list is no row of its own
+        if wp ~= target and not wp.coordinates and wp.n ~= nil and (needle == nil or (wp.search or foldCase(wp.n)):find(needle, 1, true) ~= nil) then
             local dx = wp.x - screen._px
             local dy = wp.y - screen._py
             tinsert(found, { waypoint = wp, distance = math.sqrt(dx * dx + dy * dy) })
@@ -332,6 +393,10 @@ local function destinationCursor(screen)
                 WowVision:notify(L["No route found"])
             end
             return
+        end
+        if wp.coordinates then
+            -- the router looks its destination up by id in this list
+            screen._waypoints[wp.id] = wp
         end
         local routed = module:navigateTo(wp.id, screen._waypoints, { entryId = screen._entryId, onArrive = onArrive })
         -- A target too far from the network for a last leg still gets a

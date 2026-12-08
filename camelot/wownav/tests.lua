@@ -2157,6 +2157,70 @@ if haveNetwork then
         end
     end
 
+    suite["a dock route searched again is still a dock route: its arrival starts the route to the point on board"] = function(t)
+        setup()
+        local saved = _G.UnitPosition
+        _G.UnitPosition = function()
+            return -8650, 1337, 0, 0
+        end
+        local ok, err = pcall(function()
+            local dockRow, boardRow = stormwindHarbor()
+            t:assertNotNil(dockRow)
+            t:assertNotNil(boardRow)
+            local Dock = _G.WowVisionNavigationDockNavigation
+            local target = dock.target(N, dockRow)
+            local shipTarget = dock.boardingTarget(N, boardRow)
+            t:assertNotNil(shipTarget)
+            -- what the module's request to the dock carries (targetRequest), then searched again from another start
+            -- (the stuck key's new route, a changed road preference, safety or zone setting)
+            local contract = catalog.contract(dockRow, 0)
+            local onArrive = function() end
+            local request = { contract = contract, label = dockRow.n, onArrive = onArrive, dockTarget = target,
+                start = { nodeId = 1 }, approx = true, lowestFloor = true, chainLeg = 2, windowsClosed = true }
+            local start = { nodeId = 2, z = 0 }
+            local again = Route.searchAgain(request, contract, start)
+            t:assertTrue(again.dockTarget == target, "the dock comes along")
+            t:assertTrue(again.contract == contract)
+            t:assertEqual(again.label, dockRow.n)
+            t:assertTrue(again.onArrive == onArrive)
+            t:assertTrue(again.start == start, "the new start, not the old one")
+            t:assertTrue(again.approx == true and again.lowestFloor == true)
+            t:assertEqual(again.chainLeg, 2)
+            t:assertTrue(again.windowsClosed == true, "the windows are not closed a second time")
+            t:assertNil(again.reversed, "a turned route is said once, at its first start")
+            -- its arrival: the dock is reached and the point on board is next, as on the first search
+            Dock:Reset(false)
+            text.say = function() end
+            local landing = R:Resolve({ nativeMapId = 0 }, contract, {})
+            local nodeX, nodeY = N.Position(landing.endNodeId)
+            local beacon, ship = dock.arrived(N, again.dockTarget, nodeX, nodeY)
+            t:assertNil(beacon)
+            t:assertNotNil(ship, "the route to the point on board starts")
+            t:assertEqual(ship.id, boardRow.tid)
+            -- the point on board and a walk-in target's activation come along too
+            local boarding = Route.searchAgain({ contract = contract, boardingTarget = shipTarget }, contract, start)
+            t:assertTrue(boarding.boardingTarget == shipTarget, "its arrival sets the dock reached again")
+            local activation = { id = "portal" }
+            t:assertTrue(Route.searchAgain({ activationTarget = activation }, contract, start).activationTarget
+                == activation, "a portal is still walked into")
+            -- the module searches again only through it (the new route and the recalculation)
+            local file = io.open("camelot/wownav/module.lua", "rb")
+            if file ~= nil then
+                local source = file:read("*a")
+                file:close()
+                local _, uses = source:gsub("Route%.searchAgain%(request, contract, start%)", "")
+                t:assertEqual(uses, 2, "the new route and the recalculation")
+                t:assertNil(source:find("search%(self, {"), "no request is built by hand for a search")
+            end
+        end)
+        _G.UnitPosition = saved
+        _G.WowVisionNavigationDockNavigation:Reset(false)
+        text.say = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+
     -- N.LoadZoneInSteps: the zones around the player are decoded over several frames.
     local function firstZone()
         local ids = {}
@@ -2412,6 +2476,13 @@ if haveNetwork then
             t:assertTrue(asked > 0, "on: the spawns are read")
             t:assertTrue(safe.dangerA > 0, "the shortest route passes the spawns")
             t:assertTrue(safe.danger < safe.dangerA, "the safe route passes fewer of them")
+            -- the yards said to the player: each stretch once (the spawns lie on neighbouring waypoints, so their circles
+            -- overlap and the per-spawn sum is larger), never more than the route is long
+            t:assertTrue(safe.nearA > 0, "the shortest route has yards near the spawns")
+            t:assertTrue(safe.nearA < safe.dangerA, "overlapping circles count once")
+            t:assertTrue(safe.nearA <= safe.lengthA + 1e-6, "never more yards than the shortest route has")
+            t:assertTrue(safe.near <= safe.length + 1e-6 and safe.near <= safe.danger + 1e-6,
+                "the chosen route: within its length and its sum")
             t:assertTrue(safe.length <= N.SAFETY_RATIO * safe.lengthA + 1e-6, "within the factor")
             t:assertEqual(safe.pass, "s", "a safety pass won")
             -- the same answer inside a job, where the cache key carries the factor
@@ -2442,6 +2513,78 @@ if haveNetwork then
         t:assertTrue(#list > 100, "Elwynn has monster spawns")
         t:assertEqual(type(list[1].x), "number")
         t:assertEqual(type(list[1].name), "string")
+    end
+
+    -- Trial 2026-11-26: Deathguard Kristof (kind npc, quest giver, 251001) killed an Alliance player beside a route that
+    -- counted only mobs and creatures. With a faction source he counts for an Alliance player and not for a Horde one;
+    -- the Argent Defender (creature, friendly to both) no longer counts.
+    suite["safe routes: creatures of the other faction count whatever their kind (faction source)"] = function(t)
+        setup()
+        local TIRISFAL = 18
+        t:assertTrue(#zoneRows(TIRISFAL) > 0, "Tirisfal's catalogue is active")
+        local function names(list)
+            local out = {}
+            for _, spawn in ipairs(list or {}) do
+                out[spawn.name] = true
+            end
+            return out
+        end
+        local factions = { [251001] = "H", [1495] = "H", [11194] = "AH", [1740] = "H" }
+        local source, savedFaction = C.NpcFaction, N.playerFaction
+        local ok, err = pcall(function()
+            N.SetPlayerFaction("Alliance")
+            local plainToken, plain = C:DangerSpawns(TIRISFAL)
+            local before = names(plain)
+            t:assertNil(before["Deathguard Kristof"], "his kind rule: a quest giver does not count")
+            C.NpcFaction = function(entry)
+                return factions[entry]
+            end
+            local token, list = C:DangerSpawns(TIRISFAL)
+            local after = names(list)
+            t:assertTrue(after["Deathguard Kristof"] == true, "Kristof is friendly to the Horde only: he counts")
+            t:assertTrue(after["Deathguard Linnea"] == true, "so does Linnea")
+            t:assertNil(after["Argent Defender (The Argent Dawn)"], "friendly to both: no danger")
+            t:assertTrue(after["Vampiric Duskbat"] == true, "a monster friendly to neither still counts")
+            t:assertTrue(token ~= plainToken, "another rule, another token")
+            local again = C:DangerSpawns(TIRISFAL)
+            t:assertTrue(again == token, "the same rule keeps its token (the danger table is not rebuilt)")
+            N.SetPlayerFaction("Horde")
+            local horde = names(select(2, C:DangerSpawns(TIRISFAL)))
+            t:assertNil(horde["Deathguard Kristof"], "a Horde player's own guards do not count")
+            -- a source that cannot answer (Questie not ready) keeps his kind rule, and so his token: the result is his
+            C.NpcFaction = function()
+                return false
+            end
+            N.SetPlayerFaction("Alliance")
+            local waitingToken, waiting = C:DangerSpawns(TIRISFAL)
+            t:assertNil(names(waiting)["Deathguard Kristof"], "no answer: his rule")
+            t:assertTrue(waitingToken == plainToken, "no answer: his result, his token")
+            -- review 2026-11-27: a source that answers for some classes only gives a token of its own, and the full
+            -- answer another one (before, both were ":partial" and the stale table was kept)
+            C.NpcFaction = function(entry)
+                if entry == 251001 then
+                    return "H"
+                end
+                return false
+            end
+            local partialToken, partial = C:DangerSpawns(TIRISFAL)
+            t:assertTrue(names(partial)["Deathguard Kristof"] == true, "the class it answered for counts")
+            t:assertNil(names(partial)["Deathguard Linnea"], "the others keep his rule")
+            t:assertTrue(partialToken ~= plainToken and partialToken ~= token, "a partial answer: its own token")
+            C.NpcFaction = function(entry)
+                return factions[entry]
+            end
+            t:assertTrue(C:DangerSpawns(TIRISFAL) == token, "the full answer again: the full answer's token")
+            -- the token holds no reference to its catalogue (a weak-keyed map would keep it alive)
+            for _, value in pairs(token) do
+                t:assertTrue(type(value) ~= "table", "no table inside the token")
+            end
+        end)
+        C.NpcFaction = source
+        N.playerFaction = savedFaction
+        if not ok then
+            error(err, 0)
+        end
     end
 
     suite["safe routes: the danger table built in the background equals the one built at once"] = function(t)
@@ -2569,6 +2712,48 @@ if haveNetwork then
         end
     end
 
+    -- The length limit of a safety pass (Pass, danger.limit) is a lower bound also when the goal is a point on a link:
+    -- the length the result counts ends at the link's end waypoint, not at the point. With the limit at the length of
+    -- the cheapest route, that route is still found (2026-11-27: the straight line to the point cut it).
+    suite["safe routes: the length limit keeps a route that fits when the goal is a point on a link"] = function(t)
+        setup()
+        local zone = N.LoadZone(STORMWIND)
+        local from = STORMWIND * N.ZONE_BASE + 8390
+        local fx, fy = N.Position(from)
+        -- a long two-way link far from the start, its middle as the goal
+        local link
+        for k = 1, #zone.lu do
+            local u = zone.lu[k] + 1
+            if zone.ldir[k] == 0 and zone.llen[k] > 25 and zone.lflag[k] < 8
+                and math.sqrt((zone.x[u] - fx) ^ 2 + (zone.y[u] - fy) ^ 2) > 300 then
+                link = k
+                break
+            end
+        end
+        t:assertNotNil(link, "a long link in Stormwind")
+        local starts = { { binding = N.BindingFromId(from), extra = 0, rank = 1 } }
+        local goals = { { binding = N.BindingFromId(N.LinkpointNode(zone, link, 128)), extra = 0, rank = 1 } }
+        t:assertEqual(goals[1].binding.type, "link")
+        withSpawns(function()
+            return "none", {}
+        end, 30, { zone }, function()
+            for _, footOnly in ipairs({ false, true }) do
+                local plain = N.SearchPass(starts, goals, false, nil, footOnly, nil)
+                t:assertNotNil(plain, "a route to the point")
+                local limited = N.SearchPass(starts, goals, false, nil, footOnly, nil,
+                    { w = 0, excl = {}, limit = plain.length + 1e-6 })
+                t:assertNotNil(limited, "the route that fits is not cut")
+                t:assertTrue(math.abs(limited.length - plain.length) < 1e-6, "the same length")
+                t:assertTrue(limited.expansions <= plain.expansions, "never more waypoints searched")
+                local tight = N.SearchPass(starts, goals, false, nil, footOnly, nil,
+                    { w = 0, excl = {}, limit = plain.length * 0.9 })
+                t:assertNil(tight, "a limit below the shortest route: nothing fits")
+            end
+        end)
+    end
+
+    -- A spawn without a radius has the usual DANGER_RADIUS; of two duplicates (same name within DANGER_DEDUP) the larger
+    -- radius stays.
     suite["safe routes: a duplicate spawn keeps the larger radius"] = function(t)
         setup()
         local zone = N.LoadZone(STORMWIND)
@@ -2843,6 +3028,561 @@ if haveNetwork then
         local penalties = {}
         blocked.apply(N, cp, penalties, save)
         t:assertTrue(penalties[p] ~= nil and next(penalties[p]) ~= nil, "the running route feels the spot at once")
+    end
+
+    -- Trial 2026-11-26: a level 56 Skeletal Acolyte attacked a level 34 player from about 30 yd; creatures at least
+    -- C.HIGH_LEVEL_GAP levels above the player endanger within C.HIGH_LEVEL_RADIUS instead of DANGER_RADIUS.
+    suite["safe routes: creatures far above the player's level endanger from further away"] = function(t)
+        setup()
+        t:assertTrue(#zoneRows(ELWYNN) > 0, "Elwynn's catalogue is active")
+        local zone = N.LoadZone(ELWYNN)
+        local saved = { C.NpcLevel, C.PlayerLevel, N.safety }
+        local ok, err = pcall(function()
+            N.SetSafety(30)
+            local function yards(levelOf, player)
+                C.NpcLevel, C.PlayerLevel = levelOf, player
+                N.dangerGen = N.dangerGen + 1
+                zone.danger = nil
+                local danger = N.ZoneDanger(zone)
+                local sum = 0
+                for _, y in pairs(danger.len) do
+                    sum = sum + y
+                end
+                return sum, danger
+            end
+            local _, list = C:DangerSpawns(ELWYNN)
+            t:assertNil(list[1].radius, "no level source: the usual radius")
+            local plain = yards(nil, nil)
+            local high, danger = yards(function()
+                return 60
+            end, function()
+                return 10
+            end)
+            t:assertEqual(danger.maxRadius, C.HIGH_LEVEL_RADIUS, "every spawn is far above a level 10 player")
+            t:assertTrue(high > plain * 1.5, "the wider radius endangers more of the links")
+            local _, high4 = C:DangerSpawns(ELWYNN)
+            t:assertEqual(high4[1].radius, C.HIGH_LEVEL_RADIUS)
+            -- four levels above: not high level
+            C.NpcLevel, C.PlayerLevel = function()
+                return 14
+            end, function()
+                return 10
+            end
+            local _, near = C:DangerSpawns(ELWYNN)
+            t:assertNil(near[1].radius, "four levels above keeps the usual radius")
+            local same = yards(C.NpcLevel, C.PlayerLevel)
+            t:assertTrue(math.abs(same - plain) < 1e-6, "and the same danger as without levels")
+        end)
+        C.NpcLevel, C.PlayerLevel = saved[1], saved[2]
+        N.SetSafety(saved[3])
+        N.dangerGen = N.dangerGen + 1
+        zone.danger = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    -- Review 2026-11-27: the token is a fingerprint of the result (which classes endanger, with which radius), so a
+    -- known player level (the game's path: C.PlayerLevel is always set there) changes nothing while no radius changes,
+    -- and a level-up that moves no creature over C.HIGH_LEVEL_GAP keeps the table.
+    suite["safe routes: the danger token follows the spawn list, not the player's level"] = function(t)
+        setup()
+        t:assertTrue(#zoneRows(ELWYNN) > 0, "Elwynn's catalogue is active")
+        local saved = { C.NpcLevel, C.PlayerLevel }
+        local ok, err = pcall(function()
+            local npcLevel, player = 38, 34
+            C.NpcLevel, C.PlayerLevel = nil, nil
+            local plainToken = C:DangerSpawns(ELWYNN)
+            C.NpcLevel = function()
+                return npcLevel
+            end
+            C.PlayerLevel = function()
+                return player
+            end
+            t:assertTrue(C:DangerSpawns(ELWYNN) == plainToken, "level known, no creature far above: his token")
+            player = 35
+            t:assertTrue(C:DangerSpawns(ELWYNN) == plainToken, "a level-up that changes no radius keeps the token")
+            player = 33
+            local highToken, list = C:DangerSpawns(ELWYNN)
+            t:assertEqual(list[1].radius, C.HIGH_LEVEL_RADIUS, "five levels above: the wider radius")
+            t:assertTrue(highToken ~= plainToken, "another radius, another token")
+            player = 30
+            t:assertTrue(C:DangerSpawns(ELWYNN) == highToken, "the same radii at another level: the same token")
+        end)
+        C.NpcLevel, C.PlayerLevel = saved[1], saved[2]
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    -- Review 2026-11-27: a source that gets ready after the first build: the table stays until the danger generation is
+    -- bumped (the module does that when an input changes, danger.lua), is then built again, and a bump that changes
+    -- nothing keeps it.
+    suite["safe routes: a faction source that gets ready rebuilds the danger table after a bump"] = function(t)
+        setup()
+        local TIRISFAL = 18
+        t:assertTrue(#zoneRows(TIRISFAL) > 0, "Tirisfal's catalogue is active")
+        local zone = N.LoadZone(TIRISFAL)
+        local saved = { C.NpcFaction, C.PlayerLevel, N.playerFaction, N.safety }
+        local ok, err = pcall(function()
+            N.SetSafety(30)
+            N.SetPlayerFaction("Alliance")
+            local isReady = false
+            C.NpcFaction = function(entry)
+                if not isReady then
+                    return false
+                end
+                return entry == 251001 and "H" or false
+            end
+            C.PlayerLevel = function()
+                return 34
+            end
+            N.dangerGen = N.dangerGen + 1
+            zone.danger = nil
+            local waiting = N.ZoneDanger(zone)
+            isReady = true
+            t:assertTrue(N.ZoneDanger(zone) == waiting, "no bump: the table is kept")
+            N.dangerGen = N.dangerGen + 1
+            local judged = N.ZoneDanger(zone)
+            t:assertTrue(judged ~= waiting, "after the bump: built again")
+            t:assertTrue(judged.count > waiting.count, "with Deathguard Kristof's spawns")
+            N.dangerGen = N.dangerGen + 1
+            t:assertTrue(N.ZoneDanger(zone) == judged, "a bump that changes no input keeps the table")
+        end)
+        C.NpcFaction, C.PlayerLevel, N.playerFaction = saved[1], saved[2], saved[3]
+        N.SetSafety(saved[4])
+        N.dangerGen = N.dangerGen + 1
+        zone.danger = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    -- As few zone changes as possible (setting of the wownav module, default off). The user's case: in Silverpine at the
+    -- border to Hillsbrad, a route to the border to Tirisfal led out into Hillsbrad and back (shorter, but the monsters
+    -- there were too strong).
+    local SILVERPINE, HILLSBRAD, TIRISFAL = 1421, 1424, 18
+    local SP_AT_HILLSBRAD = SILVERPINE * N.ZONE_BASE + 1078     -- the Silverpine end of a seam to Hillsbrad
+    local SP_AT_TIRISFAL = SILVERPINE * N.ZONE_BASE + 28826     -- the Silverpine end of a seam to Tirisfal
+
+    -- the waypoints of a route (routeShape without the cost)
+    local function pathShape(result)
+        return (routeShape(result):gsub("^[^,]*,?", ""))
+    end
+
+    local function zonesOf(result)
+        local list, last = {}, nil
+        for _, id in ipairs(result.path) do
+            local zoneId = N.ZoneIdOf(id)
+            if zoneId ~= last then
+                list[#list + 1] = zoneId
+                last = zoneId
+            end
+        end
+        return list
+    end
+
+    local function visits(result, zoneId)
+        for _, id in ipairs(zonesOf(result)) do
+            if id == zoneId then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- runs fn with the rule on or off and puts every changed engine setting back, also when fn fails
+    local function withZoneRule(enabled, fn)
+        local before, estimate, comfort = N.fewestZoneChanges, N.zoneChangeEstimate, N.comfort
+        N.SetFewestZoneChanges(enabled)
+        local ok, a, b = pcall(fn)
+        N.SetFewestZoneChanges(before)
+        N.zoneChangeEstimate = estimate
+        N.SetComfort(comfort)
+        if not ok then
+            error(a, 0)
+        end
+        return a, b
+    end
+
+    local function loadSilverpine()
+        for _, zoneId in ipairs({ SILVERPINE, HILLSBRAD, TIRISFAL }) do
+            N.LoadZone(zoneId)
+        end
+    end
+
+    suite["fewest zone changes: off by default, and off the routes are the ones without it"] = function(t)
+        t:assertEqual(N.fewestZoneChanges, false, "the engine starts with the rule off")
+        setup()
+        loadSilverpine()
+        local plain = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+        t:assertNotNil(plain)
+        t:assertEqual(plain.zoneChanges, N.ZoneChanges(plain.path), "off, the result still counts its zone changes")
+        -- the user's case: the shortest route leaves Silverpine for Hillsbrad and comes back
+        t:assertTrue(visits(plain, HILLSBRAD), "off: the route runs through Hillsbrad")
+        t:assertEqual(plain.zoneChanges, 2, "off: out into Hillsbrad and back")
+    end
+
+    suite["fewest zone changes: in Silverpine from the Hillsbrad border to the Tirisfal border, the route stays in Silverpine"] = function(t)
+        setup()
+        loadSilverpine()
+        local plain = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+        local kept = withZoneRule(true, function()
+            return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+        end)
+        t:assertNotNil(kept, "a route with the rule on")
+        t:assertEqual(kept.zoneChanges, 0, "no zone change")
+        t:assertEqual(N.ZoneChanges(kept.path), 0)
+        for _, id in ipairs(kept.path) do
+            t:assertEqual(N.ZoneIdOf(id), SILVERPINE, "every waypoint lies in Silverpine")
+        end
+        t:assertFalse(visits(kept, HILLSBRAD))
+        t:assertTrue(kept.path[1] ~= nil and kept.path[#kept.path] ~= nil)
+        -- the cost is the route's own (yards with the factors), without the cost of the rule
+        t:assertTrue(kept.cost < N.ZONE_CHANGE_COST / 10, "the cost carries no zone change cost")
+        t:assertTrue(kept.total < N.ZONE_CHANGE_COST / 10)
+        -- the rule is off again: the same route as before
+        t:assertEqual(routeShape(N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)), routeShape(plain))
+    end
+
+    suite["fewest zone changes: however much longer the route gets (pass (a) alone, comfort 0)"] = function(t)
+        setup()
+        loadSilverpine()
+        N.SetComfort(0)
+        local ok, err = pcall(function()
+            local plain = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            local kept = withZoneRule(true, function()
+                return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            end)
+            t:assertEqual(plain.pass, "a")
+            t:assertEqual(kept.pass, "a")
+            t:assertTrue(plain.zoneChanges > 0, "the cheapest route leaves Silverpine")
+            t:assertEqual(kept.zoneChanges, 0)
+            -- the cheapest route of all is never cheaper than the cheapest one that stays: the rule paid for staying
+            t:assertTrue(kept.cost >= plain.cost - 1e-6, "staying costs at least as much as the cheapest route")
+        end)
+        N.SetComfort(50)
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    suite["fewest zone changes: a route into other zones crosses the fewest borders there are"] = function(t)
+        setup()
+        for _, zoneId in ipairs({ TIRISFAL, SILVERPINE, HILLSBRAD, 1416, 1417, 1422 }) do
+            N.LoadZone(zoneId)
+        end
+        local from, to = TIRISFAL * N.ZONE_BASE + 5, HILLSBRAD * N.ZONE_BASE + 5
+        local plain = N.RouteIds(from, to)
+        local fewest, unaided = withZoneRule(true, function()
+            local a = N.RouteIds(from, to)
+            -- the same search without the estimate of the zone changes left: an exhaustive search over the same costs
+            N.zoneChangeEstimate = false
+            local b = N.RouteIds(from, to)
+            return a, b
+        end)
+        t:assertNotNil(plain)
+        t:assertNotNil(fewest)
+        t:assertTrue(fewest.zoneChanges < plain.zoneChanges, "fewer zone changes than the shortest route")
+        t:assertEqual(fewest.zoneChanges, 2, "Tirisfal, Silverpine, Hillsbrad")
+        local zones = zonesOf(fewest)
+        t:assertEqual(table.concat(zones, ">"), table.concat({ TIRISFAL, SILVERPINE, HILLSBRAD }, ">"))
+        -- the estimate never overestimates: the same number of changes and the same cost without it
+        t:assertEqual(unaided.zoneChanges, fewest.zoneChanges, "the estimate keeps the fewest changes")
+        t:assertTrue(math.abs(unaided.cost - fewest.cost) < 1e-6, "and the same cost")
+        t:assertTrue(fewest.expansions <= unaided.expansions, "the estimate saves search work")
+    end
+
+    suite["fewest zone changes: a target in the zone its network does not reach still gets a route, through as few zones as needed"] = function(t)
+        setup()
+        loadSilverpine()
+        -- Silverpine's south coast (waypoint 5): the network joins it to the rest of Silverpine only through Hillsbrad
+        local from, to = SILVERPINE * N.ZONE_BASE + 1000, SILVERPINE * N.ZONE_BASE + 5
+        local result = withZoneRule(true, function()
+            return N.RouteIds(from, to)
+        end)
+        t:assertNotNil(result, "the rule never leaves the player without a route")
+        t:assertEqual(result.zoneChanges, 2, "out into Hillsbrad and back, nothing more")
+        t:assertTrue(visits(result, HILLSBRAD))
+    end
+
+    suite["fewest zone changes: a route that is the same either way is unchanged"] = function(t)
+        setup()
+        N.LoadZone(HILLSBRAD)
+        N.LoadZone(1417)
+        local from, to = HILLSBRAD * N.ZONE_BASE + 5, 1417 * N.ZONE_BASE + 5
+        local plain = N.RouteIds(from, to)
+        local kept = withZoneRule(true, function()
+            return N.RouteIds(from, to)
+        end)
+        t:assertEqual(plain.zoneChanges, 1)
+        t:assertEqual(kept.zoneChanges, 1)
+        t:assertEqual(pathShape(kept), pathShape(plain), "the same waypoints")
+        -- the same cost: the rule's cost is taken out again (up to the rounding of adding and taking out 10^8)
+        t:assertTrue(math.abs(kept.cost - plain.cost) < 1e-6, "the same cost")
+        t:assertTrue(math.abs(kept.total - plain.total) < 1e-6)
+        -- inside the zone: a route in Stormwind is the same with the rule, cost and all
+        N.LoadZone(STORMWIND)
+        local a, b = STORMWIND * N.ZONE_BASE + 8390, STORMWIND * N.ZONE_BASE + 2959
+        local inside = N.RouteIds(a, b)
+        t:assertEqual(routeShape(withZoneRule(true, function()
+            return N.RouteIds(a, b)
+        end)), routeShape(inside))
+    end
+
+    suite["fewest zone changes: inside a job the rule is part of the repeated-search key"] = function(t)
+        setup()
+        loadSilverpine()
+        local plain, kept = runJob(N.Job(function()
+            local a = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            local b = withZoneRule(true, function()
+                return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            end)
+            return a, b
+        end))
+        t:assertEqual(plain.zoneChanges, 2, "off in the job: through Hillsbrad")
+        t:assertEqual(kept.zoneChanges, 0, "on in the same job: searched anew, stays in Silverpine")
+    end
+
+    -- the rule is above the others: road preference, safe routes and enemy outposts only choose among the routes with
+    -- the fewest zone changes
+    suite["fewest zone changes: safe routes choose among the routes that stay in the zone"] = function(t)
+        setup()
+        loadSilverpine()
+        local kept = withZoneRule(true, function()
+            return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+        end)
+        local source = N.DangerSource
+        local spawns = {}
+        N.DangerSource = function(zoneId)
+            return zoneId == SILVERPINE and spawns or nil, zoneId == SILVERPINE and spawns or nil
+        end
+        -- monsters along the middle of the route that stays in Silverpine, none in Hillsbrad
+        local n = #kept.path
+        for i = math.floor(n / 4), math.floor(3 * n / 4) do
+            local x, y, z = N.Position(kept.path[i])
+            spawns[#spawns + 1] = { x = x, y = y, z = z, name = "Spawn " .. i }
+        end
+        N.dangerGen = N.dangerGen + 1
+        local ok, err = pcall(function()
+            N.SetSafety(300)
+            local safe = withZoneRule(true, function()
+                return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            end)
+            t:assertNotNil(safe)
+            t:assertEqual(safe.zoneChanges, 0, "the safe route stays in Silverpine too")
+            t:assertTrue(safe.dangerA > 0, "the monsters stand on the route")
+            t:assertTrue(safe.danger <= safe.dangerA + 1e-6, "never more danger than the route without safety")
+            -- off, the safety may take the way through Hillsbrad
+            local free = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            t:assertNotNil(free)
+        end)
+        N.DangerSource = source
+        N.SetSafety(0)
+        N.dangerGen = N.dangerGen + 1
+        N.zones[SILVERPINE].danger = nil
+        N.zones[HILLSBRAD].danger = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    -- Safe routes with a route that crosses a border: a safety pass counts the zone changes in its costs, the totals of
+    -- a result leave them out. The pass's cost cap (the cost of the route chosen so far) has to count them too, or the
+    -- pass stops before it searched anything and safe routes do nothing for every route into another zone.
+    suite["fewest zone changes: safe routes still find the safer route across a zone border"] = function(t)
+        setup()
+        for _, zoneId in ipairs({ TIRISFAL, SILVERPINE, HILLSBRAD, 1416, 1417, 1422 }) do
+            N.LoadZone(zoneId)
+        end
+        local from, to = TIRISFAL * N.ZONE_BASE + 5, HILLSBRAD * N.ZONE_BASE + 5
+        local source, comfort = N.DangerSource, N.comfort
+        local spawns = {}
+        local ok, err = pcall(function()
+            -- comfort 0: pass (a) alone, so the route without safety is the one the monsters are put on
+            N.SetComfort(0)
+            local kept = withZoneRule(true, function()
+                return N.RouteIds(from, to)
+            end)
+            N.SetComfort(0)
+            t:assertEqual(kept.zoneChanges, 2, "Tirisfal, Silverpine, Hillsbrad")
+            -- monsters along a stretch in the middle of the route's part in Silverpine
+            local inSilverpine = {}
+            for _, id in ipairs(kept.path) do
+                if N.ZoneIdOf(id) == SILVERPINE then
+                    inSilverpine[#inSilverpine + 1] = id
+                end
+            end
+            local n = #inSilverpine
+            t:assertTrue(n >= 10, "the route has a part in Silverpine")
+            for i = math.floor(0.45 * n), math.floor(0.55 * n) do
+                local x, y, z = N.Position(inSilverpine[i])
+                spawns[#spawns + 1] = { x = x, y = y, z = z, name = "Spawn " .. i }
+            end
+            N.DangerSource = function(zoneId)
+                return zoneId == SILVERPINE and spawns or nil, zoneId == SILVERPINE and spawns or nil
+            end
+            N.dangerGen = N.dangerGen + 1
+            N.SetSafety(300)
+            local safe = withZoneRule(true, function()
+                return N.RouteIds(from, to)
+            end)
+            t:assertNotNil(safe)
+            t:assertTrue(safe.dangerA > 0, "the monsters stand on the route")
+            t:assertEqual(safe.zoneChanges, 2, "still the fewest borders")
+            t:assertEqual(safe.pass, "s", "the safety pass searches and finds a safer route")
+            t:assertTrue(safe.danger < safe.dangerA - 1e-6, "with less danger")
+            t:assertTrue(safe.total < N.ZONE_CHANGE_COST / 10, "and a total without the cost of the rule")
+        end)
+        N.DangerSource = source
+        N.SetSafety(0)
+        N.SetComfort(comfort)
+        N.dangerGen = N.dangerGen + 1
+        for _, zoneId in ipairs({ TIRISFAL, SILVERPINE, HILLSBRAD, 1416, 1417, 1422 }) do
+            if N.zones[zoneId] then
+                N.zones[zoneId].danger = nil
+            end
+        end
+        if not ok then
+            error(err, 0)
+        end
+    end
+
+    suite["fewest zone changes: through an enemy outpost rather than around it through another zone"] = function(t)
+        setup()
+        loadSilverpine()
+        local zone = N.zones[SILVERPINE]
+        -- a stand-in outpost of the Horde: every Silverpine waypoint except those of the shortest route (which leaves
+        -- Silverpine for Hillsbrad and comes back). An Alliance player then has a way around it, through Hillsbrad;
+        -- staying in Silverpine leads through it. (Long links of the data cross any narrow band, so a band would not do.)
+        local plain = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+        local open = {}
+        for _, id in ipairs(plain.path) do
+            open[id] = true
+        end
+        local hostile, group = {}, nil
+        for i = 1, zone.n do
+            if not open[zone.base + i - 1] then
+                group = group or (zone.base + i - 1)
+                hostile[i] = group
+            end
+        end
+        local saved = { zone.hasFactions, zone.hostileFor, zone.hostile }
+        zone.hasFactions, zone.hostileFor, zone.hostile = true, "alliance", hostile
+        N.SetPlayerFaction("Alliance")
+        local ok, err = pcall(function()
+            local around = N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            t:assertNotNil(around, "off: a route")
+            t:assertNil(around.outpost, "off: around the outpost")
+            t:assertEqual(around.zoneChanges, 2, "off: the way around leaves Silverpine for Hillsbrad")
+            local through = withZoneRule(true, function()
+                return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            end)
+            t:assertNotNil(through)
+            t:assertEqual(through.zoneChanges, 0, "on: the route stays in Silverpine")
+            t:assertEqual(through.outpost, "through", "and says it leads through the outpost")
+            -- the route through is the one without outpost avoidance
+            N.SetAvoidOutposts(false)
+            local ignored = withZoneRule(true, function()
+                return N.RouteIds(SP_AT_HILLSBRAD, SP_AT_TIRISFAL)
+            end)
+            N.SetAvoidOutposts(true)
+            t:assertEqual(pathShape(through), pathShape(ignored))
+        end)
+        N.SetAvoidOutposts(true)
+        N.SetPlayerFaction(nil)
+        zone.hasFactions, zone.hostileFor, zone.hostile = saved[1], saved[2], saved[3]
+        if not ok then
+            error(err, 0)
+        end
+    end
+end
+
+-- The danger rules' sources (danger.lua) on a stand-in Questie read through the Questie backend
+-- (classic/quests/questie.lua): Questie's field names, not ready / ready, the player's level from nil to known and at a
+-- level-up, and the events that make the module ask the catalogue again (no polling: the quest module's events.ready,
+-- PLAYER_LEVEL_UP, PLAYER_ENTERING_WORLD).
+suite["safe routes: Questie's factions and levels through the Questie backend"] = function(t)
+    local danger = WowVision.wownavDanger
+    local saved = { rawget(_G, "Questie"), rawget(_G, "QuestieLoader"), rawget(_G, "UnitLevel"), rawget(_G, "CreateFrame") }
+    local ok, err = pcall(function()
+        if saved[4] == nil then
+            -- the backend makes its (here unused) index frame
+            _G.CreateFrame = function()
+                return { Hide = function() end, Show = function() end, SetScript = function() end }
+            end
+        end
+        local rows = {
+            [251001] = { friendlyToFaction = "H", maxLevel = 15 },
+            [11194] = { friendlyToFaction = "AH", maxLevel = 60 },
+            [1740] = { friendlyToFaction = nil, maxLevel = 56 },
+        }
+        local QuestieDB = {
+            NPCPointers = { [251001] = 1, [11194] = 2, [1740] = 3 },
+            QueryQuest = function() end,
+            QueryNPCSingle = function(id, field)
+                return rows[id][field]
+            end,
+        }
+        local modules = { QuestieDB = QuestieDB, ZoneDB = {} }
+        _G.QuestieLoader = {
+            ImportModule = function(_, name)
+                return modules[name]
+            end,
+        }
+        _G.Questie = { API = { isReady = false } }
+        local level = nil
+        _G.UnitLevel = function()
+            return level
+        end
+        danger.reset()
+        local C = {}
+        danger.install(C)
+        t:assertTrue(C.NpcFaction == danger.npcFaction and C.NpcLevel == danger.npcLevel, "the hooks are set")
+        t:assertTrue(C.PlayerLevel == danger.playerLevel)
+        t:assertEqual(danger.npcFaction(251001), false, "Questie not ready: no answer")
+        t:assertNil(danger.npcLevel(1740))
+        t:assertNil(danger.playerLevel(), "no level yet")
+        -- the quest module's ready event asks again (a stand-in module with the real Event class)
+        local quests = { events = { ready = WowVision.Event:new("questsReady") } }
+        local subscriber = {}
+        local asks = 0
+        danger.watch(subscriber, quests, function()
+            asks = asks + 1
+        end)
+        _G.Questie.API.isReady = true
+        quests.events.ready:emit()
+        t:assertEqual(asks, 1, "Questie got ready: the catalogue is asked again")
+        t:assertEqual(danger.npcFaction(251001), "H")
+        t:assertEqual(danger.npcFaction(11194), "AH")
+        t:assertNil(danger.npcFaction(1740), "friendly to neither")
+        t:assertEqual(danger.npcFaction(99999), false, "an ID Questie does not know: no answer")
+        t:assertEqual(danger.npcLevel(1740), 56, "maxLevel")
+        danger.unwatch(subscriber, quests)
+        quests.events.ready:emit()
+        t:assertEqual(asks, 1, "unwatched: no more asks")
+        danger.watch(subscriber, nil, function() end) -- no quest module: nothing, no error
+        -- the game events
+        level = 34
+        t:assertTrue(danger.onEvent("PLAYER_ENTERING_WORLD"), "the login asks again")
+        t:assertEqual(danger.playerLevel(), 34)
+        t:assertTrue(danger.onEvent("PLAYER_LEVEL_UP", 35), "a level-up asks again")
+        t:assertEqual(danger.playerLevel(), 35, "UnitLevel still gives the old level: the event's level counts")
+        level = 35
+        t:assertEqual(danger.playerLevel(), 35)
+        level = 36
+        t:assertEqual(danger.playerLevel(), 36, "UnitLevel ahead of the noted level-up: UnitLevel counts")
+        t:assertFalse(danger.onEvent("PLAYER_DEAD"), "another event does not ask")
+        local registered = {}
+        for _, event in ipairs(danger.EVENTS) do
+            registered[event] = true
+        end
+        t:assertTrue(registered.PLAYER_LEVEL_UP and registered.PLAYER_ENTERING_WORLD, "the module registers both events")
+    end)
+    _G.Questie, _G.QuestieLoader, _G.UnitLevel, _G.CreateFrame = saved[1], saved[2], saved[3], saved[4]
+    danger.reset()
+    if not ok then
+        error(err, 0)
     end
 end
 

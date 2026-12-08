@@ -93,7 +93,8 @@ NPCs:
 | Boss | "Boss" oder "Weltboss" | Aus | An |
 | Kreaturentyp (Creature Type) | "Humanoid", "Wildtier" und so weiter | Aus | Aus |
 | Kreaturenfamilie (Creature Family) | "Wolf", "Katze" und so weiter, bei Wildtieren | Aus | Aus |
-| Reaktion (Reaction) | "Feindselig", "Neutral" oder "Freundlich" | Aus | Aus |
+| Freundlich oder feindselig (Friendly or Hostile) | "Feindselig" oder "Freundlich" | Aus | Aus |
+| Passiv (Passive) | "Passiv", bei einer Einheit, die nur angreift, wenn du sie angreifst | Aus | Aus |
 | Quest-Boss (Quest Boss) | "Quest-Boss" | Aus | Aus |
 | Questziel (Quest Target) | "Questziel", wenn eine deiner Quests diese Einheit braucht | Aus | An |
 | Questfortschritt (Quest Progress) | Deine offenen Questziele für diese Einheit, zum Beispiel "Hogger getötet: 0/1" | Aus | An |
@@ -107,7 +108,7 @@ Mobs haben dieselben Angaben wie NPCs und zwei mehr:
 | Von anderen beansprucht (Tapped by Others) | "Von anderen beansprucht", wenn ein anderer Spieler ihn zuerst getroffen hat: Du bekommst von ihm weder Beute noch Erfahrung | Aus | An |
 | Beherrscht (Charmed) | "Beherrscht", bei einem Mob unter Gedankenkontrolle | Aus | Aus |
 
-Bei Mobs sind die Standardwerte anders als bei NPCs: Im Kampf sind Name, Stufe, Selten, Elite, Boss und Tot an; außerhalb des Kampfes zusätzlich Titel, Kreaturentyp, Reaktion, Quest-Boss, Questziel, Questfortschritt und Von anderen beansprucht.
+Bei Mobs sind die Standardwerte anders als bei NPCs: Im Kampf sind Name, Stufe, Selten, Elite, Boss und Tot an; außerhalb des Kampfes zusätzlich Titel, Kreaturentyp, Freundlich oder feindselig, Passiv, Quest-Boss, Questziel, Questfortschritt und Von anderen beansprucht.
 
 Begleiter:
 
@@ -118,11 +119,12 @@ Begleiter:
 | Stufe (Level) | "Stufe 60" | Aus | An |
 | Kreaturentyp (Creature Type) | "Wildtier", "Dämon" und so weiter | Aus | Aus |
 | Kreaturenfamilie (Creature Family) | "Wolf", "Katze" und so weiter | Aus | An |
-| Reaktion (Reaction) | "Feindselig", "Neutral" oder "Freundlich" | Aus | Aus |
+| Freundlich oder feindselig (Friendly or Hostile) | "Feindselig" oder "Freundlich" | Aus | Aus |
+| Passiv (Passive) | "Passiv", bei einer Einheit, die nur angreift, wenn du sie angreifst | Aus | Aus |
 | Ziel im Kampf (Target in Combat) | "Im Kampf" | Aus | Aus |
 | Tot (Dead) | "Tot" | An | An |
 
-Totems haben Name und Besitzer (beide an) und Reaktion (aus).
+Totems haben Name und Besitzer (beide an) und Freundlich oder feindselig (aus).
 
 Beispiel: Im Kampf willst du von Mobs nur den Namen hören.
 
