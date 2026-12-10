@@ -9,7 +9,7 @@
 -- makeNode(entry) -> the quest's scanner node; distanceOf(node) -> yards to
 -- the place the node points at, or nil. Within a zone the nearest quest
 -- comes first, quests without a place follow in log order. Zones keep the
--- quest log's order, unless zoneDistanceOf is given (Sort Scanner by
+-- quest log's order, unless zoneDistanceOf is given (Sort Quests by
 -- Proximity): then the zone with the nearest quest by zoneDistanceOf comes
 -- first, zones without any place follow in log order. Plain Lua (tests call
 -- it directly).

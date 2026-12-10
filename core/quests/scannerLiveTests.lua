@@ -90,7 +90,7 @@ testRunner:addSuite("QuestScannerLive", {
         t:assertEqual(speak(node.detail), "0 of 2")
     end),
 
-    ["Sort Scanner by Proximity puts In Progress before Nearby"] = function(t)
+    ["Sort Quests by Proximity puts In Progress before Nearby"] = function(t)
         local function keys()
             local out = {}
             for _, category in ipairs(harness.providers.quests.build({ maxEntries = 10, radius = 500 })) do
@@ -99,11 +99,11 @@ testRunner:addSuite("QuestScannerLive", {
             return table.concat(out, ", ")
         end
         t:assertEqual(keys(), "nearby, inProgress", "off: Nearby first, as always")
-        harness.settings.sortScannerByProximity = true
+        harness.settings.sortByProximity = true
         local ok, err = pcall(function()
             t:assertEqual(keys(), "inProgress, nearby", "on: In Progress first")
         end)
-        harness.settings.sortScannerByProximity = false
+        harness.settings.sortByProximity = false
         if not ok then
             error(err, 0)
         end

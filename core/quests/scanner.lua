@@ -10,7 +10,9 @@ local L = quests.L
 --   Nearby        available quests, nearest giver first; Enter beacons the
 --                 giver; a giver with several spawns expands to them
 --   In Progress   the log, one level per quest log zone, each zone's
---                 quests nearest first (zones.lua); Enter beacons the first unfinished objective's
+--                 quests nearest first (zones.lua); with Sort Quests by
+--                 Proximity also the zones nearest first, and In Progress
+--                 comes before Nearby; Enter beacons the first unfinished objective's
 --                 nearest target (the turn-in when complete), likewise
 --                 expanding to that target's spawns; with no target to walk
 --                 to, the game's own marker for the quest, then Questie's
@@ -569,27 +571,20 @@ scanner:registerProvider({
         local inProgress = {
             key = "inProgress",
             label = L["In Progress"],
-            -- one level per quest log zone, each zone's quests
-            -- nearest first
+            -- one level per quest log zone; with Sort Quests by Proximity
+            -- the zone with the nearest quest first and each zone's quests
+            -- nearest first, without it the log's order
             children = function()
-                -- nearest first inside a zone, unless Sort Quests by Proximity is off
-                -- (then the log's order)
-                local distanceOf = nodeDistance
-                if not quests.settings.sortByProximity then
-                    distanceOf = function()
-                        return nil
-                    end
+                if quests.settings.sortByProximity then
+                    return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, nodeDistance, nodeDistance)
                 end
-                -- Sort Scanner by Proximity: the zone with the nearest quest first
-                local zoneDistanceOf = nil
-                if quests.settings.sortScannerByProximity then
-                    zoneDistanceOf = nodeDistance
-                end
-                return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, distanceOf, zoneDistanceOf)
+                return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, function()
+                    return nil
+                end)
             end,
         }
-        -- Sort Scanner by Proximity: what you are on before what you could pick up
-        if quests.settings.sortScannerByProximity then
+        -- Sort Quests by Proximity: what you are on before what you could pick up
+        if quests.settings.sortByProximity then
             return { inProgress, nearby }
         end
         return { nearby, inProgress }
