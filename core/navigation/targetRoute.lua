@@ -121,3 +121,80 @@ maps:registerBinding({
     inputs = {},
     script = "/run WowVision.base.navigation.maps:routeToTarget()",
 })
+
+-- The route to the nearest quest objective (a key of its own, unbound by default): of the quests in the log, the
+-- place the scanner's Enter on each would take you to (the next open objective, the turn-in once complete), the
+-- nearest one (quests:nearestNavigationTarget). The route starts at the player's position as for the target above:
+-- with a route engine from the start it finds here, when the floor is not clear the navigation window opens with the
+-- objective preselected; with the route data from the entry point F10 would preselect. Without any network a straight
+-- beacon leads there, as the scanner's Enter does.
+local QUEST_TARGET_ID = "routeToQuestObjective"
+
+local QUEST_REASONS = {
+    noSource = "No quest data source",
+    loading = "Loading",
+    noQuests = "No quests in progress",
+    noTarget = "No quest objective to walk to",
+}
+
+function maps:routeToNearestQuestObjective()
+    local quests = WowVision.base.quests
+    if quests == nil or quests.nearestNavigationTarget == nil then
+        WowVision:notify(L["No quest data source"])
+        return false
+    end
+    local ok, target, reason = pcall(quests.nearestNavigationTarget, quests)
+    if not ok then
+        geterrorhandler()(target)
+        target, reason = nil, "noTarget"
+    end
+    if target == nil then
+        WowVision:notify(L[QUEST_REASONS[reason] or QUEST_REASONS.noTarget])
+        return false
+    end
+    local px, py, _, map = UnitPosition("player")
+    if px == nil then
+        WowVision:notify(L["Position unavailable"])
+        return false
+    end
+    if target.title ~= nil and target.title ~= target.label then
+        WowVision:notify(target.title)
+    end
+    local engine = maps:activeRouteEngine()
+    if engine == nil and next(maps:currentWaypoints()) == nil then
+        -- no network to route through: the straight beacon, as the scanner's Enter
+        maps:beaconTo(target.x, target.y, target.label, target.onArrive)
+        return true
+    end
+    local wp = { id = QUEST_TARGET_ID, n = target.label, x = target.x, y = target.y, virtual = true,
+        onArrive = target.onArrive }
+    local start = nil
+    if engine ~= nil then
+        -- the engine's own row for the objective brings the height the position alone lacks
+        local row = maps:engineMatch(engine, target, map)
+        if row ~= nil then
+            wp.x, wp.y, wp.z, wp.routeData = row.x, row.y, row.z, row
+        end
+        local why
+        start, why = engine:startAt(px, py, map)
+        if start == nil then
+            if why == "ambiguous" then
+                WowVision:notify(L["Your floor is not clear here. Choose your start."])
+                maps:openNavigationTo(target.x, target.y, target.label, target.onArrive, nil, target.match)
+            else
+                WowVision:notify(L["No route found"])
+            end
+            return false
+        end
+        start = { waypoint = start }
+    end
+    return maps:goToDestination(wp, false, start)
+end
+
+maps:registerBinding({
+    type = "Script",
+    key = "maps/routeToNearestQuestObjective",
+    label = L["Start Route to the Nearest Quest Objective"],
+    inputs = {},
+    script = "/run WowVision.base.navigation.maps:routeToNearestQuestObjective()",
+})

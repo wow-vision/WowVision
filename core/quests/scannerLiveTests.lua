@@ -109,3 +109,54 @@ testRunner:addSuite("QuestScannerLive", {
         end
     end,
 })
+
+testRunner:addSuite("QuestNearestObjective", {
+    ["the nearest target of all quests is picked, quests without one are skipped"] = function(t)
+        local entries = {
+            { questId = 1, title = "Far", distance = 300 },
+            { questId = 2, title = "Nowhere" },
+            { questId = 3, title = "Near", distance = 40 },
+            { questId = 4, title = "Other continent", place = true },
+        }
+        local target = WowVision.quests.nearestNavigationTarget(entries, function(entry)
+            if entry.distance == nil and not entry.place then
+                return nil
+            end
+            return { title = entry.title, yards = entry.distance }
+        end, function(target)
+            return target.yards
+        end)
+        t:assertEqual(target.title, "Near")
+        t:assertEqual(target.distance, 40)
+    end,
+
+    ["a quest whose target fails to read is passed over"] = function(t)
+        local target = WowVision.quests.nearestNavigationTarget({ { title = "Broken" }, { title = "Fine" } },
+            function(entry)
+                if entry.title == "Broken" then
+                    error("no data")
+                end
+                return { title = entry.title }
+            end, function()
+                return 10
+            end)
+        t:assertEqual(target.title, "Fine")
+    end,
+
+    ["equal distances keep the log's order, nothing at all gives nil"] = function(t)
+        local function same()
+            return 25
+        end
+        local target = WowVision.quests.nearestNavigationTarget({ { title = "First" }, { title = "Second" } },
+            function(entry)
+                return { title = entry.title }
+            end, same)
+        t:assertEqual(target.title, "First")
+        t:assertNil(WowVision.quests.nearestNavigationTarget({}, function() end, same))
+        t:assertNil(WowVision.quests.nearestNavigationTarget({ { title = "A" } }, function(entry)
+            return { title = entry.title }
+        end, function()
+            return nil
+        end))
+    end,
+})

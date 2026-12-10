@@ -494,26 +494,81 @@ end
 -- the first open objective, the turn-in once complete, else the game's or
 -- Questie's marker -- named after that target. Nil when the quest is not in
 -- the log or has nowhere to go.
+local function navigationTarget(entry)
+    local node = inProgressNode(entry)
+    if node.x == nil then
+        return nil
+    end
+    return {
+        x = node.x,
+        y = node.y,
+        label = node.targetName or entry.title or node.label,
+        title = entry.title,
+        questId = entry.questId,
+        onArrive = node.onArrive,
+        match = node.match,
+    }
+end
+
 function quests:questNavigationTarget(questId)
     if questId == nil or not self:hasSource() or not self:isReady() then
         return nil
     end
     for _, entry in ipairs(self:inProgress()) do
         if entry.questId == questId then
-            local node = inProgressNode(entry)
-            if node.x == nil then
-                return nil
-            end
-            return {
-                x = node.x,
-                y = node.y,
-                label = node.targetName or entry.title or node.label,
-                onArrive = node.onArrive,
-                match = node.match,
-            }
+            return navigationTarget(entry)
         end
     end
     return nil
+end
+
+-- Of the quest log's entries, the navigation target nearest to the player:
+-- targetOf(entry) -> a target ({ x, y, ... }) or nil, distanceOf(target) ->
+-- yards or nil. Targets without a distance (another continent, no position)
+-- are never picked; a failing read counts as none. Ties: the log's order.
+-- The target comes back with .distance. Plain Lua (tests call it directly).
+function WowVision.quests.nearestNavigationTarget(entries, targetOf, distanceOf)
+    local best = nil
+    for _, entry in ipairs(entries or {}) do
+        local ok, target = pcall(targetOf, entry)
+        if ok and type(target) == "table" then
+            local okDistance, distance = pcall(distanceOf, target)
+            if okDistance and type(distance) == "number" and (best == nil or distance < best.distance) then
+                target.distance = distance
+                best = target
+            end
+        end
+    end
+    return best
+end
+
+-- The Route to the Nearest Quest Objective key (navigation/targetRoute.lua):
+-- of every quest in the log, the place Enter on it in the scanner would
+-- take you to -- the next open objective's nearest target, the turn-in once
+-- complete -- the one nearest to the player. Nil, reason ("noSource",
+-- "loading", "noQuests", "noTarget") when there is none.
+function quests:nearestNavigationTarget()
+    if not self:hasSource() then
+        return nil, "noSource"
+    end
+    if not self:isReady() then
+        return nil, "loading"
+    end
+    local entries = self:inProgress()
+    if entries == nil or #entries == 0 then
+        return nil, "noQuests"
+    end
+    local maps = WowVision.base.navigation and WowVision.base.navigation.maps or nil
+    if maps == nil then
+        return nil, "noTarget"
+    end
+    local target = WowVision.quests.nearestNavigationTarget(entries, navigationTarget, function(target)
+        return maps:distanceTo(target.x, target.y)
+    end)
+    if target == nil then
+        return nil, "noTarget"
+    end
+    return target
 end
 
 -- The scanner path of a quest in the log, for landing on it when the
