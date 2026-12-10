@@ -200,6 +200,7 @@ Open the WowVision menu, then Quests. See [Menu and Settings](../basics/menu-and
 | Nearby Level Range | 5 | The Nearby list hides quests that are more than this many levels below your level. From 0 to 60. Set 60 to see every quest, or 0 to see only quests at or above your level. |
 | Include Repeatable Quests | On | Whether repeatable and daily quests appear in the Nearby list. |
 | Sort Quests by Proximity | On | Whether each zone of the In Progress list is nearest first, by the place Enter on each quest would take you to (the next open objective, or the turn-in once a quest is complete). Quests with no place to walk to follow, in the order of your log. Turn it off to keep the order of the log inside each zone. |
+| Sort Scanner by Proximity | Off | Orders the Quests category of the Scanner for the way you walk. In Progress comes first and Nearby below it. The zones under In Progress are sorted too: the zone with the nearest quest comes first. Zones without any quest you can walk to follow, in the order of your log. Turn it off to keep Nearby first and the zones in the order of your log. |
 | Quest Area Alert | see above | Announcements when entering or leaving an objective area. |
 | Quest Progress Alert, Objective Complete Alert, Quest Complete Alert | see above | Announcements of quest progress. |
 

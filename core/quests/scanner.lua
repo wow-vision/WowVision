@@ -552,39 +552,47 @@ scanner:registerProvider({
         if not quests:isReady() then
             return { loadingNode() }
         end
-        return {
-            {
-                key = "nearby",
-                label = L["Nearby"],
-                children = function()
-                    if not quests:nearbyReady() then
-                        return { loadingNode() }
-                    end
-                    local out = {}
-                    for _, entry in ipairs(quests:nearbyQuests({ maxCount = ctx.maxEntries })) do
-                        tinsert(out, nearbyQuestNode(entry))
-                    end
-                    return out
-                end,
-            },
-            {
-                key = "inProgress",
-                label = L["In Progress"],
-                -- one level per quest log zone, each zone's quests
-                -- nearest first
-                children = function()
-                    -- nearest first inside a zone, unless Sort Quests by Proximity is off
-                    -- (then the log's order)
-                    local distanceOf = nodeDistance
-                    if not quests.settings.sortByProximity then
-                        distanceOf = function()
-                            return nil
-                        end
-                    end
-                    return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, distanceOf)
-                end,
-            },
+        local nearby = {
+            key = "nearby",
+            label = L["Nearby"],
+            children = function()
+                if not quests:nearbyReady() then
+                    return { loadingNode() }
+                end
+                local out = {}
+                for _, entry in ipairs(quests:nearbyQuests({ maxCount = ctx.maxEntries })) do
+                    tinsert(out, nearbyQuestNode(entry))
+                end
+                return out
+            end,
         }
+        local inProgress = {
+            key = "inProgress",
+            label = L["In Progress"],
+            -- one level per quest log zone, each zone's quests
+            -- nearest first
+            children = function()
+                -- nearest first inside a zone, unless Sort Quests by Proximity is off
+                -- (then the log's order)
+                local distanceOf = nodeDistance
+                if not quests.settings.sortByProximity then
+                    distanceOf = function()
+                        return nil
+                    end
+                end
+                -- Sort Scanner by Proximity: the zone with the nearest quest first
+                local zoneDistanceOf = nil
+                if quests.settings.sortScannerByProximity then
+                    zoneDistanceOf = nodeDistance
+                end
+                return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, distanceOf, zoneDistanceOf)
+            end,
+        }
+        -- Sort Scanner by Proximity: what you are on before what you could pick up
+        if quests.settings.sortScannerByProximity then
+            return { inProgress, nearby }
+        end
+        return { nearby, inProgress }
     end,
 })
 

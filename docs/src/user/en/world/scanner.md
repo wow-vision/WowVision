@@ -67,7 +67,7 @@ Your party or raid members. Each is listed by name, then the role the member was
 
 ### Quests
 
-Two sub-groups: Nearby and In Progress. These are filled from the quest data your game version offers: see [Quests](quests.md).
+Two sub-groups: Nearby and In Progress. These are filled from the quest data your game version offers: see [Quests](quests.md). With the setting Sort Scanner by Proximity on, In Progress comes first and its zones are sorted too, the zone with the nearest quest first; see [Quests](quests.md).
 
 Nearby lists quests you could pick up around you, nearest giver first. Each entry shows the quest name, then "Level" and the quest level, whether it is Daily or Repeatable, and the name of the giver. Where a giver is only a seen quest giver (found by the [Minimap Scanner](minimap.md)) the entry shows the giver's name instead, marked seen, quest available or turn in, low level when applicable, and indoors. Press Backspace on a quest to read its objective text, or Shift+Down and Shift+Up to read its tooltip line by line: the title, the level with the quest colour (Grey, Green, Yellow, Orange or Red, as the game colours it for your level), the required level, what kind of quest it is (such as Elite, Dungeon, Daily, or how many players it is meant for), the quest giver with its place, and the quest text. Which quests are listed depends on the Nearby Level Range and Include Repeatable Quests settings; see [Quests](quests.md).
 

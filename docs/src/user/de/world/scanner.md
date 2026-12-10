@@ -69,7 +69,7 @@ Die Mitglieder deiner Gruppe oder deines Schlachtzugs. Jedes ist mit Namen aufge
 
 ### Quests
 
-Zwei Untergruppen: In der Nähe und Laufend. Sie werden aus den Questdaten gefüllt, die deine Spielversion bietet: siehe [Quests](quests.md).
+Zwei Untergruppen: In der Nähe und Laufend. Sie werden aus den Questdaten gefüllt, die deine Spielversion bietet: siehe [Quests](quests.md). Ist die Einstellung Scanner nach Nähe sortieren an, steht Laufend zuerst, und auch seine Zonen werden sortiert, die Zone mit der nächsten Quest zuerst; siehe [Quests](quests.md).
 
 In der Nähe listet Quests, die du in deiner Umgebung annehmen könntest, der nächste Questgeber zuerst. Jeder Eintrag zeigt den Questnamen, dann "Stufe" und die Quest-Stufe, ob sie Täglich oder Wiederholbar ist, und den Namen des Questgebers. Ist ein Questgeber nur ein gesehener Questgeber (vom [Minikarten-Scanner](minimap.md) gefunden), zeigt der Eintrag stattdessen den Namen des Gebers, markiert mit gesehen, Quest verfügbar oder Abgabe, gegebenenfalls niedrigstufig, und drinnen. Drücke Rücktaste auf einer Quest, um ihren Zieltext zu lesen, oder Umschalt+Pfeil runter und Umschalt+Pfeil hoch, um ihren Tooltip Zeile für Zeile zu lesen: den Titel, die Stufe mit der Questfarbe (Grau, Grün, Gelb, Orange oder Rot, so wie das Spiel sie für deine Stufe färbt), die benötigte Stufe, die Art der Quest (etwa Elite, Dungeon, Täglich oder für wie viele Spieler sie gedacht ist), den Questgeber mit seinem Ort und den Questtext. Welche Quests aufgelistet werden, hängt von den Einstellungen Stufenbereich für Quests in der Nähe und Wiederholbare Quests einbeziehen ab; siehe [Quests](quests.md).
 

@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+### All Versions
+* Scanner, Quests: the new setting Sort Scanner by Proximity (Quests menu, off by default) orders the Quests category for the way you walk. In Progress comes first and Nearby below it, and the zones under In Progress are sorted by distance: the zone with the nearest quest comes first, zones with no quest you can walk to follow in the order of your log. Inside each zone the quests stay nearest first, as before.
+
 ## V1.0.6
 
 ### Summary

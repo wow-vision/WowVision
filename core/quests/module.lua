@@ -42,6 +42,15 @@ settings:add({
     label = L["Sort Quests by Proximity"],
     default = true,
 })
+-- The scanner's Quests category ordered for walking: In Progress first,
+-- Nearby below it, and the zones of In Progress nearest first (the zone
+-- with the nearest quest leads) instead of in the order of the log.
+settings:add({
+    key = "sortScannerByProximity",
+    type = "Bool",
+    label = L["Sort Scanner by Proximity"],
+    default = false,
+})
 
 -- Quest areas: the game tells us when the player enters or leaves the
 -- shaded objective area of a tracked quest (PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED,
