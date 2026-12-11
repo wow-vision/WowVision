@@ -9,6 +9,9 @@
 * /beacon with coordinates takes the same forms as the navigation window: "45.2 63.1", "45,2 63,1", "45.2, 63.1" or "/way 45.2 63.1". Map coordinates outside 0 to 100 are refused; before, they set a beacon off the map.
 * Name What I Bump Into (WoW: Forever, TBC Anniversary and Classic Era): it now knows the open-world zones of the Eastern Kingdoms and Kalimdor, not only the areas around the cities. In the new zones it names objects and buildings; city walls, gates and bridges are named where they were before. A free-standing piece of a building inside a room reads "obstacle". Objects are measured more tightly (a tree is its trunk), so a bush you only brush past is named less often. On TBC Anniversary, Outland and the blood elf and draenei starting zones have no data yet.
 
+### Modern
+* Pet Health (Retail and WoW: Forever): WowVision now says your pet's health, which the Group Health Monitor does not watch. The new Speak Pet Health key (Alt+Shift+H) says it, for example "Pet 45 percent". With the new setting Announce Health Changes on (Pet Health, off by default), a change is also said by itself in a fight, at most every few seconds and only while WowVision has nothing else to say, and the pet's death at once.
+
 ### Forever
 * Trainers: the trainer window reads again. Since the game groups a trainer's services under category rows, opening a trainer failed with an error and stayed silent. Category rows are now buttons that say their name and Expanded or Collapsed; Enter folds them.
 * Beast Training: Train learns the pet's skill again. Before, every press was blocked by the game. Press Enter on a skill to select it, then Train.
