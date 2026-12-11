@@ -97,6 +97,9 @@ local function withGame(test, options)
     Game.metadata = function()
         return "1"
     end
+    Game.notify = function(text)
+        tinsert(world.spoken, text)
+    end
     Game.speak = function(text)
         tinsert(world.spoken, text)
     end

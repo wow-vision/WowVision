@@ -176,6 +176,16 @@ function Game.speak(text)
     end
 end
 
+-- A message of the addon (the calculation started or ended, the switch's new state), which the chat can echo; what is
+-- read on request (the state, a test) goes through Game.speak.
+function Game.notify(text)
+    if WowVision ~= nil and WowVision.notify ~= nil then
+        WowVision:notify(text)
+    else
+        Game.speak(text)
+    end
+end
+
 function Game.time()
     return time ~= nil and time() or 0
 end
@@ -291,7 +301,7 @@ local function finish()
     ns.apply(rows)
     if ns.manual then
         ns.manual = false
-        Game.speak(ns.statusText(true))
+        Game.notify(ns.statusText(true))
     end
 end
 
@@ -383,7 +393,7 @@ end
 -- Recalculates and says what happened: that it started, or why it could not.
 function ns.recalculateAndSay()
     if ns.recalculate() then
-        Game.speak(L["Recalculating the name sources."])
+        Game.notify(L["Recalculating the name sources."])
     else
         Game.speak(ns.statusText(false))
     end
@@ -509,15 +519,15 @@ function ns.handleCommand(message)
         ns.sayState()
     elseif ON[command] then
         ns.setEnabled(true)
-        Game.speak(L["Name sources are on."])
+        Game.notify(L["Name sources are on."])
     elseif OFF[command] then
         ns.setEnabled(false)
-        Game.speak(L["Name sources are off."])
+        Game.notify(L["Name sources are off."])
     elseif REDO[command] then
         ns.recalculateAndSay()
     elseif TEST[command] then
         if rest == "" then
-            Game.speak(L["Give an English name after test."])
+            Game.notify(L["Give an English name after test."])
         else
             Game.speak(ns.explain(rest))
         end
