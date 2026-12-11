@@ -2,7 +2,7 @@
 ## Version: @project-version@
 ## Author: bradjrenshaw
 ## Interface: 16001
-## OptionalDeps: Sku, BlindSlash, Questie, LFGForever, SharpiesGearJudge, AtlasLootClassic, AtlasLootContinued, LifeOnAzeroth_Data, LifeOnAzeroth_Market, ForeverFishing, RXPGuides, Details
+## OptionalDeps: Sku, BlindSlash, Questie, LFGForever, SharpiesGearJudge, AtlasLootClassic, AtlasLootContinued, LifeOnAzeroth_Data, LifeOnAzeroth_Market, ForeverFishing, RXPGuides, Details, QuestieDB
 ## Notes: Provides accessibility for the visually impaired.
 ## SavedVariablesPerCharacter: WowVisionDB
 ## SavedVariables: WowVisionDump, WowVisionPriceDB, WowVisionGlobalDB

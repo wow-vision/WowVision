@@ -35,6 +35,7 @@ Sofern ein Befehl nichts anderes sagt, gibt es ihn in allen Spielversionen: Clas
 | /wv fishing | Forever Fishing: Bildschirm, beginnen, schließen, lesen, Gold, Meldungen | WoW: Forever, mit Forever Fishing |
 | /wv rxp | RestedXP: Menü, Schritt, Pfeil, Signal, Route, Stopp | WoW: Forever, mit RestedXP |
 | /wv meter | Der Details-Schadensmesser: Bildschirm, sagen, Übersicht, Rangliste, Kampf, Messwert, folgen, zurücksetzen | WoW: Forever, mit Details |
+| /wv names | Die in Questies Datenbank ergänzten Namen: Zustand, an, aus, neu berechnen, Test | WoW: Forever |
 | /wv lfg | Öffnet oder schließt LFG Forever, die Gruppensuche eines Fremd-Addons | WoW: Forever, mit installiertem LFG Forever |
 | /wv pendingtest | Zeigt einen Testkasten, der wie eine Gruppeneinladung wartet | alle |
 | /beacon | Setzt ein Beacon, routet zu einem benannten Ort oder liest deine Position vor | alle |
