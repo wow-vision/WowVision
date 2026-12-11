@@ -22,6 +22,7 @@ local function withMeter(test)
     Game.speak = function(text)
         tinsert(world.spoken, text)
     end
+    Game.notify = Game.speak
     Game.now = function()
         world.now = world.now + 10
         return world.now
@@ -127,7 +128,8 @@ testRunner:addSuite("DetailsMeter", {
     ["four keys, a command and the follow setting"] = function(t)
         t:assertEqual(#registered.bindings, 4)
         t:assertEqual(binding("details/open").inputs[1], "SHIFT-F6")
-        t:assertEqual(binding("details/say").inputs[1], "ALT-CTRL-D")
+        t:assertEqual(binding("details/say").inputs[1], "ALT-CTRL-K")
+        t:assertTrue(binding("details/open").opensWindow)
         t:assertEqual(binding("details/measure-next").inputs[1], "ALT-CTRL-M")
         t:assertEqual(binding("details/fight-next").inputs[1], "ALT-CTRL-C")
         t:assertNotNil(registered.commands.meter)

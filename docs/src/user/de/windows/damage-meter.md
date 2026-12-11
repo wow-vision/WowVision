@@ -7,7 +7,7 @@ Verfügbar in WoW: Forever, mit dem Addon Details! Damage Meter eines Drittanbie
 | Aktion | Standardtaste | Wirkung |
 |---|---|---|
 | Details-Schadensmesser öffnen | Umschalt+F6 | Öffnet oder schließt den Bildschirm |
-| Meine Zeile im Details-Schadensmesser sagen | Alt+Strg+D | Dein Wert und Rang, dann der Beste, wenn du es nicht bist |
+| Meine Zeile im Details-Schadensmesser sagen | Alt+Strg+K | Dein Wert und Rang, dann der Beste, wenn du es nicht bist |
 | Nächster Messwert des Schadensmessers | Alt+Strg+M | Der nächste Messwert, sofort angesagt |
 | Nächster Kampf des Schadensmessers | Alt+Strg+C | Der nächste Kampf, sofort angesagt |
 

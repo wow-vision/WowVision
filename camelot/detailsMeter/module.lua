@@ -1,5 +1,5 @@
 -- The damage meter's module: optional (OptionalDeps in WowVision_Camelot.toc), only with Details installed. Shift+F6
--- opens the screen, Alt+Ctrl+D says your line, Alt+Ctrl+M and Alt+Ctrl+C step through the figures and the fights, /wv
+-- opens the screen, Alt+Ctrl+K says your line, Alt+Ctrl+M and Alt+Ctrl+C step through the figures and the fights, /wv
 -- meter does the rest.
 local loaded = WowVision.loadedAddons
 if loaded == nil or not (loaded["Details"] or loaded["details"]) then
@@ -94,12 +94,15 @@ end
 
 -- ------------------------------------------------------------------- keys
 
--- Shift+F6: the screen. Alt+Ctrl+D: D for damage; Alt+Ctrl+M the measure, Alt+Ctrl+C the fight.
+-- The meter is a display that is always on screen, so it has keys. Shift+F6: the screen. Alt+Ctrl+K says your line
+-- (Alt+Ctrl+D is WowVision's New Danger Point); Alt+Ctrl+M the measure, Alt+Ctrl+C the fight.
 ns.bindings = {
     {
         type = "Function",
         key = "details/open",
         label = "Open the Details damage meter",
+        -- the key opens a WowVision window: in combat it takes the menu keys with it (graph/combatKeys.lua)
+        opensWindow = true,
         inputs = { "SHIFT-F6" },
         interruptSpeech = true,
         func = function()
@@ -110,7 +113,7 @@ ns.bindings = {
         type = "Function",
         key = "details/say",
         label = "Say my line in the Details damage meter",
-        inputs = { "ALT-CTRL-D" },
+        inputs = { "ALT-CTRL-K" },
         interruptSpeech = true,
         func = function()
             ns.sayMine()
@@ -224,7 +227,7 @@ local function segmentCommand(rest)
         local choices = Data.segmentChoices()
         value = choices[3] and choices[3].value
         if value == nil then
-            Game.speak(L["There is no kept fight yet."])
+            Game.notify(L["There is no kept fight yet."])
             return
         end
     else
@@ -238,7 +241,7 @@ local function segmentCommand(rest)
         end
     end
     if value == nil then
-        Game.speak(L["Say current, overall, previous, or the number of a fight (/wv meter segment alone lists them)."])
+        Game.notify(L["Say current, overall, previous, or the number of a fight (/wv meter segment alone lists them)."])
         return
     end
     Data.choose("segment", value)
@@ -252,7 +255,7 @@ local function measureCommand(rest)
     end
     local key = attributeFor(rest)
     if key == nil then
-        Game.speak(L["That kind of figure is not known (/wv meter measure alone lists them)."])
+        Game.notify(L["That kind of figure is not known (/wv meter measure alone lists them)."])
         return
     end
     Data.choose("attribute", key)
@@ -271,7 +274,7 @@ local function followCommand(rest)
     end
     Game.setSetting("follow", wanted)
     Data.clearCache()
-    Game.speak(wanted and L["Details is followed."] or L["Details is no longer followed."])
+    Game.notify(wanted and L["Details is followed."] or L["Details is no longer followed."])
 end
 
 -- How long a reset asked for by the command stays waiting for its "yes", in seconds.
@@ -286,20 +289,20 @@ local function resetCommand(rest)
         ns.pendingReset = nil
         local now = Game.now()
         if asked == nil or now < asked or now - asked > ns.RESET_WAIT then
-            Game.speak(L["Nothing to confirm: say /wv meter reset first."])
+            Game.notify(L["Nothing to confirm: say /wv meter reset first."])
             return
         end
         Data.reset(Game.speak)
     elseif NO[word] then
         ns.pendingReset = nil
-        Game.speak(L["Nothing was erased."])
+        Game.notify(L["Nothing was erased."])
     else
         if Game.inCombat() then
-            Game.speak(L["Erasing is not possible during a fight. Try again after it."])
+            Game.notify(L["Erasing is not possible during a fight. Try again after it."])
             return
         end
         ns.pendingReset = Game.now()
-        Game.speak(Data.resetQuestion() .. " " .. L["To confirm, say /wv meter reset yes within 30 seconds."])
+        Game.notify(Data.resetQuestion() .. " " .. L["To confirm, say /wv meter reset yes within 30 seconds."])
     end
 end
 
@@ -318,7 +321,7 @@ function ns.handleCommand(message)
         if rest ~= "" then
             local key = attributeFor(rest)
             if key == nil then
-                Game.speak(L["That kind of figure is not known (/wv meter measure alone lists them)."])
+                Game.notify(L["That kind of figure is not known (/wv meter measure alone lists them)."])
                 return
             end
             ns.sayMine(key)

@@ -156,7 +156,7 @@ Siehe [Zielerfassung](../world/targeting.md).
 | Aktion | Standardtaste | Hinweise |
 |---|---|---|
 | Details-Schadensmesser öffnen | Umschalt+F6 | WoW: Forever, mit Details |
-| Meine Zeile im Details-Schadensmesser sagen | Alt+Strg+D | |
+| Meine Zeile im Details-Schadensmesser sagen | Alt+Strg+K | |
 | Nächster Messwert des Schadensmessers | Alt+Strg+M | |
 | Nächster Kampf des Schadensmessers | Alt+Strg+C | |
 

@@ -46,6 +46,20 @@ function Game.speak(text)
     end
 end
 
+-- A message of the addon (a confirmation, a refusal, a question to answer), which the chat can echo; the figures read
+-- on request go through Game.speak.
+function Game.notify(text)
+    if not text then
+        return
+    end
+    local wowVision = rawget(_G, "WowVision")
+    if wowVision ~= nil and wowVision.notify ~= nil then
+        wowVision:notify(text)
+    else
+        Game.speak(text)
+    end
+end
+
 -- -------------------------------------------------------------- the settings
 
 Game.DEFAULTS = {

@@ -32,7 +32,7 @@ function ns.renderResetConfirm(builder)
             label = L["Cancel, erase nothing"],
             onActivate = function()
                 host:pop(host:focusedStack())
-                Game.speak(L["Nothing was erased."])
+                Game.notify(L["Nothing was erased."])
             end,
         })
     )
@@ -81,7 +81,7 @@ function ns.renderMenu(builder)
             opensLevel = true,
             onActivate = function()
                 if Game.inCombat() then
-                    Game.speak(L["Erasing is not possible during a fight. Try again after it."])
+                    Game.notify(L["Erasing is not possible during a fight. Try again after it."])
                     return
                 end
                 g.settings.pushScreen("details:reset", ns.renderResetConfirm)

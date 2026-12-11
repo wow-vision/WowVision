@@ -7,7 +7,7 @@ Available on WoW: Forever, with the third-party addon Details! Damage Meter. Wit
 | Action | Default key | What it does |
 |---|---|---|
 | Open the Details damage meter | Shift+F6 | Opens or closes the screen |
-| Say my line in the Details damage meter | Alt+Ctrl+D | Your figure and rank, then the best when it is not you |
+| Say my line in the Details damage meter | Alt+Ctrl+K | Your figure and rank, then the best when it is not you |
 | Next measure of the damage meter | Alt+Ctrl+M | The next figures, said at once |
 | Next fight of the damage meter | Alt+Ctrl+C | The next fight, said at once |
 

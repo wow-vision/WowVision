@@ -152,7 +152,7 @@ See [Targeting](../world/targeting.md).
 | Action | Default key | Notes |
 |---|---|---|
 | Open the Details damage meter | Shift+F6 | WoW: Forever, with Details |
-| Say my line in the Details damage meter | Alt+Ctrl+D | |
+| Say my line in the Details damage meter | Alt+Ctrl+K | |
 | Next measure of the damage meter | Alt+Ctrl+M | |
 | Next fight of the damage meter | Alt+Ctrl+C | |
 

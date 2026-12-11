@@ -442,7 +442,7 @@ end
 -- The question first. Nothing is erased until "Erase everything" is chosen; not at all during a fight.
 function Screen.openReset(from)
     if Game.inCombat() then
-        Game.speak(L["Erasing is not possible during a fight. Try again after it."])
+        Game.notify(L["Erasing is not possible during a fight. Try again after it."])
         return false
     end
     state.level, state.from = "reset", from
@@ -453,7 +453,7 @@ end
 function Screen.cancelReset()
     local from = state.from
     state.level, state.from = "list", nil
-    Game.speak(L["Nothing was erased."])
+    Game.notify(L["Nothing was erased."])
     land(from or "overview")
 end
 
@@ -519,7 +519,7 @@ end
 
 local function open()
     if not Game.open(Screen.config()) then
-        Game.speak(L["WowVision's windows are not available."])
+        Game.notify(L["WowVision's windows are not available."])
         return false
     end
     return true
