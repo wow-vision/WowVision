@@ -415,14 +415,28 @@ function Game.isScreenOpen()
     return false
 end
 
--- Opens the frameless graph window. screen is the graphScreen config (render, onRequestClose...).
-function Game.openScreen(screen)
+-- Opens the screen: the window the module registered under Game.WINDOW.
+function Game.openScreen()
     local current = host()
     if current == nil then
         return false
     end
-    current:openTemporaryWindow({ name = Game.WINDOW, graphScreen = screen })
+    current:openWindow(Game.WINDOW)
     return true
+end
+
+-- A message said by itself (the window opened, a warning, a setting's new state), which the chat can echo; a reading
+-- asked for goes through Game.speak.
+function Game.notify(text)
+    if text == nil or text == "" then
+        return
+    end
+    local wowVision = rawget(_G, "WowVision")
+    if wowVision ~= nil and wowVision.notify ~= nil then
+        wowVision:notify(text)
+    else
+        Game.speak(text)
+    end
 end
 
 function Game.closeScreen()

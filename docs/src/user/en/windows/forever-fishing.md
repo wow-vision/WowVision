@@ -4,10 +4,10 @@ Available on WoW: Forever, with the third-party addon Forever Fishing. Without i
 
 Forever Fishing's small window is drawn for the eyes and the mouse. WowVision says when it opens or closes and the messages it shows, and gives it a screen.
 
-## Keys and menu
+## Keys and commands
 
-- Start Fishing, in the WowVision menu (Shift+F1), does what /fish does: it opens the window, and Forever Fishing equips the fishing gear. If the window is already open, WowVision says so and does not close it.
-- Open the fishing window screen (Shift+F7): the information on the window (status, rod, gear, fishing key, skill, gold per hour, cast countdown) and the actions: start fishing, put on the fishing gear or your normal gear back, close the window and get your gear back.
+- /fish, Forever Fishing's own command, opens its window, and Forever Fishing equips the fishing gear. The window also opens by itself when you equip a fishing rod. /wv fishing start does the same as /fish, but if the window is already open it says so and does not close it.
+- Open the fishing window screen (Shift+F7): the information on the window (status, rod, gear, fishing key, skill, gold per hour, cast countdown) and the actions: start fishing, put on the fishing gear or your normal gear back, close the window and get your gear back. All three actions are always listed; one that does not apply now reads Disabled.
 - /wv fishing opens the screen; start, close, read, gold and messages on or off do the rest.
 
 Say the Fishing Window's Messages (on) says the opening and closing of the window, the gear results and the warnings.

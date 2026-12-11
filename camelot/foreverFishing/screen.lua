@@ -1,6 +1,7 @@
 -- The WowVision screen: two tab stops. "Information": what the fishing window says, one line each, current at every
 -- tick (a line is read when the focus lands on it; the status line also follows its changes). "Actions": start
--- fishing (when the window is closed), put on the fishing gear or put the normal gear back, close the window.
+-- fishing, put on the fishing gear or put the normal gear back, close the window. All three are always there; one
+-- that does not apply now (start with the window open, the other two with it closed) reads Disabled.
 -- Escape closes this screen only; the fishing window keeps its own state.
 local ns = WowVision.foreverFishing
 local L = ns.L
@@ -65,6 +66,32 @@ local function closeAction()
     end
 end
 
+-- A button that is always in the list: when it does not apply it reads Disabled and Enter says so, instead of the
+-- button being left out.
+local function actionButton(nodes, label, enabled, action)
+    local disabled = WowVision:getLocale()["Disabled"]
+    local vtable = nodes.button({
+        label = label,
+        onActivate = Game.guarded(function()
+            if enabled() then
+                action()
+            else
+                say(disabled)
+            end
+        end),
+    })
+    tinsert(vtable.announcements, {
+        text = function()
+            if not enabled() then
+                return disabled
+            end
+            return nil
+        end,
+        kind = graph().kinds.enabled,
+    })
+    return vtable
+end
+
 function Screen.render(builder)
     local nodes = graph().nodes
     local info = current()
@@ -101,32 +128,20 @@ function Screen.render(builder)
         builder:popContext()
         return
     end
-    if not info.open then
-        builder:addItem(
-            id("fishing:start"),
-            nodes.button({
-                label = L["Start fishing"],
-                onActivate = Game.guarded(startAction),
-            })
-        )
-    else
-        builder:addItem(
-            id("fishing:gear"),
-            nodes.button({
-                label = L["Put on the fishing gear or put my gear back"],
-                onActivate = Game.guarded(gearAction),
-            })
-        )
-        local closeLabel = (info.autoRestore ~= false and info.autoEquip ~= false) and L["Close the fishing window and put my gear back"]
-            or L["Close the fishing window"]
-        builder:addItem(
-            id("fishing:close"),
-            nodes.button({
-                label = closeLabel,
-                onActivate = Game.guarded(closeAction),
-            })
-        )
+    local function isOpen()
+        return current().open == true
     end
+    local function isClosed()
+        return not isOpen()
+    end
+    builder:addItem(id("fishing:start"), actionButton(nodes, L["Start fishing"], isClosed, startAction))
+    builder:addItem(
+        id("fishing:gear"),
+        actionButton(nodes, L["Put on the fishing gear or put my gear back"], isOpen, gearAction)
+    )
+    local closeLabel = (info.autoRestore ~= false and info.autoEquip ~= false) and L["Close the fishing window and put my gear back"]
+        or L["Close the fishing window"]
+    builder:addItem(id("fishing:close"), actionButton(nodes, closeLabel, isOpen, closeAction))
     builder:popContext()
 end
 
@@ -153,7 +168,7 @@ function Screen.toggle()
     end
     -- the game is asked afresh as the screen opens
     forget()
-    if not Game.openScreen(Screen.config()) then
+    if not Game.openScreen() then
         Game.speak(L["WowVision's windows are not available."])
         return false
     end

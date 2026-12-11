@@ -1,6 +1,8 @@
 -- Forever Fishing with WowVision: optional (OptionalDeps in WowVision_Camelot.toc), only with that addon installed.
--- Shift+F7 opens the screen, the WowVision menu has Start Fishing, what the window shows and hides is said, and
--- /wv fishing does the rest.
+-- Forever Fishing's small window stays up for the whole fishing session, so it counts as a display that is always on
+-- screen: Shift+F7 opens the screen, what the window shows and hides is said, and /wv fishing does the rest. The
+-- window itself is opened the addon's own way (/fish, or by itself when a rod is equipped); /wv fishing start does
+-- the same.
 local loaded = WowVision.loadedAddons
 if loaded == nil or not (loaded["ForeverFishing"] or loaded["foreverfishing"]) then
     return
@@ -25,6 +27,8 @@ module:registerBinding({
     type = "Function",
     key = ns.BINDING_KEY,
     label = L["Open the fishing window screen"],
+    -- the key opens a WowVision window: in combat it takes the menu keys with it (graph/combatKeys.lua)
+    opensWindow = true,
     inputs = { ns.DEFAULT_KEY },
     interruptSpeech = true,
     func = Game.guarded(function()
@@ -41,25 +45,18 @@ function ns.setMessages(on)
     module.settings.messages = on == true
 end
 
--- The WowVision menu's entry and the command's: it does what /fish does and names the key that reads what opened.
+-- A frameless window of WowVision's own: registered, so the key that opens it works in combat too. The game cannot
+-- close it for us, so the screen holds Escape (captureClose in Screen.config).
+module:registerWindow({
+    type = "ManualWindow",
+    name = Game.WINDOW,
+    graphScreen = Screen.config(),
+})
+
+-- /wv fishing start: it does what /fish does and names the key that reads what opened.
 function ns.startFishing()
     return Fishing.start(Game, Game.speak, ns.Screen.keyName())
 end
-
-WowVision.graph.settings.registerRootEntry(function(builder)
-    if not module:getEnabled() then
-        return
-    end
-    builder:addItem(
-        WowVision.graph.ControlId.structural("foreverFishingStart"),
-        WowVision.graph.nodes.button({
-            label = L["Start fishing"],
-            onActivate = Game.guarded(function()
-                ns.startFishing()
-            end),
-        })
-    )
-end)
 
 -- ------------------------------------------------------------- what is said
 
@@ -79,7 +76,7 @@ local function sayNotice(message)
         return
     end
     lastNotice, lastNoticeAt = message, when
-    Game.speak(message)
+    Game.notify(message)
 end
 ns.sayNotice = sayNotice
 
@@ -97,7 +94,7 @@ function ns.onShown()
         return
     end
     local info = Fishing.read(Game)
-    Game.speak(Fishing.openedText(info, Screen.keyName()))
+    Game.notify(Fishing.openedText(info, Screen.keyName()))
 end
 
 function ns.onHidden()
@@ -109,7 +106,7 @@ function ns.onHidden()
     if not wasOpen or not ns.messagesOn() or Game.quiet then
         return
     end
-    Game.speak(L["Fishing window closed."])
+    Game.notify(L["Fishing window closed."])
 end
 
 function ns.onNotice(message, kind)
@@ -209,7 +206,7 @@ function ns.handleCommand(message)
         else
             ns.setMessages(not ns.messagesOn())
         end
-        Game.speak(ns.messagesOn() and L["Fishing messages are on."] or L["Fishing messages are off."])
+        Game.notify(ns.messagesOn() and L["Fishing messages are on."] or L["Fishing messages are off."])
     elseif HELP[word] then
         Game.speak(L["Fishing: /wv fishing opens the screen, /wv fishing start opens the fishing window and equips the gear, /wv fishing close closes it, /wv fishing read says what is on it, /wv fishing gold says the gold per hour, /wv fishing messages on or off."])
     else

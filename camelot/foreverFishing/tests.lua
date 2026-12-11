@@ -17,6 +17,7 @@ local function withFishing(test)
     Game.speak = function(text)
         tinsert(world.spoken, text)
     end
+    Game.notify = Game.speak
     Game.available = function()
         return true
     end
@@ -66,8 +67,9 @@ local function withFishing(test)
     Game.isScreenOpen = function()
         return world.screen ~= nil
     end
-    Game.openScreen = function(config)
-        world.screen = config
+    Game.openScreen = function()
+        -- the window the module registered, as the window manager would open it
+        world.screen = registered.windows[1].graphScreen
         return true
     end
     Game.closeScreen = function()
@@ -101,23 +103,24 @@ testRunner:addSuite("ForeverFishing", {
         local other, nothing = harness.loadOther({})
         t:assertNil(other)
         t:assertEqual(#nothing.bindings, 0)
-        t:assertNil(nothing.rootEntry)
+        t:assertEqual(#nothing.windows, 0)
         t:assertNotNil(harness.loadOther({ foreverfishing = true }))
     end,
 
-    ["Shift+F7, a command, a menu entry and messages on"] = function(t)
+    ["Shift+F7 (a key that opens a window), a command, a registered window and messages on"] = function(t)
         t:assertEqual(registered.bindings[1].inputs[1], "SHIFT-F7")
+        t:assertTrue(registered.bindings[1].opensWindow)
         t:assertNotNil(registered.commands.fishing)
-        t:assertNotNil(registered.rootEntry)
+        t:assertEqual(#registered.windows, 1)
+        t:assertEqual(registered.windows[1].type, "ManualWindow")
+        t:assertEqual(registered.windows[1].name, Game.WINDOW)
+        t:assertTrue(registered.windows[1].graphScreen.captureClose)
         t:assertTrue(module.settings.messages)
     end,
 
-    ["the menu entry starts fishing as /fish does, and does not close an open window"] = function(t)
+    ["the start command starts fishing as /fish does, and does not close an open window"] = function(t)
         withFishing(function(world)
-            local builder = WowVision.graph.Builder:new()
-            registered.rootEntry(builder)
-            local rendered = builder:build()
-            rendered.order[1].vtable.onActivate()
+            registered.commands.fishing.func("start")
             t:assertEqual(world.toggled, 1)
             t:assertEqual(said(world), "Start fishing")
             ns.startFishing()
@@ -250,6 +253,46 @@ testRunner:addSuite("ForeverFishing", {
             t:assertTrue(#rendered.order >= 3)
             registered.bindings[1].func()
             t:assertNil(world.screen)
+        end)
+    end,
+
+    ["the three actions are always listed; one that does not apply reads Disabled and does nothing"] = function(t)
+        withFishing(function(world)
+            local kinds = WowVision.graph.kinds
+            local function actions()
+                Screen.current(true)
+                local builder = WowVision.graph.Builder:new()
+                Screen.render(builder)
+                local found = {}
+                for _, item in ipairs(builder:build().order) do
+                    local vtable = item.vtable
+                    if vtable.onActivate ~= nil then
+                        local state = nil
+                        for _, part in ipairs(vtable.announcements) do
+                            if part.kind == kinds.enabled then
+                                state = part.text()
+                            end
+                        end
+                        found[#found + 1] = { vtable = vtable, state = state }
+                    end
+                end
+                return found
+            end
+            world.open = false
+            local closed = actions()
+            t:assertEqual(#closed, 3)
+            t:assertNil(closed[1].state)
+            t:assertEqual(closed[2].state, "Disabled")
+            t:assertEqual(closed[3].state, "Disabled")
+            closed[3].vtable.onActivate()
+            t:assertEqual(world.toggled, 0)
+            t:assertEqual(said(world), "Disabled")
+            world.open = true
+            local open = actions()
+            t:assertEqual(#open, 3)
+            t:assertEqual(open[1].state, "Disabled")
+            t:assertNil(open[2].state)
+            t:assertNil(open[3].state)
         end)
     end,
 })

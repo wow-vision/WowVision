@@ -171,7 +171,7 @@ Siehe [Beute, Handel und Post](../windows/loot-trade-mail.md).
 
 | Aktion | Standardtaste | Hinweise |
 |---|---|---|
-| Bildschirm des Angelfensters öffnen | Umschalt+F7 | WoW: Forever, mit Forever Fishing. Mit dem Angeln beginnen steht im WowVision-Menü |
+| Bildschirm des Angelfensters öffnen | Umschalt+F7 | WoW: Forever, mit Forever Fishing. Das Angelfenster selbst öffnet sich mit /fish |
 
 Siehe [Forever Fishing](../windows/forever-fishing.md).
 

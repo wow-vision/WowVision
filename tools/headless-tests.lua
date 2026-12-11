@@ -2725,12 +2725,8 @@ do
     local harness = {}
     function harness.load(loaded)
         local savedBase, savedLoaded = WowVision.base, WowVision.loadedAddons
-        local savedRoot = WowVision.graph.settings.registerRootEntry
-        local registered = { bindings = {}, commands = {}, events = {} }
+        local registered = { bindings = {}, commands = {}, events = {}, windows = {} }
         local stub = nil
-        WowVision.graph.settings.registerRootEntry = function(render)
-            registered.rootEntry = render
-        end
         WowVision.base = {
             windows = {
                 createModule = function()
@@ -2747,6 +2743,9 @@ do
                     end
                     function stub:registerEvent(...)
                         tinsert(registered.events, { ... })
+                    end
+                    function stub:registerWindow(config)
+                        tinsert(registered.windows, config)
                     end
                     function stub:hasSettings()
                         local settingsClass = WowVision.Class("Settings:foreverFishingTest")
@@ -2765,7 +2764,6 @@ do
         WowVision.loadedAddons = loaded
         loadAddonFile("camelot/foreverFishing/module.lua")
         WowVision.base, WowVision.loadedAddons = savedBase, savedLoaded
-        WowVision.graph.settings.registerRootEntry = savedRoot
         return stub, registered
     end
     function harness.loadOther(loaded)

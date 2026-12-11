@@ -167,7 +167,7 @@ See [Loot, Trade and Mail](../windows/loot-trade-mail.md).
 
 | Action | Default key | Notes |
 |---|---|---|
-| Open the fishing window screen | Shift+F7 | WoW: Forever, with Forever Fishing. Start Fishing is in the WowVision menu |
+| Open the fishing window screen | Shift+F7 | WoW: Forever, with Forever Fishing. The fishing window itself opens with /fish |
 
 See [Forever Fishing](../windows/forever-fishing.md).
 
