@@ -49,6 +49,7 @@ These work the same everywhere (small differences are explained on each page):
 | Speak Main Resource key | Yes | Yes | Yes | Yes | Yes |
 | Group Health Monitor (speaks your group's health as pitched numbers, off by default) | No | No | No | Yes | Yes |
 | Pet Health (says your pet's health, on a key or by itself in a fight) | No | No | No | Yes | Yes |
+| RestedXP leveling guide (third-party addon) | No | No | No | No | Yes, when RestedXP is installed |
 | Cooldown manager window (`/cdm`) | No | No | No | Yes | Yes |
 | Forever Fishing window (third-party addon) | No | No | No | No | Yes, when installed |
 

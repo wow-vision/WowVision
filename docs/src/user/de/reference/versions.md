@@ -49,6 +49,7 @@ Das funktioniert überall gleich (kleine Unterschiede werden auf den einzelnen S
 | Taste Hauptressource sprechen | Ja | Ja | Ja | Ja | Ja |
 | Gruppen-Gesundheitsmonitor (spricht die Gesundheit deiner Gruppe als Zahlen mit Tonhöhe, standardmäßig aus) | Nein | Nein | Nein | Ja | Ja |
 | Begleiter-Gesundheit (sagt die Gesundheit deines Begleiters, auf eine Taste oder im Kampf von selbst) | Nein | Nein | Nein | Ja | Ja |
+| RestedXP-Leveling-Guide (Addon eines Drittanbieters) | Nein | Nein | Nein | Nein | Ja, wenn RestedXP installiert ist |
 | Fenster des Abklingzeitmanagers (`/cdm`) | Nein | Nein | Nein | Ja | Ja |
 | Fenster von Forever Fishing (Addon eines Drittanbieters) | Nein | Nein | Nein | Nein | Ja, wenn installiert |
 

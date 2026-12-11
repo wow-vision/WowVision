@@ -31,6 +31,7 @@ Unless a command says otherwise, it exists on all game versions: Classic Era, Th
 | /wv auras | Opens the list of your buffs and debuffs, or says them | all |
 | /wv sell | Says what in your bags is worth selling at the auction house | WoW: Forever, with Life on Azeroth Market |
 | /wv fishing | Forever Fishing: screen, start, close, read, gold, messages | WoW: Forever, with Forever Fishing |
+| /wv rxp | RestedXP: menu, step, arrow, beacon, route, stop | WoW: Forever, with RestedXP |
 | /wv lfg | Opens or closes LFG Forever, the third-party group finder | WoW: Forever, with LFG Forever installed |
 | /wv pendingtest | Shows a test box that waits like a group invitation | all |
 | /beacon | Sets a beacon, routes to a named place, or reads your position | all |
