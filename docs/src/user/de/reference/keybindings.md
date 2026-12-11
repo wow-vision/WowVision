@@ -185,9 +185,7 @@ Siehe [Gruppensuche](../windows/group-finder.md).
 
 ## AtlasLoot
 
-| Aktion | Standardtaste | Hinweise |
-|---|---|---|
-| Beute-Browser öffnen (Open the loot browser (AtlasLoot)) | Alt+L | WoW: Forever, mit installiertem AtlasLoot. Auch /wv atlasloot |
+WowVision hat keine Taste für AtlasLoot. Sein Bildschirm öffnet sich mit dem Fenster von AtlasLoot: /al, /wv atlasloot oder der eigene Eintrag von AtlasLoot in der Tastenbelegung des Spiels (unter AddOns).
 
 Siehe [AtlasLoot](../windows/atlasloot.md).
 

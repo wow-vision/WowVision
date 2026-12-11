@@ -6,11 +6,13 @@ AtlasLoot's own window cannot be read with the keyboard. WowVision reads AtlasLo
 
 ## Opening it
 
+The screen belongs to AtlasLoot's own window: it opens when that window opens and closes when it closes. WowVision has no key of its own for it.
+
 | Way | What it does |
 |---|---|
-| Alt+L | Opens the loot browser, or closes it. Binding Open the loot browser (AtlasLoot) |
-| /wv atlasloot | The same |
-| /al | When AtlasLoot's window opens, the browser opens too, and closing it closes that window. The Open with AtlasLoot's window checkbox switches this off |
+| /al | AtlasLoot's own command: opens its window, or closes it |
+| AtlasLoot's key binding | AtlasLoot has its own entry in the game's key bindings, under AddOns. Give it a key if you want one |
+| /wv atlasloot | The same as /al |
 
 ## Walking the tables
 

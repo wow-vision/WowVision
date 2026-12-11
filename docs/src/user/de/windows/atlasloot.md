@@ -6,11 +6,13 @@ Das Fenster von AtlasLoot lässt sich nicht mit der Tastatur lesen. WowVision li
 
 ## Öffnen
 
+Der Bildschirm gehört zum Fenster von AtlasLoot: Er öffnet sich, wenn sich dieses Fenster öffnet, und schließt sich mit ihm. WowVision hat dafür keine eigene Taste.
+
 | Weg | Wirkung |
 |---|---|
-| Alt+L | Öffnet oder schließt den Beutebrowser. Belegung Beute-Browser öffnen (AtlasLoot) |
-| /wv atlasloot | Dasselbe |
-| /al | Öffnet sich das Fenster von AtlasLoot, öffnet sich auch der Browser, und wenn du ihn schließt, schließt sich das Fenster mit. Das Kästchen zum Öffnen mit dem Fenster von AtlasLoot schaltet das ab |
+| /al | Der Befehl von AtlasLoot: öffnet oder schließt sein Fenster |
+| Tastenbelegung von AtlasLoot | AtlasLoot hat einen eigenen Eintrag in der Tastenbelegung des Spiels, unter AddOns. Gib ihm eine Taste, wenn du eine möchtest |
+| /wv atlasloot | Dasselbe wie /al |
 
 ## Durch die Tabellen
 

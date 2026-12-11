@@ -1,10 +1,12 @@
 -- Headless only (tools/headless-tests.lua loads the loot browser's files, then module.lua against a stand-in window
 -- module, and hands over the loader): the tables of a stand-in AtlasLoot read and filtered, the screen walked with the
--- real graph builder, and the module's key, command, events and hook.
+-- real graph builder, and the module's command, events and window.
 local testRunner = WowVision.testing.testRunner
 local harness = WowVision._atlasLootTestHarness
 local ns = WowVision.atlasLoot
 local Loot, Screen, Game = ns.Loot, ns.Screen, ns.Game
+-- the game's side as it is, for the tests of it (withAtlas puts stand-ins in its place)
+local realToggleAtlas, realClose = Game.toggleAtlas, Game.close
 
 local module, registered = harness.load({ AtlasLootClassic = true })
 
@@ -181,9 +183,12 @@ local function withAtlas(test)
     Game.isOpen = function()
         return world.open
     end
-    Game.open = function(config)
-        world.open, world.config = true, config
-        return true
+    Game.toggleAtlas = function()
+        world.toggled = (world.toggled or 0) + 1
+        return world.atlasToggles ~= false
+    end
+    Game.notify = function(text)
+        tinsert(world.spoken, text)
     end
     Game.close = function()
         world.open = false
@@ -199,7 +204,6 @@ local function withAtlas(test)
         upgradesOnly = false,
         measure = "auto",
         sort = "default",
-        openWithAl = true,
     }
     world.settings = ns.settings
     local state = Screen.state
@@ -209,7 +213,6 @@ local function withAtlas(test)
     end
     state.level, state.module, state.instance, state.boss, state.whole = "modules", nil, nil, nil, false
     state.diff, state.slot, state.kind, state.version, state.cache, state.index = nil, nil, nil, nil, {}, nil
-    ns.openedByAl, ns.frameHooked = false, nil
     local ok, err = pcall(test, world)
     for key in pairs(state) do
         state[key] = nil
@@ -224,7 +227,6 @@ local function withAtlas(test)
     for key, value in pairs(savedGame) do
         Game[key] = value
     end
-    ns.openedByAl, ns.frameHooked = false, nil
     if not ok then
         error(err, 0)
     end
@@ -270,15 +272,18 @@ testRunner:addSuite("AtlasLoot", {
         t:assertNotNil(harness.loadOther({ atlaslootclassic = true }))
     end,
 
-    ["it registers Alt+L, a command and its settings"] = function(t)
-        t:assertEqual(registered.bindings[1].key, "atlasLoot/open")
-        t:assertEqual(registered.bindings[1].inputs[1], "ALT-L")
+    ["it registers no key, a command, its settings, and its screen on AtlasLoot's own window"] = function(t)
+        t:assertEqual(#registered.bindings, 0)
+        t:assertEqual(#registered.windows, 1)
+        t:assertEqual(registered.windows[1].type, "FrameWindow")
+        t:assertEqual(registered.windows[1].frameName, "AtlasLoot_GUI-Frame")
+        t:assertEqual(registered.windows[1].name, Game.WINDOW)
+        t:assertTrue(registered.windows[1].graphScreen.captureClose)
         t:assertNotNil(registered.commands.atlasloot)
         t:assertTrue(module.settings.classFilter)
         t:assertFalse(module.settings.levelFilter)
         t:assertEqual(module.settings.measure, "auto")
         t:assertEqual(module.settings.sort, "default")
-        t:assertTrue(module.settings.openWithAl)
     end,
 
     ["names are spoken without textures and colours"] = function(t)
@@ -455,52 +460,59 @@ testRunner:addSuite("AtlasLoot", {
         end)
     end,
 
-    ["the key opens the screen and closes it, and says when AtlasLoot is missing"] = function(t)
+    ["the command runs AtlasLoot's own toggle, and says when AtlasLoot is missing or has none"] = function(t)
         withAtlas(function(world)
-            registered.bindings[1].func()
-            t:assertTrue(world.open)
-            t:assertTrue(world.config.captureClose)
             registered.commands.atlasloot.func()
-            t:assertFalse(world.open)
+            t:assertEqual(world.toggled, 1)
+            t:assertEqual(#world.spoken, 0)
+            world.atlasToggles = false
+            ns.toggle()
+            t:assertEqual(world.spoken[1], "AtlasLoot is not installed or not enabled.")
             Game.atlas = function()
                 return nil
             end
             ns.toggle()
-            t:assertFalse(world.open)
-            t:assertEqual(world.spoken[1], "AtlasLoot is not installed or not enabled.")
+            t:assertEqual(world.toggled, 2)
+            t:assertEqual(world.spoken[2], "AtlasLoot is not installed or not enabled.")
         end)
     end,
 
-    ["AtlasLoot's window opens the screen and closing the screen closes it"] = function(t)
+    ["AtlasLoot's toggle is its empty slash command; closing the screen hides AtlasLoot's window"] = function(t)
         withAtlas(function(world)
-            local scripts, hidden = {}, 0
+            local ran, hidden = {}, 0
+            world.atlas.SlashCommands = {
+                Run = function(self, exec)
+                    ran[#ran + 1] = exec
+                end,
+            }
             world.frame = {
-                HookScript = function(_, name, fn)
-                    scripts[name] = fn
-                end,
-                IsShown = function()
-                    return true
-                end,
                 Hide = function()
                     hidden = hidden + 1
                 end,
             }
-            module:onEvent("ADDON_LOADED")
-            t:assertNotNil(scripts.OnShow)
-            scripts.OnShow()
-            t:assertTrue(world.open)
-            t:assertTrue(ns.openedByAl)
-            Screen.close()
+            -- the game's side as it is, not the stand-ins of withAtlas
+            t:assertTrue(realToggleAtlas())
+            t:assertEqual(ran[1], "")
+            realClose()
             t:assertEqual(hidden, 1)
-            scripts.OnShow()
-            scripts.OnHide()
-            t:assertFalse(world.open)
-            world.settings.openWithAl = false
-            local savedSetting = module.settings.openWithAl
-            module.settings.openWithAl = false
-            scripts.OnShow()
-            module.settings.openWithAl = savedSetting
-            t:assertFalse(world.open)
+            world.atlas.SlashCommands = nil
+            t:assertFalse(realToggleAtlas())
+        end)
+    end,
+
+    ["the window just opened judges the upgrades again, once"] = function(t)
+        withAtlas(function()
+            local changed = 0
+            Game.gearChanged = function()
+                changed = changed + 1
+            end
+            local screen = {}
+            local saved = Screen.screen
+            Screen.screen = nil
+            Screen.render(WowVision.graph.Builder:new(), screen)
+            Screen.render(WowVision.graph.Builder:new(), screen)
+            Screen.screen = saved
+            t:assertEqual(changed, 1)
         end)
     end,
 

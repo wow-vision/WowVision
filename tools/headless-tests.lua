@@ -469,7 +469,7 @@ do
     local harness = {}
     function harness.load(loaded)
         local savedBase, savedLoaded = WowVision.base, WowVision.loadedAddons
-        local registered = { bindings = {}, commands = {}, events = {} }
+        local registered = { bindings = {}, commands = {}, events = {}, windows = {} }
         local stub = nil
         local base = {
             windows = {
@@ -478,6 +478,9 @@ do
                     function stub:setLabel() end
                     function stub:getEnabled()
                         return true
+                    end
+                    function stub:registerWindow(config)
+                        tinsert(registered.windows, config)
                     end
                     function stub:registerBinding(info)
                         tinsert(registered.bindings, info)
@@ -510,7 +513,7 @@ do
     function harness.loadOther(loaded)
         local ns = WowVision.atlasLoot
         local saved = {}
-        for _, key in ipairs({ "module", "settings", "toggle", "afterClose", "hookAtlasFrame", "openedByAl", "frameHooked" }) do
+        for _, key in ipairs({ "module", "settings", "toggle" }) do
             saved[key] = ns[key]
         end
         local stub, registered = harness.load(loaded)

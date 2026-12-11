@@ -14,7 +14,6 @@ local DEFAULTS = {
     upgradesOnly = false, -- only what would be an upgrade over what the player wears
     measure = "auto", -- who judges the upgrades: auto (Gear Judge, else Pawn, else item level), judge, pawn or level
     sort = "default", -- how the loot is ordered (Loot.SORTS)
-    openWithAl = true, -- AtlasLoot's own window opening (/al) opens this screen too
 }
 Game.defaults = DEFAULTS
 
@@ -35,6 +34,19 @@ function Game.guarded(fn)
         if not ok then
             Game.report(err)
         end
+    end
+end
+
+-- A message of the addon (a refusal, a status), which the chat can echo; a reading asked for goes through Game.speak.
+function Game.notify(text)
+    if text == nil or text == "" then
+        return
+    end
+    local wowVision = rawget(_G, "WowVision")
+    if wowVision ~= nil and wowVision.notify ~= nil then
+        wowVision:notify(text)
+    else
+        Game.speak(text)
     end
 end
 
@@ -81,9 +93,26 @@ function Game.atlas()
     return atlas
 end
 
--- AtlasLoot's own window, once AtlasLoot has built it.
+-- AtlasLoot's own window, once AtlasLoot has built it. The screen is registered on this frame (module.lua).
+Game.ATLAS_FRAME = "AtlasLoot_GUI-Frame"
+
 function Game.atlasFrame()
-    return rawget(_G, "AtlasLoot_GUI-Frame")
+    return rawget(_G, Game.ATLAS_FRAME)
+end
+
+-- Opens or closes AtlasLoot's own window the way /al and AtlasLoot's key binding do (its empty slash command). False
+-- when AtlasLoot has no such command.
+function Game.toggleAtlas()
+    local atlas = Game.atlas()
+    local commands = atlas ~= nil and atlas.SlashCommands or nil
+    if type(commands) ~= "table" or type(commands.Run) ~= "function" then
+        return false
+    end
+    local ok, err = pcall(commands.Run, commands, "")
+    if not ok then
+        Game.report(err)
+    end
+    return ok
 end
 
 -- ----------------------------------------------------------------- player
@@ -651,20 +680,12 @@ function Game.isOpen()
     return false
 end
 
--- Opens the frameless graph window. screen is the graphScreen config (render, captureClose...).
-function Game.open(screen)
-    local current = host()
-    if current == nil then
-        return false
-    end
-    current:openTemporaryWindow({ name = Game.WINDOW, graphScreen = screen })
-    return true
-end
-
+-- Closes the screen by hiding AtlasLoot's own window, which the screen is registered on: the window manager sees the
+-- frame go and closes the screen, as it does for the game's windows.
 function Game.close()
-    local current = host()
-    if current ~= nil then
-        current:closeWindow(Game.WINDOW)
+    local frame = Game.atlasFrame()
+    if frame ~= nil and type(frame.Hide) == "function" then
+        pcall(frame.Hide, frame)
     end
 end
 

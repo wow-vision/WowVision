@@ -550,9 +550,6 @@ end
 
 function Screen.close()
     Game.close()
-    if ns.afterClose ~= nil then
-        ns.afterClose()
-    end
 end
 
 -- ------------------------------------------------------------------ render
@@ -830,18 +827,6 @@ local function renderNavigation(builder, nodes)
         )
     end
     builder:addItem(
-        id("nav:withAtlasLoot"),
-        nodes.toggle({
-            label = L["Open with AtlasLoot's window (/al)"],
-            get = function()
-                return Game.getSetting("openWithAl") == true
-            end,
-            set = function(value)
-                Game.setSetting("openWithAl", value)
-            end,
-        })
-    )
-    builder:addItem(
         id("nav:close"),
         nodes.button({
             label = L["Close"],
@@ -854,7 +839,12 @@ local function renderNavigation(builder, nodes)
 end
 
 function Screen.render(builder, screen)
-    Screen.screen = screen
+    if Screen.screen ~= screen then
+        -- the window has just opened. What the player wears may have changed in a way no event told (Pawn's scales,
+        -- say): judge the upgrades again
+        Screen.screen = screen
+        Game.gearChanged()
+    end
     local nodes = graph().nodes
     local atlas = Game.atlas()
     if atlas == nil then
@@ -882,18 +872,4 @@ function Screen.config()
             Screen.back()
         end),
     }
-end
-
--- Opens the screen (and says where the player is when it was left in the middle of the tables).
-function Screen.open()
-    if Game.isOpen() then
-        return true
-    end
-    -- what the player wears may have changed in a way no event told (Pawn's scales, say): judge the upgrades again
-    Game.gearChanged()
-    if not Game.open(Screen.config()) then
-        Game.speak(L["WowVision's windows are not available."])
-        return false
-    end
-    return true
 end

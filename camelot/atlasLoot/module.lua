@@ -1,6 +1,6 @@
 -- The loot browser's module: optional (OptionalDeps in WowVision_Camelot.toc), only with AtlasLootClassic or
--- AtlasLootContinued installed. Alt+L or /wv atlasloot opens or closes the screen, and it opens with AtlasLoot's own
--- window (/al) too, closing that window with it.
+-- AtlasLootContinued installed. The screen is AtlasLoot's own window: it opens and closes with it (/al, AtlasLoot's
+-- Toggle key binding, /wv atlasloot), and WowVision adds no key of its own.
 local loaded = WowVision.loadedAddons
 if
     loaded == nil
@@ -50,77 +50,29 @@ settings:add({
     default = defaults.sort,
     choices = Loot.sortChoices(),
 })
-settings:add({
-    type = "Bool",
-    key = "openWithAl",
-    label = L["Open with AtlasLoot's window (/al)"],
-    default = defaults.openWithAl,
-})
 ns.settings = module.settings
 
 -- Opening and closing ------------------------------------------------------------
 
--- Whether AtlasLoot's window opened the screen: closing the screen then closes that window too.
-ns.openedByAl = false
+-- The screen is registered on AtlasLoot's own window, like the screens of the game's windows on theirs: it opens when
+-- that window is shown and closes when it is hidden, however that happens. Escape at the top level hides the window
+-- (Screen.close).
+module:registerWindow({
+    type = "FrameWindow",
+    name = Game.WINDOW,
+    frameName = Game.ATLAS_FRAME,
+    graphScreen = Screen.config(),
+})
 
+-- /wv atlasloot: AtlasLoot's own toggle, what /al and its key binding run. The screen follows the window.
 function ns.toggle()
-    ns.hookAtlasFrame()
-    if Game.isOpen() then
-        Screen.close()
-        return
+    if Game.atlas() == nil or not Game.toggleAtlas() then
+        Game.notify(L["AtlasLoot is not installed or not enabled."])
     end
-    if Game.atlas() == nil then
-        Game.speak(L["AtlasLoot is not installed or not enabled."])
-        return
-    end
-    ns.openedByAl = false
-    Screen.open()
-end
-
-function ns.afterClose()
-    if not ns.openedByAl then
-        return
-    end
-    ns.openedByAl = false
-    local frame = Game.atlasFrame()
-    if frame ~= nil and type(frame.IsShown) == "function" and frame:IsShown() then
-        pcall(frame.Hide, frame)
-    end
-end
-
--- AtlasLoot's window is built a little after AtlasLoot is read, so this is tried again at the events below.
-function ns.hookAtlasFrame()
-    local frame = Game.atlasFrame()
-    if frame == nil or ns.frameHooked or type(frame.HookScript) ~= "function" then
-        return false
-    end
-    frame:HookScript(
-        "OnShow",
-        Game.guarded(function()
-            if not module:getEnabled() or module.settings.openWithAl ~= true or Game.isOpen() or Game.atlas() == nil then
-                return
-            end
-            ns.openedByAl = true
-            Screen.open()
-        end)
-    )
-    frame:HookScript(
-        "OnHide",
-        Game.guarded(function()
-            if ns.openedByAl and Game.isOpen() then
-                ns.openedByAl = false
-                Game.close()
-            end
-        end)
-    )
-    ns.frameHooked = true
-    return true
 end
 
 -- Events ------------------------------------------------------------------------
 
-module:registerEvent("event", "PLAYER_ENTERING_WORLD")
-module:registerEvent("event", "ADDON_LOADED")
 module:registerEvent("event", "PLAYER_EQUIPMENT_CHANGED")
 module:registerEvent("event", "PLAYER_LEVEL_UP")
 module:registerEvent("event", "GET_ITEM_INFO_RECEIVED")
@@ -132,27 +84,10 @@ function module:onEvent(event, itemId, success)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- an item the server does not know never gets a name: the search must not wait for it
         Game.itemReceived(itemId, success)
-    else
-        ns.hookAtlasFrame()
     end
 end
 
-function module:onEnable()
-    ns.hookAtlasFrame()
-end
-
--- The key and the command -----------------------------------------------------------
-
-module:registerBinding({
-    type = "Function",
-    key = "atlasLoot/open",
-    label = L["Open the loot browser (AtlasLoot)"],
-    inputs = { "ALT-L" },
-    interruptSpeech = true,
-    func = function()
-        ns.toggle()
-    end,
-})
+-- The command --------------------------------------------------------------------
 
 module:registerCommand({
     name = "atlasloot",

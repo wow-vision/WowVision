@@ -181,9 +181,7 @@ See [Group Finder](../windows/group-finder.md).
 
 ## AtlasLoot
 
-| Action | Default key | Notes |
-|---|---|---|
-| Open the loot browser (AtlasLoot) | Alt+L | WoW: Forever, with AtlasLoot installed. Also /wv atlasloot |
+WowVision has no key for AtlasLoot. Its screen opens with AtlasLoot's own window: /al, /wv atlasloot, or AtlasLoot's own entry in the game's key bindings (under AddOns).
 
 See [AtlasLoot](../windows/atlasloot.md).
 
