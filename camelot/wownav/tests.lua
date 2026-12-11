@@ -43,8 +43,18 @@ local function newGame()
     return game
 end
 
+-- The engine keeps every zone it has decoded (N.decoded) so that the next search needs no second decode. In the game
+-- the module drops the zones no route needs (N.KeepZones); here nothing did, and by the end of the suite both
+-- continents were held decoded, about 1.5 GB, with a peak near 3 GB. Past this much heap a test starts from none.
+local HEAP_LIMIT_KB = 400 * 1024
+
 local function setup()
     N.LoadIndex()
+    if collectgarbage("count") > HEAP_LIMIT_KB then
+        N.KeepZones({})
+        collectgarbage("collect")
+    end
+    collectgarbage("setpause", 120)
     N.ActionAllowed = function(action)
         local c = type(action) == "table" and action.conditions or nil
         return type(c) == "table" and c.status == "unconditional" and c.proof ~= nil
