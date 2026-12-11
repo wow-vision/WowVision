@@ -225,14 +225,43 @@ testRunner:addSuite("AuctionHintsModule", {
         withBags(function(world)
             world.bags = { [0] = { { id = 2 }, { id = 1 }, { id = 2 } } }
             local buttons = hints.game.bagButtons()
+            local savedClock, now = hints.game.clock, 100
+            hints.game.clock = function()
+                return now
+            end
             local selected = module.merchantSlots(buttons)
             t:assertEqual(#selected, 1)
             t:assertEqual(selected[1].slot, 1)
             world.favorite["item:2"] = true
-            t:assertEqual(#module.merchantSlots(buttons), 0)
+            -- the answer is kept for half a second (the bags are drawn on every frame), then worked out again
+            local kept = #module.merchantSlots(buttons)
+            now = now + 0.5
+            local later = #module.merchantSlots(buttons)
             world.favorite = {}
             module.settings.show = false
-            t:assertEqual(#module.merchantSlots(buttons), 0)
+            local hidden = #module.merchantSlots(buttons)
+            hints.game.clock = savedClock
+            t:assertEqual(kept, 1)
+            t:assertEqual(later, 0)
+            t:assertEqual(hidden, 0)
+        end)
+    end,
+
+    ["a change of the bags works the kept answer out again at once"] = function(t)
+        withBags(function(world)
+            world.bags = { [0] = { { id = 2 }, { id = 1 }, { id = 2 } } }
+            local buttons = hints.game.bagButtons()
+            local savedClock = hints.game.clock
+            hints.game.clock = function()
+                return 100
+            end
+            local before = #module.merchantSlots(buttons)
+            world.favorite["item:2"] = true
+            module:onEvent("BAG_UPDATE_DELAYED")
+            local after = #module.merchantSlots(buttons)
+            hints.game.clock = savedClock
+            t:assertEqual(before, 1)
+            t:assertEqual(after, 0)
         end)
     end,
 

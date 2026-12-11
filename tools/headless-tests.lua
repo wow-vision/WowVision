@@ -415,6 +415,7 @@ do
         function stub:registerCommand(config)
             registered.commands[config.name] = config
         end
+        function stub:registerEvent() end
         WowVision.base = {
             windows = {
                 createModule = function(_, key)

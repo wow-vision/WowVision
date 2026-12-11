@@ -70,6 +70,11 @@ function game.time()
     return time()
 end
 
+-- The game's running clock in seconds (fractions too), for how old a remembered answer is.
+function game.clock()
+    return GetTime ~= nil and GetTime() or 0
+end
+
 function game.dateParts(moment)
     return date("*t", moment)
 end
@@ -196,6 +201,41 @@ local function shown()
     return module:getEnabled() and module.settings.show == true and not game.inCombat()
 end
 
+-- The bags window is drawn again on every frame, and the hints read every slot, its item and its price. So an answer
+-- is kept and worked out again only when the bags changed (BAG_UPDATE_DELAYED), when other slots are shown, or after
+-- half a second (prices, settings and favorites can change under it).
+local REFRESH = 0.5
+local bagsChanged = 0
+local kept = {}
+
+local function remembered(key, buttons, build)
+    local now = game.clock()
+    local entry = kept[key]
+    if
+        entry == nil
+        or entry.changed ~= bagsChanged
+        or entry.count ~= #buttons
+        or entry.first ~= buttons[1]
+        or now - entry.at >= REFRESH
+        or now < entry.at
+    then
+        entry = { changed = bagsChanged, count = #buttons, first = buttons[1], at = now, value = build() }
+        kept[key] = entry
+    end
+    return entry.value
+end
+
+-- Forgets the kept answers: the bags changed.
+function module.bagsChanged()
+    bagsChanged = bagsChanged + 1
+end
+
+module:registerEvent("event", "BAG_UPDATE_DELAYED")
+
+function module:onEvent()
+    module.bagsChanged()
+end
+
 -- The positions of the slots of the carried bags among these buttons.
 local function positionsOf(buttons)
     local containers = WowVision.base.windows.containers
@@ -215,7 +255,12 @@ end
 local function lineNode(line)
     local containers = WowVision.base.windows.containers
     local button = line.button
-    local text = hints.lineText(line)
+    -- the line is kept between frames (remembered), and so is its sentence
+    local text = line.text
+    if text == nil then
+        text = hints.lineText(line)
+        line.text = text
+    end
     local function label()
         for _, pile in ipairs(line.piles) do
             local info = game.slotInfo(pile.bag, pile.slot)
@@ -233,13 +278,19 @@ function module.renderStop(builder)
     if not shown() then
         return
     end
-    local positions = positionsOf(game.bagButtons())
-    if #positions == 0 then
+    local buttons = game.bagButtons()
+    local result = remembered("stop", buttons, function()
+        local positions = positionsOf(buttons)
+        if #positions == 0 then
+            return false
+        end
+        return hints.compute(positions)
+    end)
+    if result == false then
         return
     end
     local nodes = WowVision.graph.nodes
     local ControlId = WowVision.graph.ControlId
-    local result = hints.compute(positions)
     builder:beginStop("auctionHints")
     builder:addItem(
         ControlId.structural("auctionHints:summary"),
@@ -260,18 +311,20 @@ function module.merchantSlots(buttons)
     if not shown() then
         return {}
     end
-    local positions = {}
-    for _, position in ipairs(positionsOf(buttons)) do
-        local info = game.slotInfo(position.bag, position.slot)
-        if not (info ~= nil and info.link ~= nil and game.isFavorite(info.link)) then
-            tinsert(positions, position)
+    return remembered("merchant", buttons, function()
+        local positions = {}
+        for _, position in ipairs(positionsOf(buttons)) do
+            local info = game.slotInfo(position.bag, position.slot)
+            if not (info ~= nil and info.link ~= nil and game.isFavorite(info.link)) then
+                tinsert(positions, position)
+            end
         end
-    end
-    local selected = {}
-    for _, line in ipairs(hints.compute(positions).merchant) do
-        tinsert(selected, line.button)
-    end
-    return selected
+        local selected = {}
+        for _, line in ipairs(hints.compute(positions).merchant) do
+            tinsert(selected, line.button)
+        end
+        return selected
+    end)
 end
 
 WowVision.bagLists.register({
@@ -303,7 +356,7 @@ end
 
 function module:sayStatus()
     if game.inCombat() then
-        WowVision:speak(L["The list is not available during combat."])
+        WowVision:notify(L["The list is not available during combat."])
         return
     end
     WowVision:speak(hints.statusText(hints.compute(allPositions()), game.time()))

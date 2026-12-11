@@ -137,8 +137,11 @@ function market.snapshot()
     local key, own = market.chooseHouse(data)
     local parsed, text
     if key ~= nil then
-        local house = data.houses[key]
-        parsed, text = house.lat, house.latS
+        -- the data is another addon's: a house that is not a table gives no price, not an error
+        local house = type(data.houses) == "table" and data.houses[key] or nil
+        if type(house) == "table" then
+            parsed, text = house.lat, house.latS
+        end
     else
         local region = data.region
         parsed = type(data.lat) == "table" and data.lat[region] or nil
