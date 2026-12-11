@@ -1,7 +1,7 @@
 -- Sharpie's Gear Judge (by SuperSharpie), the third-party addon that judges whether an item would improve your
--- character, for the item up for a group loot roll: one key says "Gold Band, upgrade of 4.2 percent, instead of
--- Old Ring", instead of the whole tooltip. Optional (OptionalDeps in the TOCs): without it this file stops here, so
--- there is no key. The Judge only draws its verdict on the game's own tooltips, which the keyboard does not reach
+-- character, for the item up for a group loot roll: the roll's own reading (Alt+Ctrl+Y) says "Gear Judge: upgrade
+-- of 4.2 percent, instead of Old Ring" before the tooltip, and two commands without a default key say the verdict
+-- alone. Optional (OptionalDeps in the TOCs): without it this file stops here, so there is neither. The Judge only draws its verdict on the game's own tooltips, which the keyboard does not reach
 -- during a roll; only its public interface is used here (SharpiesGearJudgeAPI, from its version 3.2.7).
 local loaded = WowVision.loadedAddons
 if loaded == nil or not (loaded["SharpiesGearJudge"] or loaded["sharpiesgearjudge"]) then
@@ -264,11 +264,31 @@ function module:sayAll()
     WowVision:speak(table.concat(lines, ". "))
 end
 
--- Alt+Ctrl+J, next to WowVision's roll keys (Alt+Ctrl+Y reads the tooltip, U, I and O answer).
+-- The verdict as part of the reading of the item up for a roll (Alt+Ctrl+Y), before its tooltip: what an addon adds
+-- to a game window is read with that window. Nothing while the module is switched off.
+function module:note(link)
+    if self.getEnabled ~= nil and not self:getEnabled() then
+        return nil
+    end
+    local result, reason = self:score(link)
+    if result == nil and reason == "NOT_CACHED" then
+        game.requestItem(link)
+    end
+    return L["Gear Judge"] .. ": " .. self:verdict(result, reason)
+end
+
+local notes = WowVision.base.windows.loot.rollNotes
+if notes ~= nil then
+    tinsert(notes, function(link)
+        return module:note(link)
+    end)
+end
+
+-- The verdict alone, without the tooltip: no default key (the player can give them one).
 module:registerBinding({
     type = "Function",
     key = "loot/gearJudge",
-    inputs = { "ALT-CTRL-J" },
+    inputs = {},
     label = L["Roll Gear Judge Verdict"],
     interruptSpeech = true,
     func = function()

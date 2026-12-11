@@ -102,9 +102,39 @@ testRunner:addSuite("GearJudge", {
         t:assertNotNil(other)
     end,
 
-    ["the keys are Alt+Ctrl+J for the first roll and none for all of them"] = function(t)
-        t:assertEqual(binding("loot/gearJudge").inputs[1], "ALT-CTRL-J")
+    ["neither command has a default key: the verdict is read with the roll's item"] = function(t)
+        t:assertEqual(#binding("loot/gearJudge").inputs, 0)
         t:assertEqual(#binding("loot/gearJudgeAll").inputs, 0)
+    end,
+
+    ["the roll's reading gets the verdict as a note, without the item's name"] = function(t)
+        withRolls(function(world, said)
+            t:assertEqual(#registered.notes, 1)
+            t:assertEqual(registered.notes[1](RING), "Gear Judge: upgrade of 4.2 percent, instead of Old Ring")
+            t:assertEqual(#said, 0)
+        end)
+    end,
+
+    ["the note says why there is no figure, and asks the game for an item it has not loaded"] = function(t)
+        withRolls(function(world, said)
+            world.result, world.reason = nil, "NOT_USABLE"
+            t:assertEqual(registered.notes[1](RING), "Gear Judge: your class cannot use it")
+            t:assertEqual(#world.requested, 0)
+            world.reason = "NOT_CACHED"
+            t:assertEqual(registered.notes[1](RING), "Gear Judge: the item is not loaded yet")
+            t:assertEqual(world.requested[1], RING)
+        end)
+    end,
+
+    ["a switched off module adds no note"] = function(t)
+        withRolls(function(world, said)
+            module.getEnabled = function()
+                return false
+            end
+            local note = registered.notes[1](RING)
+            module.getEnabled = nil
+            t:assertNil(note)
+        end)
     end,
 
     ["the key says the item and the upgrade it is"] = function(t)

@@ -40,14 +40,16 @@ Entzauberwürfe werden mit diesen Tasten nicht angeboten.
 
 ### Sharpie's Gear Judge beim Würfeln
 
-Ist das Addon Sharpie's Gear Judge installiert (Version 3.2.7 oder neuer; WoW: Forever, Classic Era und The Burning Crusade), hat WowVision eine weitere Würfeltaste. Ohne dieses Addon gibt es die Taste nicht.
+Ist das Addon Sharpie's Gear Judge installiert (Version 3.2.7 oder neuer; WoW: Forever, Classic Era und The Burning Crusade), sagt Alt+Strg+Y das Urteil von Gear Judge vor dem Tooltip, zum Beispiel „Gear Judge: Aufwertung um 4,2 Prozent, anstelle von Old Ring“, oder dass deine Klasse den Gegenstand nicht benutzen kann. Ohne dieses Addon ändert sich nichts. Das Modul Gear Judge lässt sich im WowVision-Menü abschalten, unter Fenster, Beute.
+
+Zwei weitere Befehle sagen nur das Urteil, mit dem Namen des Gegenstands und ohne den Tooltip. Sie haben keine Taste; im Fenster für die Tastenbelegung kannst du ihnen eine geben.
 
 | Taste | Name der Belegung | Wirkung |
 |-----|--------------|--------------|
-| Alt+Strg+J | Gear-Judge-Urteil zur Beute (Roll Gear Judge Verdict) | Sagt, was Gear Judge vom Gegenstand hält, um den gewürfelt wird, zum Beispiel „Gold Band, Aufwertung um 4,2 Prozent, anstelle von Old Ring“, oder dass deine Klasse ihn nicht benutzen kann. |
+| Unbelegt | Gear-Judge-Urteil zur Beute (Roll Gear Judge Verdict) | Sagt, was Gear Judge vom Gegenstand hält, um den gewürfelt wird, zum Beispiel „Gold Band, Aufwertung um 4,2 Prozent, anstelle von Old Ring“. |
 | Unbelegt | Gear-Judge-Urteile zu allen Beutestücken (All Rolls Gear Judge Verdicts) | Dasselbe für jedes offene Würfelfenster, nummeriert. |
 
-Das Urteil stammt von Gear Judge selbst, für die Spezialisierung, nach der es dich bewertet. Der Prozentwert sagt, um wie viel besser oder schlechter dein ganzer Charakter wird. Nach einem Gegenstand, den das Spiel noch nicht geladen hat, wird etwa zwei Sekunden lang erneut gefragt, nach „Der Gegenstand wird geladen.“.
+Das Urteil stammt von Gear Judge selbst, für die Spezialisierung, nach der es dich bewertet. Der Prozentwert sagt, um wie viel besser oder schlechter dein ganzer Charakter wird. Bei den beiden Befehlen wird nach einem Gegenstand, den das Spiel noch nicht geladen hat, etwa zwei Sekunden lang erneut gefragt, nach „Der Gegenstand wird geladen.“.
 
 ## Handel
 

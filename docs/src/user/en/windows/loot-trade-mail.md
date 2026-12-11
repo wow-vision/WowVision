@@ -40,14 +40,16 @@ Disenchant rolls are not offered with these keys.
 
 ### Sharpie's Gear Judge on a roll
 
-With the addon Sharpie's Gear Judge installed (version 3.2.7 or later; WoW: Forever, Classic Era and The Burning Crusade), WowVision has one more roll key. Without that addon the key does not exist.
+With the addon Sharpie's Gear Judge installed (version 3.2.7 or later; WoW: Forever, Classic Era and The Burning Crusade), Alt+Ctrl+Y says Gear Judge's verdict before the tooltip: for example "Gear Judge: upgrade of 4.2 percent, instead of Old Ring", or that your class cannot use it. Without that addon nothing changes. The Gear Judge module can be turned off in the WowVision menu, under Windows, Loot.
+
+Two more commands say the verdict alone, with the item's name and without the tooltip. They have no key; give them one in the key bindings window if you want them.
 
 | Key | Binding name | What it does |
 |-----|--------------|--------------|
-| Alt+Ctrl+J | Roll Gear Judge Verdict | Says what Gear Judge thinks of the item up for a roll: for example "Gold Band, upgrade of 4.2 percent, instead of Old Ring", or that your class cannot use it. |
+| Unbound | Roll Gear Judge Verdict | Says what Gear Judge thinks of the item up for a roll: for example "Gold Band, upgrade of 4.2 percent, instead of Old Ring". |
 | Unbound | All Rolls Gear Judge Verdicts | The same for every open roll window, numbered. |
 
-The verdict is Gear Judge's own, for the specialisation it judges you for. The percentage says how much better or worse your whole character gets. An item the game has not loaded yet is asked for again for about two seconds, after "The item is loading.".
+The verdict is Gear Judge's own, for the specialisation it judges you for. The percentage says how much better or worse your whole character gets. With the two commands, an item the game has not loaded yet is asked for again for about two seconds, after "The item is loading.".
 
 ## Trade
 

@@ -2835,6 +2835,9 @@ do
             return stub
         end
         WowVision.base = { windows = { loot = stubModule() } }
+        -- the loot module's notes for the reading of a roll's item, where the Judge adds its verdict
+        registered.notes = {}
+        WowVision.base.windows.loot.rollNotes = registered.notes
         WowVision.loadedAddons = loaded
         loadAddonFile("core/windows/gearJudge.lua")
         local module = WowVision.base.windows.loot.gearJudge
