@@ -112,6 +112,7 @@ Einzelheiten zum Questlog pro Version stehen auf der Seite [Quests](../world/que
 | Gildenbank | Nein | Nein | Nein | Nein | Ja |
 | Auktionshaus | Nein | Ja (mit Preisdatenbank und Komplett-Scan) | Ja | Ja (mit Preisdatenbank und Komplett-Scan) | Ja (mit Preisdatenbank und Komplett-Scan) |
 | Verkaufshinweise in den Taschen (mit dem Addon Life on Azeroth Market) | Nein | Nein | Nein | Nein | Ja |
+| Schadensmesser (mit dem Addon Details) | Nein | Nein | Nein | Nein | Ja, wenn Details installiert ist |
 
 Siehe [Sammlungen und Vermächtnis](../windows/collections.md), [Gruppensuche](../windows/group-finder.md) und [Auktionshaus](../windows/auction-house.md).
 
