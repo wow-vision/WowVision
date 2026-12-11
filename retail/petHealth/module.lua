@@ -116,7 +116,13 @@ function module:sayHealth(automatic)
         explain(L["Pet health unavailable here"])
         return
     end
-    WowVision:speak(PetHealth.readout(L["Pet"], value, L["percent"]))
+    local text = PetHealth.readout(L["Pet"], value, L["percent"])
+    if automatic then
+        -- said by itself: a message of the addon, which the chat can echo
+        WowVision:notify(text)
+    else
+        WowVision:speak(text)
+    end
 end
 
 -- Wiring ------------------------------------------------------------------------
@@ -130,7 +136,7 @@ function module:onEvent(event)
     if event == "UNIT_HEALTH" then
         local dead = answer(UnitIsDeadOrGhost, "pet") == true
         if PetHealth.onHealth(self.state, dead) and self.settings.automatic then
-            WowVision:speak(L["Pet dead"])
+            WowVision:notify(L["Pet dead"])
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if self.settings.automatic and PetHealth.combatEnded(self.state, GetTime()) then
