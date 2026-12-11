@@ -1,4 +1,4 @@
--- The screens: what Shift+F2 opens (the step now, the arrow, the guide, RestedXP's menu and settings) and the screen
+-- The screens: what Shift+F8 opens (the step now, the arrow, the guide, RestedXP's menu and settings) and the screen
 -- a menu of RestedXP's gets when it is shown. They are WowVision graph screens: a render function that declares the
 -- controls from RestedXP's live data each time, and WowVision speaks them and routes the keys. See WowVision's
 -- docs/src/developer/graph-ui.md.
@@ -1154,7 +1154,7 @@ function Screens.openImport()
     end
 end
 
--- Shift+F2: opens the main screen, or closes it when it is open.
+-- Shift+F8: opens the main screen, or closes it when it is open.
 function Screens.toggleMain()
     if Game.isOpen(MAIN) then
         Game.close(MAIN)

@@ -205,13 +205,12 @@ See [Group Finder](../windows/group-finder.md).
 
 | Action | Default key | Notes |
 |---|---|---|
-| RestedXP Menu | Shift+F2 | WoW: Forever, with RestedXP |
-| Say the RestedXP Step | Alt+F2 | |
-| Say Where the RestedXP Arrow Points | Ctrl+F2 | |
-| Sound Beacon Toward the RestedXP Arrow | Ctrl+Shift+F2 | |
-| WowVision Route to the RestedXP Arrow | Alt+Shift+F2 | |
-| Right-Click Menu of RestedXP (Guides) | Alt+Ctrl+F2 | |
-| Stop Guiding to the RestedXP Arrow, Skip, Next and Previous RestedXP Step | Unbound | |
+| RestedXP Menu | Shift+F8 | WoW: Forever, with RestedXP |
+| Say the RestedXP Step | Alt+F8 | |
+| Say Where the RestedXP Arrow Points | Alt+Ctrl+F8 | |
+| Sound Beacon Toward the RestedXP Arrow | Ctrl+Shift+F8 | |
+| WowVision Route to the RestedXP Arrow | Alt+Shift+F8 | |
+| Right-Click Menu of RestedXP (Guides), Stop Guiding to the RestedXP Arrow, Skip, Next and Previous RestedXP Step | Unbound | |
 
 See [RestedXP](../windows/restedxp.md).
 

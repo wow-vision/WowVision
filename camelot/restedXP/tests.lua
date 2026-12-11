@@ -72,15 +72,22 @@ testRunner:addSuite("RestedXP", {
         t:assertNotNil(harness.loadOther({ rxpguides = true }))
     end,
 
-    ["the keys are on Shift, Alt and Ctrl+F2, four actions without a key"] = function(t)
+    ["the keys are on F8 with Shift, Alt and Ctrl, five actions without a key, none on plain Ctrl+F8"] = function(t)
         t:assertEqual(#registered.bindings, 10)
-        t:assertEqual(binding("restedxp/menu").inputs[1], "SHIFT-F2")
-        t:assertEqual(binding("restedxp/guides").inputs[1], "ALT-CTRL-F2")
-        t:assertEqual(binding("restedxp/step").inputs[1], "ALT-F2")
-        t:assertEqual(binding("restedxp/arrow").inputs[1], "CTRL-F2")
-        t:assertEqual(binding("restedxp/beacon").inputs[1], "CTRL-SHIFT-F2")
-        t:assertEqual(binding("restedxp/route").inputs[1], "ALT-SHIFT-F2")
+        t:assertEqual(binding("restedxp/menu").inputs[1], "SHIFT-F8")
+        t:assertTrue(binding("restedxp/menu").opensWindow)
+        t:assertEqual(#binding("restedxp/guides").inputs, 0)
+        t:assertEqual(binding("restedxp/step").inputs[1], "ALT-F8")
+        t:assertEqual(binding("restedxp/arrow").inputs[1], "ALT-CTRL-F8")
+        t:assertEqual(binding("restedxp/beacon").inputs[1], "CTRL-SHIFT-F8")
+        t:assertEqual(binding("restedxp/route").inputs[1], "ALT-SHIFT-F8")
         t:assertEqual(#binding("restedxp/skip").inputs, 0)
+        for _, info in ipairs(registered.bindings) do
+            for _, input in ipairs(info.inputs) do
+                -- the game's stance and shapeshift buttons are on Ctrl with the F keys, and Shift+F2 and F3 stay free
+                t:assertTrue(input ~= "CTRL-F8" and input:find("F2", 1, true) == nil and input:find("F3", 1, true) == nil)
+            end
+        end
     end,
 
     ["the settings default to announcing steps and recalculating"] = function(t)
@@ -219,6 +226,50 @@ testRunner:addSuite("RestedXP", {
         t:assertTrue(Guidance.follow(maps, { wx = 11, wy = 0, instance = 0 }, Guidance.smallMove))
         t:assertTrue(Guidance.follow(maps, { wx = 11, wy = 0, instance = 1 }, Guidance.smallMove))
         t:assertEqual(#maps.calls, 3)
+        resetGuidance()
+    end,
+
+    ["the arrow's own new guidance is led like a chain's leg, so it closes no window"] = function(t)
+        resetGuidance()
+        local maps = fakeMaps()
+        local during = {}
+        maps.chainLeg = false
+        function maps:leadingChain(start)
+            self.chainLeg = true
+            local result = start()
+            self.chainLeg = false
+            return result
+        end
+        local direct = maps.directTo
+        function maps:directTo(...)
+            tinsert(during, self.chainLeg)
+            return direct(self, ...)
+        end
+        Guidance.start(maps, { wx = 0, wy = 0, instance = 0 }, "beacon")
+        t:assertTrue(Guidance.follow(maps, { wx = 50, wy = 0, instance = 0 }))
+        -- the player's own start is not a chain's leg; the follower's is
+        t:assertFalse(during[1])
+        t:assertTrue(during[2])
+        t:assertEqual(Guidance.following, "beacon")
+        resetGuidance()
+    end,
+
+    ["guidance the player starts another way ends the following; the arrow's own and a chain's leg do not"] = function(t)
+        resetGuidance()
+        local maps = fakeMaps()
+        Guidance.start(maps, { wx = 0, wy = 0, instance = 0 }, "route")
+        Guidance.starting = true
+        t:assertFalse(Guidance.otherGuidanceStarts(maps))
+        Guidance.starting = false
+        maps.chainLeg = true
+        t:assertFalse(Guidance.otherGuidanceStarts(maps))
+        maps.chainLeg = false
+        t:assertEqual(Guidance.following, "route")
+        t:assertTrue(Guidance.otherGuidanceStarts(maps))
+        t:assertNil(Guidance.following)
+        t:assertNil(Guidance.lastPoint)
+        t:assertFalse(Guidance.otherGuidanceStarts(maps))
+        t:assertFalse(Guidance.starting)
         resetGuidance()
     end,
 

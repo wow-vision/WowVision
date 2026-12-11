@@ -8,12 +8,12 @@ RestedXP's window, arrow and menus are drawn for the mouse and the eyes. WowVisi
 
 | Action | Default key | What it does |
 |---|---|---|
-| RestedXP Menu | Shift+F2 | Opens or closes the RestedXP screen |
-| Say the RestedXP Step | Alt+F2 | Says the current step |
-| Say Where the RestedXP Arrow Points | Ctrl+F2 | Direction as a clock position, side and distance |
-| Sound Beacon Toward the RestedXP Arrow | Ctrl+Shift+F2 | A sound beacon to the arrow's destination; again stops it |
-| WowVision Route to the RestedXP Arrow | Alt+Shift+F2 | A WowVision route there; again stops it |
-| Right-Click Menu of RestedXP (Guides) | Alt+Ctrl+F2 | RestedXP's right-click menu |
+| RestedXP Menu | Shift+F8 | Opens or closes the RestedXP screen |
+| Say the RestedXP Step | Alt+F8 | Says the current step |
+| Say Where the RestedXP Arrow Points | Alt+Ctrl+F8 | Direction as a clock position, side and distance |
+| Sound Beacon Toward the RestedXP Arrow | Ctrl+Shift+F8 | A sound beacon to the arrow's destination; again stops it |
+| WowVision Route to the RestedXP Arrow | Alt+Shift+F8 | A WowVision route there; again stops it |
+| Right-Click Menu of RestedXP (Guides) | Unbound | RestedXP's right-click menu. It is also in the RestedXP screen |
 | Stop Guiding, Skip, Next and Previous Step | Unbound | Set them in the keybinding window |
 
 /wv rxp opens the screen; /wv rxp step, arrow, beacon, route and stop do the same as the keys.

@@ -30,7 +30,15 @@ function Game.facing()
         return nil
     end
     local ok, value = pcall(GetPlayerFacing)
-    if ok and type(value) == "number" then
+    if not ok then
+        return nil
+    end
+    -- the game can hide the facing (a secret value): no arithmetic on it, so it counts as not said
+    local wowVision = rawget(_G, "WowVision")
+    if wowVision ~= nil and wowVision.secrets ~= nil and wowVision.secrets.isSecret(value) then
+        return nil
+    end
+    if type(value) == "number" then
         return value
     end
     return nil
@@ -73,6 +81,20 @@ function Game.speak(text)
         wowVision:speak(text)
     else
         print(text)
+    end
+end
+
+-- A message said by itself (a new step, the arrow's new destination, the importer's news) or a refusal, which the
+-- chat can echo; a reading asked for goes through Game.speak.
+function Game.notify(text)
+    if text == nil or text == "" then
+        return
+    end
+    local wowVision = rawget(_G, "WowVision")
+    if wowVision ~= nil and wowVision.notify ~= nil then
+        wowVision:notify(text)
+    else
+        Game.speak(text)
     end
 end
 

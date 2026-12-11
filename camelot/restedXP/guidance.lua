@@ -73,6 +73,8 @@ function Guidance.start(maps, arrow, mode)
     end
     local destination = Guidance.destination(arrow)
     local ok, result
+    -- (starting: this guidance is the arrow's own, so it does not end the following; see module.lua's hook)
+    Guidance.starting = true
     if mode == "route" and maps.goToDestination ~= nil then
         ok, result = pcall(maps.goToDestination, maps, destination, false)
     elseif maps.directTo ~= nil then
@@ -80,8 +82,10 @@ function Guidance.start(maps, arrow, mode)
     elseif maps.beaconTo ~= nil then
         ok, result = pcall(maps.beaconTo, maps, destination.x, destination.y, destination.n)
     else
+        Guidance.starting = false
         return false, L["WowVision's navigation is not available."]
     end
+    Guidance.starting = false
     if not ok then
         return false, tostring(result)
     end
@@ -119,5 +123,27 @@ function Guidance.follow(maps, arrow, tolerance)
     end
     -- Asked once per destination: a start that fails is not tried again every moment.
     Guidance.lastPoint = point
+    -- The player did not ask for this one: it is led like the leg of a chain (maps:leadingChain), so the windows
+    -- that are open (a vendor, a quest giver) stay open. Guidance the player starts closes them, as a setting says.
+    if type(maps.leadingChain) == "function" then
+        return maps:leadingChain(function()
+            return (Guidance.start(maps, arrow, mode))
+        end) == true
+    end
     return (Guidance.start(maps, arrow, mode))
+end
+
+-- Guidance of WowVision's started (maps:guidanceStarts, hooked in module.lua). When it is not the arrow's own (the
+-- player picked another destination, set a beacon, started a chain), the arrow is no longer followed: the route the
+-- player asked for is not replaced when RestedXP moves its arrow.
+function Guidance.otherGuidanceStarts(maps)
+    if Guidance.starting or (maps ~= nil and maps.chainLeg) then
+        return false
+    end
+    if Guidance.following == nil then
+        return false
+    end
+    Guidance.following = nil
+    Guidance.lastPoint = nil
+    return true
 end

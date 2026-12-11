@@ -69,7 +69,7 @@ ns.settings = module.settings
 local function withRxp(action)
     local rxp = Game.rxp()
     if rxp == nil then
-        Game.speak(L["RestedXP is not loaded."])
+        Game.notify(L["RestedXP is not loaded."])
         return
     end
     return action(rxp)
@@ -100,14 +100,16 @@ function ns.toggleGuidance(mode)
     withRxp(function(rxp)
         local maps = Game.maps()
         if Guidance.following == mode then
-            Guidance.stop(maps)
-            Game.speak(L["Guidance stopped."])
+            -- WowVision's own cancel says that the beacon stopped: said here only when it had nothing to cancel
+            if not Guidance.stop(maps) then
+                Game.notify(L["Guidance stopped."])
+            end
             return
         end
         local arrow = Source.arrow(rxp, Game.hbd(), Game.facing())
         local ok, why = Guidance.start(maps, arrow, mode)
         if not ok then
-            Game.speak(why)
+            Game.notify(why)
         end
     end)
 end
@@ -118,15 +120,15 @@ function ns.guideMenu()
     withRxp(function(rxp)
         local list = Source.menu(rxp)
         if list == nil then
-            Game.speak(L["RestedXP has no menu to show."])
+            Game.notify(L["RestedXP has no menu to show."])
             return
         end
         if Game.isOpen(Screens.MAIN) then
-            Game.speak(L["The RestedXP menu is in the main screen."])
+            Game.notify(L["The RestedXP menu is in the main screen."])
             return
         end
         if Game.inCombat() then
-            Game.speak(L["Not available in combat."])
+            Game.notify(L["Not available in combat."])
             return
         end
         Screens.openMenu(list)
@@ -136,14 +138,14 @@ end
 function ns.stopGuidance()
     local maps = Game.maps()
     if not Guidance.stop(maps) then
-        Game.speak(L["Guidance stopped."])
+        Game.notify(L["Guidance stopped."])
     end
 end
 
 function ns.skipStep()
     withRxp(function(rxp)
         if Source.skipActive(rxp) == 0 then
-            Game.speak(L["Nothing to skip."])
+            Game.notify(L["Nothing to skip."])
         end
     end)
 end
@@ -192,7 +194,7 @@ local function announceStep()
         return
     end
     lastText, lastTime = text, now
-    Game.speak(text)
+    Game.notify(text)
 end
 ns.announceStep = announceStep
 
@@ -208,12 +210,18 @@ end
 
 -- --------------------------------------------------------------------- keys
 
+-- RestedXP's guide window and its arrow are always on screen, so there is no opening to follow and they have keys,
+-- all on F8: Shift the screen, Alt the step, Alt+Ctrl the arrow, Ctrl+Shift the beacon, Alt+Shift the route. Plain
+-- Ctrl+F8 is left to the game (its stance and shapeshift buttons are on Ctrl with the F keys). RestedXP's right-click
+-- menu has no key of its own: it is in the screen.
 ns.bindings = {
     {
         type = "Function",
         key = "restedxp/menu",
         label = "RestedXP Menu",
-        inputs = { "SHIFT-F2" },
+        -- the key opens a WowVision window: in combat it takes the menu keys with it (graph/combatKeys.lua)
+        opensWindow = true,
+        inputs = { "SHIFT-F8" },
         interruptSpeech = true,
         func = function()
             Screens.toggleMain()
@@ -223,7 +231,8 @@ ns.bindings = {
         type = "Function",
         key = "restedxp/guides",
         label = "Right-Click Menu of RestedXP (Guides)",
-        inputs = { "ALT-CTRL-F2" },
+        opensWindow = true,
+        inputs = {},
         interruptSpeech = true,
         func = function()
             ns.guideMenu()
@@ -233,7 +242,7 @@ ns.bindings = {
         type = "Function",
         key = "restedxp/step",
         label = "Say the RestedXP Step",
-        inputs = { "ALT-F2" },
+        inputs = { "ALT-F8" },
         interruptSpeech = true,
         func = function()
             ns.sayStep()
@@ -243,7 +252,7 @@ ns.bindings = {
         type = "Function",
         key = "restedxp/arrow",
         label = "Say Where the RestedXP Arrow Points",
-        inputs = { "CTRL-F2" },
+        inputs = { "ALT-CTRL-F8" },
         interruptSpeech = true,
         func = function()
             ns.sayArrow()
@@ -253,7 +262,7 @@ ns.bindings = {
         type = "Function",
         key = "restedxp/beacon",
         label = "Sound Beacon Toward the RestedXP Arrow",
-        inputs = { "CTRL-SHIFT-F2" },
+        inputs = { "CTRL-SHIFT-F8" },
         interruptSpeech = true,
         func = function()
             ns.toggleGuidance("beacon")
@@ -263,7 +272,7 @@ ns.bindings = {
         type = "Function",
         key = "restedxp/route",
         label = "WowVision Route to the RestedXP Arrow",
-        inputs = { "ALT-SHIFT-F2" },
+        inputs = { "ALT-SHIFT-F8" },
         interruptSpeech = true,
         func = function()
             ns.toggleGuidance("route")
@@ -350,7 +359,7 @@ function ns.hookImport(rxp)
         return false
     end
     local hooked = Import.hook(rxp, function(text)
-        Game.speak(text)
+        Game.notify(text)
     end)
     if hooked then
         ns.importHooked = true
@@ -380,7 +389,8 @@ function ns.hookSteps()
     return true
 end
 
--- WowVision's own "cancel navigation" (Shift+F12) also ends the following of the arrow.
+-- WowVision's own "cancel navigation" (Shift+F12) also ends the following of the arrow, and so does any guidance
+-- the player starts another way (a destination of F10, a beacon, a chain): see Guidance.otherGuidanceStarts.
 function ns.hookCancel()
     local maps = Game.maps()
     if maps == nil or ns.cancelHooked or type(maps.cancelNavigation) ~= "function" then
@@ -390,6 +400,11 @@ function ns.hookCancel()
         Guidance.following = nil
         Guidance.lastPoint = nil
     end)
+    if type(maps.guidanceStarts) == "function" then
+        hooksecurefunc(maps, "guidanceStarts", function(self)
+            Guidance.otherGuidanceStarts(self)
+        end)
+    end
     ns.cancelHooked = true
     return true
 end
@@ -426,7 +441,7 @@ function ns.follow()
         lastDestination = point
     elseif Guidance.moved(lastDestination, point, tolerance) then
         -- (only here, so that small drifts add up against what was last said)
-        Game.speak(Text.arrow(arrow))
+        Game.notify(Text.arrow(arrow))
         lastDestination = point
     end
 end
