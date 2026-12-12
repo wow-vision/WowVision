@@ -78,6 +78,8 @@ Was du zur Installation wissen solltest:
 
 Das Tool findet die Spielversion selbst heraus. Weicht sie von der in der Einrichtung gespeicherten Version ab, schaltet es um und sagt "Spielversion erkannt" mit dem Namen. Bei einem Client, für den es keine Einrichtung hat (zum Beispiel Mists of Pandaria oder Wrath), hörst du "Diese Spielversion wird noch nicht unterstützt." und die Versionsnummer. Rät es falsch, stelle sie mit Spieltyp auswählen im Menü von Hand ein. Zur Wahl stehen Cataclysm, Classic Ära, Burning Crusade, Retail und WoW Forever. Ein von Hand gewählter Spieltyp bleibt fest. Spieltyp automatisch erkennen, ein Eintrag in derselben Liste, schaltet wieder auf automatisch zurück.
 
+Auch der Spieltyp, den du bei der Einrichtung beim ersten Start wählst, gilt als von Hand gewählt: Er bleibt fest, und das Tool sucht nicht nach einer anderen Spielversion. Solange du nur diese Version spielst, ist das in Ordnung. Startest du später eine andere Spielversion, sucht das Tool weiter nach den Bildschirmen der festen Version und sagt "Unbekannter Bildschirm". Schalte dann auf die automatische Erkennung um: Geh im Menü des Tools auf Spieltyp auswählen, drücke Pfeil rechts, geh auf Spieltyp automatisch erkennen, den letzten Eintrag, und drücke Eingabe. Du hörst "Spieltyp wird jetzt automatisch erkannt." Kommst du nicht in das Menü, sieh unter [Fehlerbehebung](#fehlerbehebung) nach.
+
 Wenn du die Sprache, die Region oder den Spieltyp später änderst, startet sich das Tool selbst neu ("ausgewählt. Wird neu gestartet. Bitte warte."), du hörst also die Version noch einmal. Beim Ändern der Stimme passiert das nicht.
 
 Tipps für den Forever-Client:
@@ -248,7 +250,7 @@ Die Dateien des Tools liegen im Ordner WoW Login Tool. Es sind kleine Textdateie
 
 | Datei | Was sie enthält |
 |---|---|
-| data\settings.ini | Deine Einrichtung: Spieltyp (und ob du ihn von Hand gewählt hast), Stimme, Sprache, Region, Ausgabegerät. Lösche diese Datei bei geschlossenem Tool, um die Einrichtung beim ersten Start noch einmal zu durchlaufen. |
+| data\settings.ini | Deine Einrichtung: Spieltyp (und ob er fest ist), Stimme, Sprache, Region, Ausgabegerät. Die Zeile gGametypePin=1 heißt, dass der Spieltyp fest ist; bei gGametypePin=0 erkennt das Tool ihn selbst. Lösche diese Datei bei geschlossenem Tool, um die Einrichtung beim ersten Start noch einmal zu durchlaufen. Der Spieltyp, den du dort wählst, ist dann wieder fest. |
 | data\forever.ini | Forever-Optionen: voice= (Nummer der Windows-Stimme, ab 0 gezählt), rate= (-10 bis 10, 0 ist normal), volume= (0 bis 100), repeatecho= (1 oder 0), echo= (1 lässt das Tool jedes Element sprechen, zum Fehlersuchen), wheelnext=up (dreht die Richtung der Mausradschritte um, wenn die Liste des Spiels in die andere Richtung scrollt). Ohne eine voice-Zeile bekommt Forever die Stimme, die du im Tool gewählt hast. |
 | log.txt | Das Protokoll des aktuellen Durchlaufs. Die letzten fünf Durchläufe werden als log-1.txt bis log-5.txt aufbewahrt. |
 
@@ -283,6 +285,7 @@ Die vollständige Liste der Fenster, Tasten und Befehle, die WowVision Sku über
 |---|---|
 | Das Tool bleibt im Pausen Modus und sagt nichts, wenn das Spiel offen ist | Das Tool arbeitet nur, solange das Spielfenster den Fokus hat, und erst, nachdem es das Spielfenster erkannt hat. Klicke in das Spielfenster. Auf manchen Rechnern klappt es besser, zuerst das Spiel und dann das Tool zu starten. Hilft nichts, starte das Tool und das Spiel neu. |
 | "Unbekannter Bildschirm. Schließe den Dialog im Spiel und drücke dann zweimal Alt F1." | Das Spiel zeigt einen Bildschirm, den das Tool nicht kennt, oft das Spielmenü oder einen Dialog. Schließe ihn (Esc), dann drücke zweimal Alt+F1. |
+| "Unbekannter Bildschirm" auf jedem Bildschirm, oder das Tool nennt eine Spielversion, die du gar nicht spielst, zum Beispiel "Login Modus für: Burning Crusade" auf WoW: Forever | Der Spieltyp des Tools ist auf eine andere Spielversion festgelegt. Die Wahl bei der Einrichtung beim ersten Start legt ihn fest. Beende das Tool mit Alt+Esc. Öffne die Datei data\settings.ini im Ordner des Tools, ändere die Zeile gGametypePin=1 in gGametypePin=0, speichere die Datei und starte das Tool wieder. Bei geöffnetem Spiel findet es die Spielversion dann selbst und sagt "Spielversion erkannt" mit dem Namen. |
 | "Die Texturen für die Bildschirmerkennung fehlen im Spielordner" | Kopiere die fünf Texturordner noch einmal (siehe "Beschaffen und installieren"). |
 | Das Tool erkennt keinen Bildschirm | Schalte das Discord-Overlay im Spiel aus (Benutzereinstellungen, Spiel-Overlay; englisch: User Settings, Game Overlay). Blende das Nvidia-Overlay mit Alt+R aus. Setze HDR, hohen Kontrast, Helligkeit und Farbfilter in Windows und im Spiel zurück. |
 | "Das Spiel startet. Bitte warten." sehr lange | Das Spiel lädt noch. Das Tool sagt erst nach etwa 12 Sekunden ohne Erkennung "Unbekannter Bildschirm". |

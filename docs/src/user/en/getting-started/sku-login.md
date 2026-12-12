@@ -76,6 +76,8 @@ Things to know about the install:
 
 The tool works out the game version itself. When that differs from the version saved in its setup, it switches and says "game version detected" with the name. For a client it has no setup for (for example Mists of Pandaria or Wrath) you hear "This game version is not supported yet." and the version number. If it guesses wrong, use Select game type in the menu to set it by hand. The choices are Cataclysm, Classic Era, Burning Crusade, Retail and WoW Forever. A hand-picked game type stays fixed. Detect game type automatically, an entry in the same list, switches back to automatic.
 
+The game type you choose in the first-start setup counts as picked by hand too: it stays fixed, and the tool does not look for another game version. That is fine while you play only that version. If you later start a different game version, the tool keeps looking for the screens of the fixed one and says "Unknown screen". To stop that, switch to automatic detection: in the tool's menu go to Select game type, press Right, move to Detect game type automatically, the last entry, and press Enter. You hear "Game type is detected automatically now." If you cannot get into the menu, see [Troubleshooting](#troubleshooting).
+
 Changing the language, the region or the game type later makes the tool restart itself ("selected. Restarting script to apply. Please wait."), so you hear the version again. Changing the voice does not.
 
 Tips for the Forever client:
@@ -246,7 +248,7 @@ The tool's files are in the WoW Login Tool folder. They are small text files. Ed
 
 | File | What it holds |
 |---|---|
-| data\settings.ini | Your setup: game type (and whether you picked it by hand), voice, language, region, output device. Delete this file, with the tool closed, to run the first-start setup again. |
+| data\settings.ini | Your setup: game type (and whether it is fixed), voice, language, region, output device. The line gGametypePin=1 means the game type is fixed; gGametypePin=0 means the tool detects it. Delete this file, with the tool closed, to run the first-start setup again. The game type you choose there is fixed again. |
 | data\forever.ini | Forever options: voice= (number of the Windows voice, counting from 0), rate= (-10 to 10, 0 is normal), volume= (0 to 100), repeatecho= (1 or 0), echo= (1 makes the tool speak every item, for debugging), wheelnext=up (turns the direction of the mouse wheel steps around if the game's list scrolls the other way). Without a voice line, Forever gets the voice you chose in the tool. |
 | log.txt | The log of the current run. The last five runs are kept as log-1.txt to log-5.txt. |
 
@@ -281,6 +283,7 @@ The full list of windows, keys and commands that WowVision leaves to Sku is in [
 |---|---|
 | The tool stays in Pause mode and says nothing when the game is open | The tool only works while the game window has the focus, and only after it has recognised the game window. Click into the game window. On some computers it works better to start the game first and the tool second. If nothing helps, restart the tool and the game. |
 | "Unknown screen. Close the dialog in the game, then press Alt F1 twice." | The game shows a screen the tool does not know, often the game menu or a dialog. Close it (Escape), then press Alt+F1 twice. |
+| "Unknown screen" on every screen, or the tool names a game version you are not playing, for example "Login mode for Burning Crusade" on WoW: Forever | The tool's game type is fixed to another game version. The choice in the first-start setup fixes it. Quit the tool with Alt+Escape. Open the file data\settings.ini in the tool folder, change the line gGametypePin=1 to gGametypePin=0, save the file, and start the tool again. With the game open, it then finds the game version itself and says "game version detected" with the name. |
 | "The screen recognition textures are missing from the game folder" | Copy the five texture folders again (see "Getting and installing it"). |
 | The tool does not recognise any screen | Turn off the Discord in-game overlay (User Settings, Game Overlay). Hide the Nvidia overlay with Alt+R. Reset HDR, high contrast, brightness and colour filters in Windows and in the game. |
 | "The game is starting. Please wait." for a long time | The game is still loading. The tool only says "Unknown screen" after about 12 seconds without recognising anything. |
