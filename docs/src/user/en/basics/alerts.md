@@ -71,6 +71,8 @@ Menu paths read from the first level of the WowVision menu. The state in bracket
 | Combat Started Alert | UI, Combat | You enter combat. | TTS "combat started" |
 | Combat Ended Alert | UI, Combat | You leave combat. | TTS "combat ended" |
 | Enemy Count Alert | UI, Combat | The number of enemies in the fight changes. Needs enemy nameplates switched on in the game: if they are off when combat starts, WowVision says "Turn on enemy nameplates to count enemies" once per session. See [Combat](../world/combat.md). | TTS (the number), Voice Alert (off; recorded numbers) |
+| Target Without Aggro | UI, Combat, Aggro | You switch in a fight to an enemy whose aggro you do not have. Plays before the target is announced and in place of the Target in Combat Sound. Off by default. See [Combat](../world/combat.md#aggro). | Sound Alert (a loud sound) |
+| Aggro Lost Alert | UI, Combat, Aggro | An enemy in the fight whose aggro you held turns to someone else. Off by default. See [Combat](../world/combat.md#aggro). | Sound Alert (a warning sound), TTS ("aggro lost") |
 
 ### Navigation
 

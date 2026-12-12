@@ -147,6 +147,8 @@ Zielwechsel (Target Change) ist die oben beschriebene Ansage.
 | Schlachtzugmarkierung bei festem Ziel ansagen | An | Stellt die Schlachtzugmarkierung vor die Beschreibung des Ziels |
 | Ziel-im-Kampf-Sound | An | Spielt den Ton, wenn das neue Ziel im Kampf mit dir oder deiner Gruppe ist, auch wenn nur deine Gruppe es bekämpft und du noch nicht mitkämpfst; mit seiner Einstellung Sound kannst du einen anderen Ton wählen |
 
+Für Tanks gibt es unter Benutzeroberfläche, Kampf, Aggro den Alarm Ziel ohne Aggro: Wechselst du im Kampf auf einen Gegner, dessen Aggro du nicht hast, spielt er vor allem anderen einen lauten Ton, statt des Ziel-im-Kampf-Sounds. Siehe [Kampf](combat.md#aggro).
+
 (Classic Era, The Burning Crusade und Mists of Pandaria) Die Lebensüberwachung (Health Monitor) liest die Gesundheit deines Ziels in Fünf-Prozent-Schritten vor, wenn sie sinkt (oder steigt).
 
 | Einstellung | Standard | Was sie tut |

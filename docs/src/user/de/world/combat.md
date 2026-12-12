@@ -188,6 +188,31 @@ Ohne Namen lässt die Namen weg, die lang sein können ("Hammer der Gerechtigkei
 
 Du ziehst in einem Dungeon drei Monster. Du hörst "Kampf begonnen", dann "3". Du tötest eines: "2". Dein Tank nimmt dir die anderen beiden ab, du stellst Gegner zählen auf Die dich angreifen, und die Zahl fällt auf "0", obwohl sie noch leben, weil keines mehr dich angreift. Stelle es zurück auf Die dich oder deine Gruppe angreifen, um den ganzen Kampf zu verfolgen. Wenn der letzte Gegner stirbt, hörst du "0" und "Kampf beendet".
 
+## Aggro
+
+Für Tanks gibt es zwei Warnungen, beide unter Benutzeroberfläche, Kampf, Aggro und beide standardmäßig aus. Jede hat ihren eigenen Schalter Aktiviert, und mit der Einstellung Sound ihres Klangalarms wählst du einen anderen Ton.
+
+Ziel ohne Aggro (Target Without Aggro): Wechselst du im Kampf das Ziel und greift der neue Gegner nicht dich an, du hast also seine Aggro nicht, spielt ein lauter Ton, noch vor der Ansage des Ziels. Der Ziel-im-Kampf-Sound entfällt dann, so hörst du pro Ziel genau einen Ton: den Glockenton für einen Gegner, der dich angreift, den lauten Ton für einen, der es nicht tut. Du schaltest also mit Tab durch die Gegner und hörst sofort, welchen du dir noch holen musst. Außerhalb des Kampfes und bei Gegnern, gegen die weder du noch deine Gruppe kämpft, bleibt er still.
+
+Eine Taste, die den Gegner ohne Aggro direkt anwählt, gibt es nicht: Das Spiel erlaubt Addons nicht, im Kampf selbst ein Ziel zu wählen.
+
+Aggroverlust-Alarm (Aggro Lost Alert): Hältst du die Aggro eines Gegners und greift er jemand anderen an, hörst du einen Warnton und "Aggro verloren". Das gilt für jeden Gegner im Kampf, nicht nur für dein Ziel. Verlierst du mehrere auf einmal, hörst du die Zahl dazu, zum Beispiel "Aggro verloren 2". Den Gegner findest du dann mit Tab und dem Ton von Ziel ohne Aggro.
+
+| Einstellung | Standard | Was sie tut |
+|-------------|----------|-------------|
+| Ziel ohne Aggro, Aktiviert | Aus | Schaltet den Ton beim Zielwechsel ein oder aus |
+| Ziel ohne Aggro, Klangalarm | An | Der laute Ton; mit seiner Einstellung Sound wählst du einen anderen |
+| Aggroverlust-Alarm, Aktiviert | Aus | Schaltet die Warnung ein oder aus |
+| Aggroverlust-Alarm, Klangalarm | An | Der Warnton; mit seiner Einstellung Sound wählst du einen anderen |
+| Aggroverlust-Alarm, TTS-Alarm | An | Spricht "Aggro verloren" |
+
+Gut zu wissen:
+
+- Wie die Gegneranzahl braucht der Aggroverlust-Alarm die Namensplaketten für Feinde. Ein Gegner außerhalb ihrer Reichweite wird nicht beobachtet.
+- Verloren gehen kann nur Aggro, die du hattest. Ein Gegner, der stirbt oder den Kampf verlässt, löst nichts aus, und mit dem Ende des Kampfes ist alles vergessen.
+- Stirbst du, bleibt die Warnung still.
+- Greift ein Gegner deinen Begleiter an, zählt das nicht als deine Aggro.
+
 ## Fehler- und Infomeldungen
 
 Wenn das Spiel dir oben auf dem Bildschirm eine rote Meldung zeigt ("Außer Reichweite.", "Fähigkeit ist noch nicht bereit.", "Du bist zu weit entfernt.") oder eine gelbe Infomeldung, spricht das Modul Fehler sie aus. Es funktioniert auch in Retail, wo das Spiel normalerweise einige davon vom Bildschirm verbirgt (außer Reichweite, nicht genug Wut, Energie oder Fokus sowie Abklingzeit-Meldungen für Zauber und Fähigkeiten): WowVision hört die Meldung selbst und sagt sie trotzdem an. Es funktioniert auch dann weiter, wenn ein anderes Addon die Fehleranzeige des Spiels verbirgt. Die Meldungen erscheinen in der Sprache deines Spielclients.

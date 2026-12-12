@@ -188,6 +188,31 @@ Without Names skips the names, which can be long ("Hammer of Justice"): one cont
 
 You pull three monsters in a dungeon. You hear "combat started", then "3". You kill one: "2". Your tank grabs the other two, you switch Count Enemies to Attacking You, and the number now falls to "0" while they are still alive, because none of them is attacking you any more. Switch it back to Attacking You or Your Group to follow the whole fight. When the last enemy dies you hear "0" and "combat ended".
 
+## Aggro
+
+For tanks there are two warnings, both under UI, Combat, Aggro and both off by default. Each has its own Enabled switch, and the Sound setting of its Sound Alert picks a different sound.
+
+Target Without Aggro: when you switch targets in a fight and the new enemy is not attacking you, so you do not have its aggro, a loud sound plays, before the target is announced. The Target in Combat Sound is left out then, so you hear exactly one sound per target: the chime for an enemy attacking you, the loud sound for one that is not. So you press Tab through the enemies and hear at once which one you still have to pick up. Out of combat, and on enemies neither you nor your group are fighting, it stays silent.
+
+There is no key that targets the enemy without aggro for you: the game does not let addons choose a target in combat.
+
+Aggro Lost Alert: when you hold an enemy's aggro and it turns to someone else, you hear a warning sound and "aggro lost". This works for every enemy in the fight, not just your target. When you lose several at once, you hear the number too, for example "aggro lost 2". You find the enemy with Tab and the Target Without Aggro sound.
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| Target Without Aggro, Enabled | Off | Switches the sound on a target change on or off |
+| Target Without Aggro, Sound Alert | On | The loud sound; its Sound setting picks a different one |
+| Aggro Lost Alert, Enabled | Off | Switches the warning on or off |
+| Aggro Lost Alert, Sound Alert | On | The warning sound; its Sound setting picks a different one |
+| Aggro Lost Alert, TTS Alert | On | Says "aggro lost" |
+
+Good to know:
+
+- Like the enemy count, the Aggro Lost Alert needs enemy nameplates. An enemy out of their range is not watched.
+- Only aggro you had can be lost. An enemy that dies or leaves the fight sets off nothing, and when the fight ends everything is forgotten.
+- When you die, the warning stays silent.
+- An enemy attacking your pet does not count as your aggro.
+
 ## Errors and info messages
 
 When the game shows you a red message at the top of the screen ("Out of range.", "Ability is not ready yet.", "You are too far away.") or a yellow information message, the Errors module speaks it. It also works on Retail, where the game normally hides some of these (out of range, out of rage, energy or focus, and spell and ability cooldown messages) from the screen: WowVision hears the message itself and says them anyway. It keeps working even when another addon hides the game's error display.

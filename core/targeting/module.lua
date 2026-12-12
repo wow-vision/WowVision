@@ -83,16 +83,32 @@ hardTargetChange:addOutput({
     key = "combatSound",
     label = L["Target in Combat Sound"],
     shouldFire = function(self, message)
-        --local threat = UnitThreatSituation("player", "target")
-        --if threat then
-        --return threat >= 0
-        --else
-        --return nil
-        --end
+        -- The Target Without Aggro sound (Combat > Aggro) says the target
+        -- is in the fight too: one sound per target, so the two tell
+        -- "yours" from "not yours".
+        if message.noAggro == true and module:targetWithoutAggroAlert().enabled then
+            return false
+        end
         return inCombatWith("target")
     end,
     path = "Sound/WowVision/alerts/notification21.mp3",
 })
+
+-- The Target Without Aggro alert, which lives under Combat > Aggro with
+-- the other aggro warning (ui modules/combat.lua).
+function module:targetWithoutAggroAlert()
+    return WowVision.base.ui.combat.targetWithoutAggroAlert
+end
+
+-- The game reads for aggro.targetWithoutAggro.
+local aggroApi = {
+    fighting = inCombatWith,
+    isDead = UnitIsDead,
+    threat = function(unit)
+        return UnitThreatSituation("player", unit)
+    end,
+    isSecret = secrets.isSecret,
+}
 
 local hardTargetHealth = module:addAlert({
     key = "hardTargetHealth",
@@ -534,7 +550,13 @@ function module:updateHardTarget()
         -- the last target's.
         self.targetHealthInterval = nil
         module.tooltips.hardTarget:set(nil, { type = "Unit", unit = "target" })
-        hardTargetChange:fire({ target = target })
+        -- A client without UnitThreatSituation cannot tell aggro.
+        local noAggro = UnitThreatSituation ~= nil and WowVision.aggro.targetWithoutAggro(aggroApi, "target")
+        -- First, so its sound comes before anything said about the target.
+        if noAggro then
+            self:targetWithoutAggroAlert():fire({})
+        end
+        hardTargetChange:fire({ target = target, noAggro = noAggro })
     end
     if self.targetHealthRemoved then
         return

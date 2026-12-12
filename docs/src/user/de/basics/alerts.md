@@ -71,6 +71,8 @@ Die Menüpfade beginnen bei der ersten Ebene des WowVision-Menüs. Der Zustand i
 | Kampf-gestartet-Alarm | Benutzeroberfläche, Kampf | Du trittst in den Kampf ein. | TTS „Kampf begonnen“ |
 | Kampf-beendet-Alarm | Benutzeroberfläche, Kampf | Du verlässt den Kampf. | TTS „Kampf beendet“ |
 | Gegneranzahl-Alarm | Benutzeroberfläche, Kampf | Die Zahl der Gegner im Kampf ändert sich. Braucht im Spiel eingeschaltete Namensplaketten für Gegner: Sind sie aus, wenn der Kampf beginnt, sagt WowVision einmal pro Sitzung „Schalte die Namensplaketten für Feinde ein, um Gegner zu zählen“. Siehe [Kampf](../world/combat.md). | TTS (die Zahl), Stimmenalarm (aus; aufgenommene Zahlen) |
+| Ziel ohne Aggro | Benutzeroberfläche, Kampf, Aggro | Du wechselst im Kampf auf einen Gegner, dessen Aggro du nicht hast. Spielt vor der Ansage des Ziels und statt des Ziel-im-Kampf-Sounds. Standardmäßig aus. Siehe [Kampf](../world/combat.md#aggro). | Klangalarm (ein lauter Ton) |
+| Aggroverlust-Alarm | Benutzeroberfläche, Kampf, Aggro | Ein Gegner im Kampf, dessen Aggro du hattest, greift jemand anderen an. Standardmäßig aus. Siehe [Kampf](../world/combat.md#aggro). | Klangalarm (ein Warnton), TTS ("Aggro verloren") |
 
 ### Navigation
 

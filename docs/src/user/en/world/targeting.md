@@ -145,6 +145,8 @@ Target Change is the announcement above.
 | Announce Raid Target Marker on Hard Target | On | Puts the raid marker in front of the target's description |
 | Target in Combat Sound | On | Plays the sound when the new target is in combat with you or your group, also when only your group is fighting it and you have not joined yet; you can choose a different sound with its Sound setting |
 
+For tanks there is the Target Without Aggro alert under UI, Combat, Aggro: when you switch in a fight to an enemy whose aggro you do not have, it plays a loud sound before anything else, in place of the Target in Combat Sound. See [Combat](combat.md#aggro).
+
 (Classic Era, The Burning Crusade and Mists of Pandaria) Health Monitor reads your target's health aloud as it drops (or rises) in steps of five percent.
 
 | Setting | Default | What it does |
