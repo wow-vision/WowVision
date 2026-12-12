@@ -89,4 +89,74 @@ testRunner:addSuite("QuestScannerLive", {
         harness.log[7] = nil
         t:assertEqual(speak(node.detail), "0 of 2")
     end),
+
+    ["Sort Quests by Proximity puts In Progress before Nearby"] = function(t)
+        local function keys()
+            local out = {}
+            for _, category in ipairs(harness.providers.quests.build({ maxEntries = 10, radius = 500 })) do
+                tinsert(out, category.key)
+            end
+            return table.concat(out, ", ")
+        end
+        t:assertEqual(keys(), "nearby, inProgress", "off: Nearby first, as always")
+        harness.settings.sortByProximity = true
+        local ok, err = pcall(function()
+            t:assertEqual(keys(), "inProgress, nearby", "on: In Progress first")
+        end)
+        harness.settings.sortByProximity = false
+        if not ok then
+            error(err, 0)
+        end
+    end,
+})
+
+testRunner:addSuite("QuestNearestObjective", {
+    ["the nearest target of all quests is picked, quests without one are skipped"] = function(t)
+        local entries = {
+            { questId = 1, title = "Far", distance = 300 },
+            { questId = 2, title = "Nowhere" },
+            { questId = 3, title = "Near", distance = 40 },
+            { questId = 4, title = "Other continent", place = true },
+        }
+        local target = WowVision.quests.nearestNavigationTarget(entries, function(entry)
+            if entry.distance == nil and not entry.place then
+                return nil
+            end
+            return { title = entry.title, yards = entry.distance }
+        end, function(target)
+            return target.yards
+        end)
+        t:assertEqual(target.title, "Near")
+        t:assertEqual(target.distance, 40)
+    end,
+
+    ["a quest whose target fails to read is passed over"] = function(t)
+        local target = WowVision.quests.nearestNavigationTarget({ { title = "Broken" }, { title = "Fine" } },
+            function(entry)
+                if entry.title == "Broken" then
+                    error("no data")
+                end
+                return { title = entry.title }
+            end, function()
+                return 10
+            end)
+        t:assertEqual(target.title, "Fine")
+    end,
+
+    ["equal distances keep the log's order, nothing at all gives nil"] = function(t)
+        local function same()
+            return 25
+        end
+        local target = WowVision.quests.nearestNavigationTarget({ { title = "First" }, { title = "Second" } },
+            function(entry)
+                return { title = entry.title }
+            end, same)
+        t:assertEqual(target.title, "First")
+        t:assertNil(WowVision.quests.nearestNavigationTarget({}, function() end, same))
+        t:assertNil(WowVision.quests.nearestNavigationTarget({ { title = "A" } }, function(entry)
+            return { title = entry.title }
+        end, function()
+            return nil
+        end))
+    end,
 })

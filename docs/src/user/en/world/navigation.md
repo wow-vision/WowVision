@@ -234,6 +234,14 @@ Other things you may hear: You have no target, You are targeting yourself, Posit
 
 With WowNav, if it cannot tell which floor you are on, you hear "Your floor is not clear here. Choose your start." and the navigation window opens with the target already selected, so you choose the start yourself.
 
+## Route to the nearest quest objective
+
+The Start Route to the Nearest Quest Objective binding looks at every quest in your log and takes the place it sends you to next: the nearest target of its next open objective, or where you turn it in once it is complete. This is the same place Enter on the quest under Quests, In Progress in the Scanner leads to. Of these places, the nearest one becomes the destination, and the route starts from where you stand. The binding is unbound by default; bind it in the keybinding window. See also [Quests](./quests.md).
+
+You hear the quest's title, then the name of the target, then the summary of the route. Quests on another continent and quests without a place to walk to are left out. Without any route data or WowNav network where you are, a straight beacon leads to the place instead.
+
+Other things you can hear: No quests in progress, No quest objective to walk to (none of your quests has a place on this continent), No quest data source, Loading, Position unavailable, No route found. As with the route to your target, if WowNav cannot tell which floor you are on, you hear "Your floor is not clear here. Choose your start." and the navigation window opens with the quest objective already chosen.
+
 ## Visited places
 
 When you walk to the same kind of thing again and again (herbs, ore veins, the spawns of a creature), you do not want to be sent back to a place you just checked. The visited places feature remembers it for you.

@@ -219,6 +219,14 @@ Weitere Dinge, die du hören kannst: Du hast kein Ziel, Du hast dich selbst im Z
 
 Kann WowNav nicht erkennen, auf welcher Ebene du bist, hörst du "Deine Ebene ist hier nicht eindeutig. Wähle deinen Start." und das Navigationsfenster öffnet sich mit dem Ziel schon ausgewählt, sodass du den Start selbst wählst.
 
+## Route zum nächsten Questziel
+
+Die Belegung Route zum nächsten Questziel starten schaut sich jede Quest in deinem Questlog an und nimmt den Ort, zu dem sie dich als Nächstes schickt: das nächste Ziel ihres nächsten offenen Questziels, oder den Ort, an dem du sie abgibst, sobald sie abgeschlossen ist. Das ist derselbe Ort, zu dem dich Eingabe auf der Quest unter Quests, Laufend im Scanner führt. Von diesen Orten wird der nächste das Ziel, und die Route beginnt dort, wo du stehst. Die Belegung ist standardmäßig nicht belegt; belege sie im Fenster für die Tastenbelegung. Siehe auch [Quests](./quests.md).
+
+Du hörst den Titel der Quest, dann den Namen des Ziels, dann die Zusammenfassung der Route. Quests auf einem anderen Kontinent und Quests ohne Ort, zu dem du gehen kannst, bleiben außen vor. Gibt es dort, wo du bist, weder Routendaten noch ein WowNav-Netz, führt dich stattdessen ein gerades Beacon zum Ort.
+
+Weitere Dinge, die du hören kannst: Keine laufenden Quests, Kein Questziel, zu dem du gehen kannst (keine deiner Quests hat einen Ort auf diesem Kontinent), Keine Questdatenquelle, Lädt, Position nicht verfügbar, Keine Route gefunden. Wie bei der Route zu deinem Ziel gilt: Kann WowNav nicht erkennen, auf welcher Ebene du bist, hörst du "Deine Ebene ist hier nicht eindeutig. Wähle deinen Start." und das Navigationsfenster öffnet sich mit dem Questziel schon ausgewählt.
+
 ## Besuchte Orte
 
 Wenn du immer wieder zur selben Art von Ding gehst (Kräuter, Erzadern, die Spawns einer Kreatur), willst du nicht noch einmal an einen Ort geschickt werden, den du gerade geprüft hast. Die Funktion "Besuchte Orte" merkt sich das für dich.

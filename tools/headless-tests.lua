@@ -301,6 +301,7 @@ do
     }) }
     -- the module's settings as the scanner reads them (Sort Quests by Proximity off: the log's order)
     questModule.settings = { sortByProximity = false }
+    harness.settings = questModule.settings
     function questModule:inProgress()
         return harness.snapshot
     end

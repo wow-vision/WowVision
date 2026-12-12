@@ -120,6 +120,7 @@ Siehe [Plunder](../windows/bags-and-bank.md#plunder) und [Favoriten](../windows/
 | Ankunftsdistanz wechseln (Cycle Arrival Distance) | Alt+P | Ändert, wie nah du an einen Wegpunkt herankommen musst, damit er als erreicht gilt |
 | Entfernung ansagen (Announce Distance) | Unbelegt | Spricht die Entfernung zum Wegpunkt. Alt Gr (oder Strg+Alt) tut von Haus aus dasselbe |
 | Route zu deinem Ziel (Route to Your Target) | Unbelegt | Startet eine Route zu deinem aktuellen Ziel |
+| Route zum nächsten Questziel starten (Start Route to the Nearest Quest Objective) | Unbelegt | Startet eine Route von dort, wo du stehst, zum nächsten Ort, zu dem dich eine deiner Quests schickt |
 | Route zum nächsten unbesuchten gleichnamigen Ziel (Route to the Nearest Unvisited of the Same Name) | Unbelegt | Führt per Route zu dem Ort mit demselben Namen, den du noch nicht besucht hast, der den kürzesten Fußweg entfernt ist |
 | Direkt zum nächsten unbesuchten gleichnamigen Ziel (Direct to the Nearest Unvisited of the Same Name) | Unbelegt | Dasselbe als gerades Beacon statt als Route |
 | Neuer eigener Wegpunkt (New Custom Waypoint) | Alt+Strg+W | Speichert einen eigenen Ort als Ziel: deine Position oder getippte Kartenkoordinaten, dann ein Name. Siehe [Eigene Wegpunkte und Gefahrenpunkte](../world/navigation.md#eigene-wegpunkte-und-gefahrenpunkte) |

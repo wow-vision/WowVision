@@ -10,7 +10,9 @@ local L = quests.L
 --   Nearby        available quests, nearest giver first; Enter beacons the
 --                 giver; a giver with several spawns expands to them
 --   In Progress   the log, one level per quest log zone, each zone's
---                 quests nearest first (zones.lua); Enter beacons the first unfinished objective's
+--                 quests nearest first (zones.lua); with Sort Quests by
+--                 Proximity also the zones nearest first, and In Progress
+--                 comes before Nearby; Enter beacons the first unfinished objective's
 --                 nearest target (the turn-in when complete), likewise
 --                 expanding to that target's spawns; with no target to walk
 --                 to, the game's own marker for the quest, then Questie's
@@ -492,26 +494,81 @@ end
 -- the first open objective, the turn-in once complete, else the game's or
 -- Questie's marker -- named after that target. Nil when the quest is not in
 -- the log or has nowhere to go.
+local function navigationTarget(entry)
+    local node = inProgressNode(entry)
+    if node.x == nil then
+        return nil
+    end
+    return {
+        x = node.x,
+        y = node.y,
+        label = node.targetName or entry.title or node.label,
+        title = entry.title,
+        questId = entry.questId,
+        onArrive = node.onArrive,
+        match = node.match,
+    }
+end
+
 function quests:questNavigationTarget(questId)
     if questId == nil or not self:hasSource() or not self:isReady() then
         return nil
     end
     for _, entry in ipairs(self:inProgress()) do
         if entry.questId == questId then
-            local node = inProgressNode(entry)
-            if node.x == nil then
-                return nil
-            end
-            return {
-                x = node.x,
-                y = node.y,
-                label = node.targetName or entry.title or node.label,
-                onArrive = node.onArrive,
-                match = node.match,
-            }
+            return navigationTarget(entry)
         end
     end
     return nil
+end
+
+-- Of the quest log's entries, the navigation target nearest to the player:
+-- targetOf(entry) -> a target ({ x, y, ... }) or nil, distanceOf(target) ->
+-- yards or nil. Targets without a distance (another continent, no position)
+-- are never picked; a failing read counts as none. Ties: the log's order.
+-- The target comes back with .distance. Plain Lua (tests call it directly).
+function WowVision.quests.nearestNavigationTarget(entries, targetOf, distanceOf)
+    local best = nil
+    for _, entry in ipairs(entries or {}) do
+        local ok, target = pcall(targetOf, entry)
+        if ok and type(target) == "table" then
+            local okDistance, distance = pcall(distanceOf, target)
+            if okDistance and type(distance) == "number" and (best == nil or distance < best.distance) then
+                target.distance = distance
+                best = target
+            end
+        end
+    end
+    return best
+end
+
+-- The Route to the Nearest Quest Objective key (navigation/targetRoute.lua):
+-- of every quest in the log, the place Enter on it in the scanner would
+-- take you to -- the next open objective's nearest target, the turn-in once
+-- complete -- the one nearest to the player. Nil, reason ("noSource",
+-- "loading", "noQuests", "noTarget") when there is none.
+function quests:nearestNavigationTarget()
+    if not self:hasSource() then
+        return nil, "noSource"
+    end
+    if not self:isReady() then
+        return nil, "loading"
+    end
+    local entries = self:inProgress()
+    if entries == nil or #entries == 0 then
+        return nil, "noQuests"
+    end
+    local maps = WowVision.base.navigation and WowVision.base.navigation.maps or nil
+    if maps == nil then
+        return nil, "noTarget"
+    end
+    local target = WowVision.quests.nearestNavigationTarget(entries, navigationTarget, function(target)
+        return maps:distanceTo(target.x, target.y)
+    end)
+    if target == nil then
+        return nil, "noTarget"
+    end
+    return target
 end
 
 -- The scanner path of a quest in the log, for landing on it when the
@@ -552,39 +609,40 @@ scanner:registerProvider({
         if not quests:isReady() then
             return { loadingNode() }
         end
-        return {
-            {
-                key = "nearby",
-                label = L["Nearby"],
-                children = function()
-                    if not quests:nearbyReady() then
-                        return { loadingNode() }
-                    end
-                    local out = {}
-                    for _, entry in ipairs(quests:nearbyQuests({ maxCount = ctx.maxEntries })) do
-                        tinsert(out, nearbyQuestNode(entry))
-                    end
-                    return out
-                end,
-            },
-            {
-                key = "inProgress",
-                label = L["In Progress"],
-                -- one level per quest log zone, each zone's quests
-                -- nearest first
-                children = function()
-                    -- nearest first inside a zone, unless Sort Quests by Proximity is off
-                    -- (then the log's order)
-                    local distanceOf = nodeDistance
-                    if not quests.settings.sortByProximity then
-                        distanceOf = function()
-                            return nil
-                        end
-                    end
-                    return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, distanceOf)
-                end,
-            },
+        local nearby = {
+            key = "nearby",
+            label = L["Nearby"],
+            children = function()
+                if not quests:nearbyReady() then
+                    return { loadingNode() }
+                end
+                local out = {}
+                for _, entry in ipairs(quests:nearbyQuests({ maxCount = ctx.maxEntries })) do
+                    tinsert(out, nearbyQuestNode(entry))
+                end
+                return out
+            end,
         }
+        local inProgress = {
+            key = "inProgress",
+            label = L["In Progress"],
+            -- one level per quest log zone; with Sort Quests by Proximity
+            -- the zone with the nearest quest first and each zone's quests
+            -- nearest first, without it the log's order
+            children = function()
+                if quests.settings.sortByProximity then
+                    return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, nodeDistance, nodeDistance)
+                end
+                return WowVision.quests.zoneGroups(quests:inProgress(), inProgressNode, function()
+                    return nil
+                end)
+            end,
+        }
+        -- Sort Quests by Proximity: what you are on before what you could pick up
+        if quests.settings.sortByProximity then
+            return { inProgress, nearby }
+        end
+        return { nearby, inProgress }
     end,
 })
 

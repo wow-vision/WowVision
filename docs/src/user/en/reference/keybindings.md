@@ -116,6 +116,7 @@ See [Junk](../windows/bags-and-bank.md#junk) and [Favorites](../windows/bags-and
 | Cycle Arrival Distance | Alt+P | Changes how close you must come before a waypoint counts as reached |
 | Announce Distance | Unbound | Speaks the distance to the waypoint. Alt Gr (or Ctrl+Alt) does the same out of the box |
 | Route to Your Target | Unbound | Starts a route to your current target |
+| Start Route to the Nearest Quest Objective | Unbound | Starts a route from where you stand to the nearest place one of your quests sends you to |
 | Route to the Nearest Unvisited of the Same Name | Unbound | Routes to the place with the same name you have not visited yet that is the shortest walk away |
 | Direct to the Nearest Unvisited of the Same Name | Unbound | The same as a straight beacon instead of a route |
 | New Custom Waypoint | Alt+Ctrl+W | Saves a place of your own as a destination: your position or typed map coordinates, then a name. See [Custom waypoints and danger points](../world/navigation.md#custom-waypoints-and-danger-points) |

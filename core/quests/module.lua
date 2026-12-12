@@ -33,9 +33,12 @@ settings:add({
     label = L["Include Repeatable Quests"],
     default = true,
 })
--- The scanner's In Progress list nearest first (by the place Enter would
--- take you to: the next open objective, or the turn-in once a quest is
--- complete) instead of in the order of the log.
+-- The scanner's Quests category ordered for walking: In Progress first,
+-- Nearby below it; the zones of In Progress nearest first (the zone with
+-- the nearest quest leads), and inside each zone the nearest quest first
+-- (by the place Enter would take you to: the next open objective, or the
+-- turn-in once a quest is complete). Off: Nearby first, zones and quests
+-- in the order of the log.
 settings:add({
     key = "sortByProximity",
     type = "Bool",
