@@ -3054,6 +3054,76 @@ do
     WowVision._popupsTestHarness = nil
     StaticPopupDialogs, ACCEPT, DECLINE = savedDialogs, savedAccept, savedDecline
 end
+-- Group loot: loads against a stand-in window module with the real alerts; the tooltip is a stand-in too (no
+-- tooltip frames here).
+do
+    local saved = {
+        base = WowVision.base,
+        tooltip = WowVision.Tooltip,
+    }
+    local loot = { L = WowVision:getLocale(), alerts = {}, bindings = {}, events = {} }
+    function loot:setLabel() end
+    function loot:registerEvent(_, event)
+        tinsert(self.events, event)
+    end
+    function loot:hasSettings()
+        return {
+            add = function(_, def)
+                loot.settings[def.key] = def.default
+            end,
+            addRef = function() end,
+        }
+    end
+    loot.settings = {}
+    function loot:addAlert(info)
+        local alert = WowVision.alerts.Alert:new(info)
+        self.alerts[info.key] = alert
+        return alert
+    end
+    function loot:registerBinding(info)
+        local binding = { key = info.key, inputs = info.inputs }
+        self.bindings[info.key] = binding
+        return binding
+    end
+    WowVision.Tooltip = {
+        new = function()
+            return {}
+        end,
+    }
+    WowVision.base = {
+        windows = {
+            createModule = function()
+                return loot
+            end,
+        },
+    }
+    -- the game's strings stay for the tests, which run after the loading here
+    LOOT_ROLL_WON = "%s won: %s"
+    LOOT_ROLL_YOU_WON = "You won: %s"
+    LOOT_ROLL_ALL_PASSED = "Everyone passed on: %s"
+    LOOT_ROLL_WON_NO_SPAM_NEED = "%1$s won: %3$s |cff818181(Need - %2$d)|r"
+    loadAddonFile("core/windows/loot.lua")
+
+    WowVision.testing.testRunner:addSuite("GroupLoot", {
+        ["the roll alerts and the settings construct"] = function(t)
+            t:assertEqual(loot.alerts.rollStart ~= nil, true)
+            t:assertEqual(loot.alerts.rollWon ~= nil, true)
+            t:assertEqual(loot.settings.announceRoll, true)
+            t:assertEqual(loot.events[1], "START_LOOT_ROLL")
+        end,
+
+        ["roll results are told from other loot lines"] = function(t)
+            t:assertEqual(loot.isRollResult("Anna won: [Sword of Testing]"), true)
+            t:assertEqual(loot.isRollResult("You won: [Sword of Testing]"), true)
+            t:assertEqual(loot.isRollResult("Everyone passed on: [Sword of Testing]"), true)
+            t:assertEqual(loot.isRollResult("Anna won: [Sword] |cff818181(Need - 87)|r"), true)
+            t:assertEqual(loot.isRollResult("You receive loot: [Linen Cloth]."), false)
+            t:assertEqual(loot.isRollResult("Need Roll - 87 for [Sword] by Anna"), false)
+        end,
+    })
+
+    WowVision.base, WowVision.Tooltip = saved.base, saved.tooltip
+end
 -- The Social window: loads against a stand-in window module for its card keys.
 do
     local savedBase = WowVision.base
