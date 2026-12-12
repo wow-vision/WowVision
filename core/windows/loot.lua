@@ -151,7 +151,7 @@ local function rollLoot(rollType)
     if button:IsEnabled() then
         button:Click()
         if module.settings.announceRoll then
-            WowVision:speak(rollWords[shownType or rollType])
+            WowVision:notify(rollWords[shownType or rollType])
         end
     else
         -- the game's own reason, as its tooltip gives it
@@ -286,7 +286,7 @@ function module:onEvent(event, ...)
     elseif event == "CHAT_MSG_LOOT" then
         local message = ...
         -- a secret line cannot be matched; the chat says it if it says loot
-        if type(message) ~= "string" or WowVision.isSecret(message) then
+        if WowVision.isSecret(message) or type(message) ~= "string" then
             return
         end
         if module.isRollResult(message) and not chatSpeaksLoot() then

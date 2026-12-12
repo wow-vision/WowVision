@@ -1,11 +1,5 @@
 # Changes
 
-## Unreleased
-
-### All Versions
-* Scanner, Quests: Sort Quests by Proximity (Quests menu, on by default) now orders the whole Quests category for the way you walk. In Progress comes first and Nearby below it, and the zones under In Progress are sorted by distance too: the zone with the nearest quest comes first, zones with no quest you can walk to follow in the order of your log. Inside each zone the quests stay nearest first, as before. Turn the setting off to get the old order back: Nearby first, zones and quests in the order of your log.
-* Navigation: new key Start Route to the Nearest Quest Objective (unbound by default). Of all quests in your log it takes the place Enter on the quest in the Scanner would lead to (the next open objective, or the turn-in once a quest is complete), picks the nearest one, and starts a route there from where you stand.
-
 ## V1.0.6
 
 ### Summary

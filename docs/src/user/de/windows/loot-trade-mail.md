@@ -28,10 +28,16 @@ All das kannst du im Fenster für die Tastenbelegung ändern. Siehe [Tastenbeleg
 
 Sind mehrere Würfelfenster offen, wirken die Tasten auf das erste sichtbare, immer ein Gegenstand nach dem anderen. Nachdem du es beantwortet hast, geht der nächste Tastendruck an den nächsten Gegenstand. Ist kein Würfelfenster offen, sagt WowVision „Keine Beute.“
 
+WowVision sagt dir Würfe auch von selbst an. Jede der folgenden Ansagen ist eine Einstellung im WowVision-Menü unter Fenster, Beute, und alle drei sind standardmäßig an:
+
+- Würfeln gestartet (Roll Started): Ein Ton erklingt, wenn um einen Gegenstand gewürfelt wird, damit dir ein Wurf mitten im Kampf nicht entgeht. Mit der Einstellung Sound wählst du einen beliebigen WowVision-Ton.
+- Gewählten Wurf ansagen (Announce Roll Choice): Die Tasten für Bedarf, Gier und Passen sagen den Wurf, den sie gemacht haben, als ein Wort. Bei einem Gegenstand mit Transmog-Wurf sagt die Gier-Taste Transmog, weil das Spiel diese Schaltfläche an der Stelle von Gier zeigt.
+- Gewinner des Wurfs (Roll Winner): Der Gewinner eines Wurfs wird angesagt, zum Beispiel „Anna gewinnt: Schwert“, „Ihr gewinnt“ oder „Alle haben gepasst“. Spricht ein Chat-Tab schon Beutezeilen, sagt es der Chat und diese Ansage bleibt still, damit du es nicht doppelt hörst.
+
 Beispiel: Eine Gruppe würfelt um ein blaues Schwert.
 
-1. Ein Würfelfenster öffnet sich. Von selbst hörst du nichts davon, drücke also Alt+Strg+Y, um den Gegenstandsnamen zu hören.
-2. Entscheide dich. Drücke Alt+Strg+U für Bedarf, Alt+Strg+I für Gier oder Alt+Strg+O, um zu passen.
+1. Ein Würfelfenster öffnet sich und der Ton Würfeln gestartet erklingt. Drücke Alt+Strg+Y, um den Gegenstand zu hören.
+2. Entscheide dich. Drücke Alt+Strg+U für Bedarf, Alt+Strg+I für Gier oder Alt+Strg+O, um zu passen. WowVision sagt den Wurf, den du gemacht hast.
 3. Bei manchen Gegenständen bittet dich das Spiel um eine Bestätigung, zum Beispiel „Dieser Gegenstand wird beim Aufheben gebunden“. Das ist ein Popup. Lies es, gehe mit Tab zur Bestätigungsschaltfläche und drücke Eingabe. Siehe [Menüs, Optionen und Dialoge](./system.md#popups-und-bestätigungsdialoge).
 
 Die Taste Bonuswurf gibt es nur in Spielversionen, in denen das Bonuswurf-Fenster existiert, also Retail und WoW: Forever, möglicherweise auch Mists of Pandaria.
@@ -165,7 +171,7 @@ Beispiel: 10 Leinenstoff und 5 Silber an einen Freund schicken.
 
 ## Einstellungen und Alarme
 
-Keines dieser Fenster hat eigene Einstellungen oder Alarme. Die Würfeltasten kannst du im Fenster für die Tastenbelegung umbelegen. Siehe [Tastenbelegung](../basics/keybindings.md). Im WowVision-Menü haben unter Fenster die Einträge Beute, Handel und Post jeweils nur einen Schalter Aktiviert. Schaltest du Beute aus, sind die Würfeltasten aus.
+Die Würfeltasten kannst du im Fenster für die Tastenbelegung umbelegen. Siehe [Tastenbelegung](../basics/keybindings.md). Im WowVision-Menü hat unter Fenster der Eintrag Beute einen Schalter Aktiviert und die drei oben beschriebenen Würfel-Einstellungen (Würfeln gestartet, Gewählten Wurf ansagen, Gewinner des Wurfs); die Einträge Handel und Post haben jeweils nur einen Schalter Aktiviert. Schaltest du Beute aus, sind die Würfeltasten und die Würfel-Ansagen aus.
 
 Ist das Addon Sku geladen, überlässt WowVision das Handelsfenster und den Briefkasten Sku. Die Würfeltasten bleiben aktiv.
 

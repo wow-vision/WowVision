@@ -28,10 +28,16 @@ All of these can be changed in the keybinding window. See [Keybindings](../basic
 
 If more than one roll window is open, the keys act on the first one that is visible, one item at a time. After you answer it, the next press goes to the next item. If there is no roll window open, WowVision says "No loot."
 
+WowVision also tells you about rolls by itself. Each of the following is a setting in the WowVision menu under Windows, Loot, and all three are on by default:
+
+- Roll Started: a sound plays when an item comes up for a roll, so a roll that starts in the middle of a fight is not missed. Its Sound setting takes any WowVision sound.
+- Announce Roll Choice: the Need, Greed and Pass keys say the roll they made, as one word. For an item with a transmog roll the Greed key says Transmog, because the game shows that button in Greed's place.
+- Roll Winner: the winner of a roll is said, for example "Anna won: Sword", "You won" or "Everyone passed". If a chat tab already speaks loot lines, the chat says it and this stays quiet, so you do not hear it twice.
+
 Example: a group rolls for a blue sword.
 
-1. A roll window opens. You hear nothing from it by itself, so press Alt+Ctrl+Y to hear the item name.
-2. Decide. Press Alt+Ctrl+U for Need, Alt+Ctrl+I for Greed, or Alt+Ctrl+O to pass.
+1. A roll window opens and the Roll Started sound plays. Press Alt+Ctrl+Y to hear the item.
+2. Decide. Press Alt+Ctrl+U for Need, Alt+Ctrl+I for Greed, or Alt+Ctrl+O to pass. WowVision says the roll you made.
 3. For some items the game asks you to confirm, for example "This item will bind to you". That is a popup. Read it, Tab to the confirm button and press Enter. See [System windows](./system.md#popups-and-confirmation-dialogs).
 
 The Roll Bonus key exists only on game versions where the bonus roll window exists, which is Retail and WoW: Forever, and possibly Mists of Pandaria.
@@ -163,7 +169,7 @@ Example: send 10 Linen Cloth and 5 silver to a friend.
 
 ## Settings and alerts
 
-None of these windows has settings or alerts of its own. The roll keys can be rebound in the keybinding window. See [Keybindings](../basics/keybindings.md). In the WowVision menu, under Windows, the Loot, Trade and Mail entries each have just an Enabled switch. Switching Loot off turns the roll keys off.
+The roll keys can be rebound in the keybinding window. See [Keybindings](../basics/keybindings.md). In the WowVision menu, under Windows, the Loot entry has an Enabled switch and the three roll settings described above (Roll Started, Announce Roll Choice, Roll Winner); the Trade and Mail entries each have just an Enabled switch. Switching Loot off turns the roll keys and the roll announcements off.
 
 If the addon Sku is loaded, WowVision leaves the trade window and the mailbox to Sku. The roll keys stay active.
 
