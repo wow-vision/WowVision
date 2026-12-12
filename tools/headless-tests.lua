@@ -467,7 +467,9 @@ loadAddonFile("core/colors/names.lua")
 loadAddonFile("core/colors/colors.lua")
 loadAddonFile("core/colors/tests.lua")
 loadAddonFile("core/windows/bars/lock.lua")
+loadAddonFile("core/windows/bars/totems.lua")
 loadAddonFile("core/windows/bars/tests.lua")
+loadAddonFile("core/windows/bars/totemsTests.lua")
 loadAddonFile("core/windows/junkStore.lua")
 loadAddonFile("core/windows/junkStoreTests.lua")
 loadAddonFile("core/targeting/softTargeting.lua")
@@ -3376,6 +3378,9 @@ local parseOnly = {
     "core/windows/bars/MainActionBar.lua",
     "core/windows/bars/StanceBar.lua",
     "core/windows/bars/PetActionBar.lua",
+    "core/windows/bars/TotemBar.lua",
+    "core/windows/bars/instances.lua",
+    "core/ui/input/actions.lua",
     "mists/spellbook/module.lua",
     "mists/spellbook/spellbook.lua",
     "mists/spellbook/professions.lua",

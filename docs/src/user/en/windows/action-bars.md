@@ -32,16 +32,18 @@ Only bars that exist right now are listed. The window reads them in this order:
 | Action Bar | The main bar, twelve slots. It follows whatever the game shows there, including a different page or a stance or form that swaps the bar. | Always. |
 | Pet Bar | The pet's commands and abilities (Attack, Follow, Stay and so on). | While you have a pet with a bar. |
 | Stance Bar | Warrior stances, druid and rogue forms, paladin auras and similar. | While the game shows a stance bar for your class. |
+| Totem Bar | The shaman's totem bar: the Call spells and the totem of each element. | On a shaman, on the game versions that have a totem bar (WoW: Forever). |
 | Bottom Left Bar | The first extra bar. | Only if it is switched on in the game options. |
 | Bottom Right Bar | The second extra bar. | Only if it is switched on in the game options. |
 | Right Bar | The third extra bar. | Only if it is switched on in the game options. |
 | Right Bar 2 | The fourth extra bar. | Only if it is switched on in the game options. |
+| Action Bar 6, Action Bar 7, Action Bar 8 | Three more extra bars, named as the game options name them. Not in Classic Era. | Only if they are switched on in the game options. |
 
-The four extra bars are off by default in the game. Turn them on in the game options under Action Bars (see [System windows](./system.md) for the options window). A bar you switch off disappears from the window.
+The extra bars are off by default in the game. Turn them on in the game options under Action Bars (see [System windows](./system.md) for the options window). A bar you switch off disappears from the window.
 
 On WoW: Forever, when the gamepad interface is on, four more bars are added. See [Gamepad action bars](#gamepad-action-bars-wow-forever).
 
-Not read: the bars that Retail added beyond the four above (Action Bars 5, 6 and 7), the extra action button, the zone ability button, and the vehicle or possess bars. Use your normal game key bindings for those.
+Not read: the extra action button, the zone ability button, and the vehicle or possess bars. Use your normal game key bindings for those.
 
 ## What a slot says
 
@@ -68,6 +70,16 @@ Each slot reads the command or ability name. If the ability can be cast automati
 ### Stance Bar
 
 Each slot reads the stance, form or aura name, for example "Defensive Stance". There is no key text on these slots. Only the stances you have learned are listed.
+
+### Totem Bar
+
+The game's totem bar shows one set of totems at a time and hides the others behind a small arrow. The window lists every set you know as a row of its own, so nothing has to be turned. Up and Down move between the sets and keep the element.
+
+A row starts with the set's Call spell (Call of the Elements, Call of the Ancestors, Call of the Spirits), which drops all the totems of the set at once. Then come the totem slots, each reading its element and its totem, for example "Earth: Stoneskin Totem" or "Fire: No Totem". The row of the set the game shows ends with Totemic Recall.
+
+- Enter on a Call spell casts it. Enter on a slot casts that totem alone. Enter on Totemic Recall casts it.
+- Backspace on a slot opens the list of totems you can put in it, with No Totem first and the current one marked as selected. Enter chooses, Escape leaves the slot as it was. The context menu (Shift+F10) has the same entry, Choose Totem.
+- A slot's totem cannot be changed in a fight. The entries of the list then read Disabled.
 
 ### Tooltips
 

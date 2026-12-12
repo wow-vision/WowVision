@@ -32,16 +32,18 @@ Es werden nur Leisten aufgeführt, die gerade existieren. Das Fenster liest sie 
 | Aktionsleiste (Action Bar) | Die Hauptleiste mit zwölf Plätzen. Sie folgt dem, was das Spiel dort zeigt, auch einer anderen Seite oder einer Haltung oder Gestalt, die die Leiste austauscht. | Immer. |
 | Begleiterleiste (Pet Bar) | Die Befehle und Fähigkeiten deines Begleiters (Angriff, Folgen, Bleiben und so weiter). | Solange du einen Begleiter mit Leiste hast. |
 | Haltungsleiste (Stance Bar) | Kriegerhaltungen, Druiden- und Schurkengestalten, Paladinauren und Ähnliches. | Solange das Spiel für deine Klasse eine Haltungsleiste zeigt. |
+| Totemleiste (Totem Bar) | Die Totemleiste des Schamanen: die Ruf-Zauber und das Totem jedes Elements. | Bei einem Schamanen, in den Spielversionen mit Totemleiste (WoW: Forever). |
 | Untere linke Leiste (Bottom Left Bar) | Die erste Zusatzleiste. | Nur, wenn sie in den Spieloptionen eingeschaltet ist. |
 | Untere rechte Leiste (Bottom Right Bar) | Die zweite Zusatzleiste. | Nur, wenn sie in den Spieloptionen eingeschaltet ist. |
 | Rechte Leiste (Right Bar) | Die dritte Zusatzleiste. | Nur, wenn sie in den Spieloptionen eingeschaltet ist. |
 | Rechte Leiste 2 (Right Bar 2) | Die vierte Zusatzleiste. | Nur, wenn sie in den Spieloptionen eingeschaltet ist. |
+| Aktionsleiste 6, Aktionsleiste 7, Aktionsleiste 8 (Action Bar 6, 7, 8) | Drei weitere Zusatzleisten, benannt wie in den Spieloptionen. Nicht in Classic Era. | Nur, wenn sie in den Spieloptionen eingeschaltet sind. |
 
-Die vier Zusatzleisten sind im Spiel standardmäßig aus. Schalte sie in den Spieloptionen unter Aktionsleisten ein (das Optionsfenster beschreibt [Menüs, Optionen und Dialoge](./system.md)). Eine Leiste, die du ausschaltest, verschwindet aus dem Fenster.
+Die Zusatzleisten sind im Spiel standardmäßig aus. Schalte sie in den Spieloptionen unter Aktionsleisten ein (das Optionsfenster beschreibt [Menüs, Optionen und Dialoge](./system.md)). Eine Leiste, die du ausschaltest, verschwindet aus dem Fenster.
 
 In WoW: Forever kommen bei eingeschalteter Gamepad-Oberfläche vier weitere Leisten dazu. Siehe [Gamepad-Aktionsleisten](#gamepad-aktionsleisten-wow-forever).
 
-Nicht gelesen werden: die Leisten, die Retail über die vier oben genannten hinaus hinzugefügt hat (Aktionsleisten 5, 6 und 7), die Zusatzaktionstaste, die Zonenfähigkeitstaste und die Fahrzeug- und Besitzergreifungsleisten. Benutze dafür deine normalen Tastenbelegungen des Spiels.
+Nicht gelesen werden: die Zusatzaktionstaste, die Zonenfähigkeitstaste und die Fahrzeug- und Besitzergreifungsleisten. Benutze dafür deine normalen Tastenbelegungen des Spiels.
 
 ## Was ein Platz sagt
 
@@ -68,6 +70,16 @@ Jeder Platz liest den Namen des Befehls oder der Fähigkeit. Wenn die Fähigkeit
 ### Haltungsleiste
 
 Jeder Platz liest den Namen der Haltung, Gestalt oder Aura, zum Beispiel „Verteidigungshaltung“. Auf diesen Plätzen gibt es keinen Tastentext. Es werden nur die Haltungen aufgeführt, die du gelernt hast.
+
+### Totemleiste
+
+Die Totemleiste des Spiels zeigt immer nur einen Satz Totems und versteckt die anderen hinter einem kleinen Pfeil. Das Fenster führt jeden Satz, den du kennst, als eigene Zeile auf, es muss also nichts umgeschaltet werden. Hoch und Runter wechseln zwischen den Sätzen und bleiben beim Element.
+
+Eine Zeile beginnt mit dem Ruf-Zauber des Satzes (Ruf der Elemente, Ruf der Ahnen, Ruf der Geister), der alle Totems des Satzes auf einmal stellt. Dann folgen die Totemplätze, jeder mit seinem Element und seinem Totem, zum Beispiel „Erde: Totem der Steinhaut“ oder „Feuer: Kein Totem“. Die Zeile des Satzes, den das Spiel gerade zeigt, endet mit Totemischer Rückruf.
+
+- Enter auf einem Ruf-Zauber wirkt ihn. Enter auf einem Platz stellt nur dieses Totem. Enter auf Totemischer Rückruf wirkt ihn.
+- Rücktaste auf einem Platz öffnet die Liste der Totems, die du dort hineinlegen kannst, mit Kein Totem zuerst und dem aktuellen als ausgewählt markiert. Enter wählt, Escape lässt den Platz, wie er war. Das Kontextmenü (Umschalt+F10) hat denselben Eintrag, Totem wählen.
+- Im Kampf lässt sich das Totem eines Platzes nicht ändern. Die Einträge der Liste werden dann als Deaktiviert angesagt.
 
 ### Tooltips
 

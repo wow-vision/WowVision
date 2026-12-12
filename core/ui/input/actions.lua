@@ -117,6 +117,33 @@ actions:register("RaidTarget", {
     end,
 })
 
+-- A spell cast by its id, through the game's secure spell action.
+-- spec: { spell = spellID }
+actions:register("Spell", {
+    configure = function(frame, spec, emulatedKey)
+        frame:SetAttribute("type", "spell")
+        frame:SetAttribute("spell", spec.spell)
+    end,
+    clear = function(frame, spec)
+        frame:SetAttribute("spell", nil)
+    end,
+})
+
+-- The game's secure action that puts a totem in a slot of the shaman totem bar (SetMultiCastSpell, which the
+-- game's own flyout calls): action is the slot's action id, spell the totem's spell id, 0 to empty the slot.
+-- spec: { action = actionID, spell = spellID }
+actions:register("MultiSpell", {
+    configure = function(frame, spec, emulatedKey)
+        frame:SetAttribute("type", "multispell")
+        frame:SetAttribute("action", spec.action)
+        frame:SetAttribute("spell", spec.spell)
+    end,
+    clear = function(frame, spec)
+        frame:SetAttribute("action", nil)
+        frame:SetAttribute("spell", nil)
+    end,
+})
+
 -- Raw macro text.
 -- spec: { script = macrotext }
 actions:register("Script", {

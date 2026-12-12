@@ -2,12 +2,15 @@
 ..\..\FrameXML\UI.xsd">
 
   <Script file="lock.lua" />
+  <Script file="totems.lua" />
   <Script file="tests.lua" />
+  <Script file="totemsTests.lua" />
   <Script file="bars.lua" />
   <Script file="MainActionBar.lua" />
   <Script file="PetActionBar.lua" />
   <Script file="GenericActionBar.lua" />
   <Script file="StanceBar.lua" />
+  <Script file="TotemBar.lua" />
   <Script file="instances.lua" />
 
 </Ui>
