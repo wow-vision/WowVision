@@ -182,8 +182,9 @@ Die globale Abklingzeit zählt nie als Abklingzeit. Der erste Zustand, den eine 
 
 Auf Retail verbirgt das Spiel Aura-Informationen im Kampf und in Instanzen vor Addons, die gewöhnlichen Aura-Funktionen können dort also deine Debuffs nicht sehen. Der Abklingzeitmanager von Blizzard kann es, und dieser Monitor liest, was er anzeigt. Er sagt dir für jede Aura in den Verfolgten Buffs und Verfolgten Leisten (Tracked Buffs und Tracked Bars) des Abklingzeitmanagers, ob die Aura auf der Einheit ist und ob sie in ihrem Pandemic-Fenster ist.
 
-Bevor du ihn benutzen kannst, muss die Aura einer der verfolgten Buffs oder Leisten des Abklingzeitmanagers sein:
+Bevor du ihn benutzen kannst, muss der Abklingzeitmanager eingeschaltet sein und die Aura einer seiner verfolgten Buffs oder Leisten sein:
 
+- Der Abklingzeitmanager ist eine Spieloption, die aus sein kann. Schalte in den Spieloptionen unter Gameplay Enhancements Enable Cooldown Manager ein, oder gib `/console cooldownViewerEnabled 1` ein. Siehe [Eine Liste des Abklingzeitmanagers ist leer](../getting-started/troubleshooting.md#eine-liste-des-abklingzeitmanagers-ist-leer).
 - Nur Auren in den Kategorien Verfolgte Buffs und Verfolgte Leisten können beobachtet werden. Die Kategorien Essential (essenzielle Zauber) und Utility (Hilfszauber) enthalten Zauber, keine Auren. (Die Kategorienamen sind hier so geschrieben, wie sie in der englischen Spieloberfläche heißen; auf einem deutschen Client können sie anders lauten.)
 - Nur zwei Einheiten können beobachtet werden: Ziel und Spieler, die beiden, denen der Abklingzeitmanager folgt. Wenn du dich selbst als Ziel hast, hört ein Monitor für das Ziel die Auren auf dir. In Instanzen kann das Spiel verbergen, ob du selbst dein Ziel bist; WowVision richtet sich dann nach der letzten Antwort, die es seit deinem Zielwechsel lesen konnte, damit deine Aura nicht als Fehlend gemeldet wird, solange du dich weiter selbst als Ziel hast.
 - Der Abklingzeitmanager muss die Aura anzeigen. Eine Zeile des Abklingzeitmanagers, die du versteckt oder nur für den Kampf eingestellt hast, wird als leer gelesen, solange sie versteckt ist, und deine Regel meldet Fehlend. Wenn ein Alarm zur falschen Zeit ertönt, prüfe, ob die Zeilen angezeigt werden.
@@ -262,7 +263,7 @@ Zustände:
 
 Die globale Abklingzeit zählt nie. Solange der Zauber in Abklingzeit ist oder aufgeladen wird, prüft die Regel ihn etwa zehnmal pro Sekunde, weil das Spiel kein Ereignis sendet, wenn eine Abklingzeit endet.
 
-Eine kurze Sperre, die etwas anderes auf den Zauber legt, etwa ein Schuss mit deinem Zauberstab, zählt ebenfalls nicht: Eine Abklingzeit von höchstens zwei Sekunden wird ignoriert. Wo das Spiel die Länge einer Abklingzeit verbirgt (im Kampf und in Instanzen auf Retail), wird eine Abklingzeit, die nicht mit deinem eigenen Wirken des Zaubers begonnen hat, deshalb etwa zwei Sekunden nach ihrem Beginn gesagt.
+Eine kurze Sperre, die etwas anderes auf den Zauber legt, etwa ein Schuss mit deinem Zauberstab, zählt ebenfalls nicht: Eine Abklingzeit von höchstens zwei Sekunden wird ignoriert. Wo das Spiel die Länge einer Abklingzeit verbirgt (im Kampf, und auf Retail auch in Instanzen), lässt sich eine solche Sperre nicht von einer echten Abklingzeit unterscheiden. Eine Abklingzeit, die nicht mit deinem eigenen Wirken des Zaubers begonnen hat, wird deshalb erst gesagt, wenn das Spiel ihre Länge wieder nennt, spätestens nach dem Kampf. So meldet dir eine Kette von Zauberstab-Schüssen oder eine Unterbrechung durch einen Gegner nie „Bereit“ für einen Zauber, den du gar nicht gewirkt hast. In Instanzen auf Retail hörst du eine solche Abklingzeit gar nicht; die deines eigenen Wirkens hörst du überall.
 
 ### Regeltyp: Zauber-Proc-Regel
 
@@ -373,9 +374,15 @@ Belege sie im Fenster für die Tastenbelegung, siehe [Tastenbelegung](../basics/
 Jede Regel hat eine Einstellung Zauber. Drücke Eingabe darauf, um einen kleinen Bildschirm zu öffnen:
 
 - Zaubername öffnet ein Textfeld. Tippe den Namen oder die Nummer des Zaubers und drücke Eingabe. Wenn WowVision den Zauber nicht findet, hörst du „Nicht gefunden“. Bei den Classic-Versionen muss der Name meist ein Zauber sein, den du kennst; für alles andere nimm die Nummer des Zaubers.
-- Darunter steht eine Liste von Schnellauswahlen, jede gelesen als „Zaubername (Nummer)“. Wähle eine mit Eingabe. Bei den Regeln Aura, Cooldown und Zauber-Abklingzeiten ist die Liste die der Zauber, die du auf diesem Charakter gewirkt oder als Auren getroffen hast. Die Regeln der Auren des Abklingzeitmanagers und der Zauber-Abklingzeiten bieten stattdessen die eigenen Einträge des Abklingzeitmanagers an, wie oben beschrieben.
+- Darunter steht eine Liste von Schnellauswahlen, jede gelesen als „Zaubername (Nummer)“. Hat ein Zauber Ränge, steht statt der Nummer der Rang, zum Beispiel „Verschlingende Seuche Rang 3“. Wähle eine mit Eingabe. Bei den Regeln Aura, Cooldown und Zauber-Abklingzeiten ist die Liste die der Zauber, die du auf diesem Charakter gewirkt oder als Auren getroffen hast. Die Regeln der Auren des Abklingzeitmanagers und der Zauber-Abklingzeiten bieten stattdessen die eigenen Einträge des Abklingzeitmanagers an, wie oben beschrieben.
 
-Wenn ein Zauber gesetzt ist, liest sich die Einstellung Zauber etwa „Mondfeuer (8921)“.
+Wenn ein Zauber gesetzt ist, liest sich die Einstellung Zauber etwa „Mondfeuer (8921)“, mit Rang etwa „Verschlingende Seuche Rang 3“.
+
+### Zauberränge
+
+In WoW: Forever und den Classic-Versionen hat jeder Rang eines Zaubers seine eigene Nummer, und eine Regel beobachtet genau die Nummer, die du ihr gibst. Wähle den Rang, den du gelernt hast: Ein Rang, den du nicht kennst, hat nie eine Abklingzeit, und seine Regel bleibt still. Wenn du bei Zaubername den Namen tippst, bekommst du den Rang, den du kennst.
+
+Die Regeln der Zauber-Abklingzeiten (Retail und WoW: Forever) bieten in ihren Schnellauswahlen jeden Zauber nur einmal an, mit dem Rang, den du kennst. Um stattdessen jeden Rang zu sehen, schalte Andere Ränge ausblenden im Menü Monitor aus (dem Bildschirm mit Aktiviert und der Schaltfläche Monitor). Die Einstellung ist standardmäßig an. Der Rang wird in beiden Fällen gesagt.
 
 ## Beispiele
 

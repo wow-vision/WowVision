@@ -573,6 +573,37 @@ local function spellName(spellID)
     return nil
 end
 
+-- The game's subtext for a spell, its rank on WoW: Forever and the Classic
+-- versions ("Rank 3", in the game's language), or nil when it has none.
+local function spellRank(spellID)
+    if spellID == nil then
+        return nil
+    end
+    local getSubtext = (C_Spell ~= nil and C_Spell.GetSpellSubtext) or GetSpellSubtext
+    if getSubtext == nil then
+        return nil
+    end
+    local ok, subtext = pcall(getSubtext, spellID)
+    if ok and type(subtext) == "string" and subtext ~= "" then
+        return subtext
+    end
+    return nil
+end
+classes.spellRank = spellRank
+
+-- "Devouring Plague Rank 3": the name and the rank when the spell has one,
+-- else the name and the id, "Barkskin (22812)". The rank tells a spell's
+-- ids apart in words, so the id would add nothing for the player. Every
+-- spell picker reads its spells this way.
+local function spellLabel(spellID, name)
+    local rank = spellRank(spellID)
+    if rank ~= nil then
+        return name .. " " .. rank
+    end
+    return name .. " (" .. spellID .. ")"
+end
+classes.spellLabel = spellLabel
+
 local function spellIDByName(name)
     if name == nil or name == "" then
         return nil
@@ -609,7 +640,7 @@ classes.registerFieldType("Spell", {
         end
         local name = spellName(value)
         if name ~= nil then
-            return name .. " (" .. value .. ")"
+            return spellLabel(value, name)
         end
         return tostring(value)
     end,

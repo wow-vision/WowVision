@@ -1007,3 +1007,104 @@ testRunner:addSuite("GraphDropdownRows", {
         end)
     end,
 })
+
+--
+-- Spell picker: typed entry
+--
+
+-- A Spell field on a real class, the picker over it, and a stand-in host
+-- that hands back the pushed screen and the opened text entry. Runs body
+-- with (field, owner, commit, spoken, popped); commit(text) opens the
+-- picker, presses Spell Name and commits text.
+local function withSpellPicker(fieldDef, body)
+    local SpellOwner = WowVision.Class("SpellPickerTestOwner")
+    SpellOwner:addFields({ fieldDef })
+    local owner = SpellOwner:new({})
+    local field = SpellOwner:getField(fieldDef.key)
+    local spoken, popped = {}, { count = 0 }
+    local screen, entry
+    local host = {
+        focusedStack = function()
+            return "stack"
+        end,
+        push = function(_, _, s)
+            screen = s
+        end,
+        pop = function()
+            popped.count = popped.count + 1
+        end,
+        openTextEntry = function(_, config)
+            entry = config
+        end,
+    }
+    local savedHost, savedSpeak, savedInfo = WowVision.graphHost, WowVision.speak, GetSpellInfo
+    WowVision.graphHost = host
+    WowVision.speak = function(_, text)
+        tinsert(spoken, text)
+    end
+    GetSpellInfo = function(spell)
+        local spells = { [589] = "Shadow Word: Pain", [2944] = "Devouring Plague" }
+        for id, name in pairs(spells) do
+            if spell == id or (type(spell) == "string" and spell:lower() == name:lower()) then
+                return name, nil, nil, nil, nil, nil, id
+            end
+        end
+        return nil
+    end
+    local function commit(text)
+        graph.settings.spellControl(field, owner, function()
+            return {}
+        end).onActivate()
+        local builder = Builder:new()
+        screen.render(builder)
+        builder:build().nodes["entry"].vtable.onActivate()
+        entry.onCommit(text)
+    end
+    local ok, err = pcall(body, field, owner, commit, spoken, popped)
+    WowVision.graphHost, WowVision.speak, GetSpellInfo = savedHost, savedSpeak, savedInfo
+    if not ok then
+        error(err, 0)
+    end
+end
+
+testRunner:addSuite("GraphSpellPicker", {
+    ["a typed name sets the spell and says it"] = function(t)
+        withSpellPicker({ key = "spell", type = "Spell", label = "Spell" }, function(field, owner, commit, spoken, popped)
+            commit("devouring plague")
+            t:assertEqual(owner.spell, 2944)
+            t:assertEqual(spoken[1], "Devouring Plague (2944)")
+            t:assertEqual(popped.count, 1, "the picker closes")
+        end)
+    end,
+
+    ["a typed spell id sets the spell"] = function(t)
+        withSpellPicker({ key = "spell", type = "Spell", label = "Spell" }, function(field, owner, commit)
+            commit("589")
+            t:assertEqual(owner.spell, 589)
+        end)
+    end,
+
+    ["an unknown name says Not Found and keeps the picker open"] = function(t)
+        withSpellPicker({ key = "spell", type = "Spell", label = "Spell" }, function(field, owner, commit, spoken, popped)
+            commit("verschlingente seuche")
+            t:assertNil(owner.spell)
+            t:assertEqual(spoken[1], WowVision:getLocale()["Not Found"])
+            t:assertEqual(popped.count, 0)
+        end)
+    end,
+
+    ["a per-field validate that rejects counts as Not Found"] = function(t)
+        withSpellPicker({
+            key = "spell",
+            type = "Spell",
+            label = "Spell",
+            validate = function()
+                error("no")
+            end,
+        }, function(field, owner, commit, spoken, popped)
+            commit("anything")
+            t:assertNil(owner.spell)
+            t:assertEqual(spoken[1], WowVision:getLocale()["Not Found"])
+        end)
+    end,
+})

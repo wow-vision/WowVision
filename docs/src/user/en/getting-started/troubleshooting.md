@@ -120,6 +120,19 @@ Soft targeting changes game console variables, and some of them cannot change du
 
 Controller support is for Retail and WoW: Forever. In the game options under Gamepad, Enable Gamepad and Enable Gamepad UI must both be on. In combat, WowVision gives the window buttons back to the game. See [Controller](../controller.md) for everything else, including how to start a fresh log with /wv padlog for a bug report.
 
+## A cooldown manager list is empty
+
+On Retail and WoW: Forever, several WowVision lists come from Blizzard's cooldown manager. When it is switched off, they are empty:
+
+- The quick picks under Spell in a monitor rule say "No spells with cooldowns", "No essential or utility spells" or "No tracked buffs or bars".
+- Cooldown Manager Auras rules report every aura as Missing, and Speak Tracked Auras says "No tracked auras".
+
+The cooldown manager is a game option, and it may be off. Turn it on in the game options under Gameplay Enhancements: tick Enable Cooldown Manager. (These are the names in the English game; on a German client they read differently.) You can also type `/console cooldownViewerEnabled 1`. Then open the Spell setting again; the list is read anew each time it opens.
+
+If a list is still empty, the cooldown manager has nothing in that category yet. Open its settings with `/cdm` and put the spell or aura into the right category: Essential or Utility for spells, Tracked Buffs or Tracked Bars for auras. Then type /reload. See [Monitors](../information/monitors.md#cooldown-manager-auras).
+
+A Spell Cooldowns rule does not need the cooldown manager to watch a spell. If you do not want to use it, type the spell's name under Spell Name instead of choosing it from the list.
+
 ## I am stuck on a route
 
 The beacon leads you somewhere you cannot get through, or a waypoint never counts as reached. Try these, one after the other:

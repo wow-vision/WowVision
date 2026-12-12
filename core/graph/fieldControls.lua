@@ -77,6 +77,21 @@ end)
 -- id; the field's validate does the lookup) and a list of quick picks,
 -- `picks()` returning { spellID, name } entries in display order. With no
 -- picks, `emptyText` (when given) says so.
+-- The typed text as the field's value: the per-field validate, else the
+-- type's, as FieldAPI:set runs them (a field has no validate method; on a
+-- def `validate` is data). A validate that rejects with error() is no match.
+local function resolveSpell(field, text)
+    local validate = field.validate or field.fieldType.validate
+    if validate == nil then
+        return text
+    end
+    local ok, resolved = pcall(validate, field, text)
+    if not ok then
+        return nil
+    end
+    return resolved
+end
+
 local function spellControl(field, owner, picks, emptyText)
     local valueText = valueTextOf(owner, field)
     return nodes.button({
@@ -95,7 +110,7 @@ local function spellControl(field, owner, picks, emptyText)
                                 label = field:getLabel(),
                                 text = "",
                                 onCommit = function(text)
-                                    local resolved = field:validate(text)
+                                    local resolved = resolveSpell(field, text)
                                     if resolved ~= nil then
                                         field:set(owner, resolved)
                                         WowVision:speak(valueText() or "")
@@ -118,7 +133,7 @@ local function spellControl(field, owner, picks, emptyText)
                     builder:addItem(
                         ControlId.structural("spell:" .. spellID),
                         nodes.button({
-                            label = spell.name .. " (" .. spellID .. ")",
+                            label = WowVision.classes.spellLabel(spellID, spell.name),
                             onActivate = function()
                                 field:set(owner, spellID)
                                 local host = WowVision.graphHost

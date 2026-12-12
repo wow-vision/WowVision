@@ -182,8 +182,9 @@ The global cooldown never counts as a cooldown. The first state a rule sees (at 
 
 On Retail the game hides aura information from addons in combat and in instances, so the ordinary aura functions cannot see your debuffs there. Blizzard's own cooldown manager can, and this monitor reads what it shows. It tells you, for each aura in the cooldown manager's Tracked Buffs and Tracked Bars, whether the aura is up on the unit and whether it is in its pandemic window.
 
-Before you can use it, the aura must be one of the cooldown manager's tracked buffs or bars:
+Before you can use it, the cooldown manager must be on and the aura must be one of its tracked buffs or bars:
 
+- The cooldown manager is a game option that may be off. Turn on Enable Cooldown Manager in the game options under Gameplay Enhancements, or type `/console cooldownViewerEnabled 1`. See [A cooldown manager list is empty](../getting-started/troubleshooting.md#a-cooldown-manager-list-is-empty).
 - Only auras in the Tracked Buffs and Tracked Bars categories can be watched. The Essential and Utility categories hold spells, not auras.
 - Only two units can be watched: Target and Player, the two the cooldown manager follows. While you target yourself, a Target monitor hears the auras on you. In instances the game may hide whether you are your own target; WowVision then goes by the last answer it could read since your target changed, so your aura is not reported Missing while you still target yourself.
 - The cooldown manager must be showing the aura. A cooldown manager row that you have hidden, or set to appear only in combat, reads as empty while it is hidden, and your rule will report Missing. If an alert plays at the wrong time, check that the rows are shown.
@@ -262,7 +263,7 @@ States:
 
 The global cooldown never counts. While the spell is on cooldown or charging, the rule checks it about ten times a second, because the game sends no event when a cooldown ends.
 
-A short lockout that something else puts on the spell, such as a shot of your wand, does not count either: a cooldown of two seconds or less is ignored. Where the game hides the length of a cooldown (in combat and in instances on Retail), a cooldown that did not start with your own cast of the spell is therefore said about two seconds after it began.
+A short lockout that something else puts on the spell, such as a shot of your wand, does not count either: a cooldown of two seconds or less is ignored. Where the game hides the length of a cooldown (in combat, and on Retail also in instances), such a lockout cannot be told from a real cooldown. A cooldown that did not start with your own cast of the spell is therefore said only once the game gives its length again, after combat at the latest. That way a chain of wand shots or an interrupt by an enemy never tells you "Ready" for a spell you did not cast. In instances on Retail you do not hear such a cooldown at all; the one from your own cast you hear everywhere.
 
 ### Rule type: Spell Proc Rule
 
@@ -373,9 +374,15 @@ Bind them in the keybinding window, see [Keybindings](../basics/keybindings.md).
 Every rule has a Spell setting. Press Enter on it to open a small screen:
 
 - Spell Name opens a text field. Type the spell's name or its number and press Enter. If WowVision cannot find the spell you hear "Not Found". On the classic versions the name usually has to be a spell you know; for anything else, use the spell's number.
-- Below it is a list of quick picks, each read as "Spell name (number)". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
+- Below it is a list of quick picks, each read as "Spell name (number)". A spell with ranks says its rank instead of the number, for example "Devouring Plague Rank 3". Choose one with Enter. For the Aura, Cooldown and Spell Cooldowns rules the list is the spells you have cast, or met as auras, on this character. The Cooldown Manager Auras and Spell Cooldowns rules offer the cooldown manager's own entries instead, as described above.
 
-When a spell is set, the Spell setting reads like "Moonfire (8921)".
+When a spell is set, the Spell setting reads like "Moonfire (8921)", or with its rank, like "Devouring Plague Rank 3".
+
+### Spell ranks
+
+On WoW: Forever and the classic versions every rank of a spell has a number of its own, and a rule watches exactly the number you give it. Choose the rank you have learned: a rank you do not know never goes on cooldown, so its rule stays silent. Typing the spell's name under Spell Name gives you the rank you know.
+
+The Spell Cooldowns rules (Retail and WoW: Forever) offer each spell only once in their quick picks, as the rank you know. To see every rank instead, turn off Hide Other Ranks in the Monitors menu (the screen with Enabled and the Monitors button). It is on by default. The rank is read either way.
 
 ## Examples
 
