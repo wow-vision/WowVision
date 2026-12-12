@@ -14,7 +14,8 @@ local kinds = graph.kinds
 -- Focus recovery on rebuild (reconcile): if the focused control vanished, land
 -- on the nearest survivor rather than the start -- following the backing object
 -- that moved (tier 1) or the structural key whose object was rebuilt (tier 2)
--- first.
+-- first. Focus stays in its tab stop for as long as the stop has anything in
+-- it; only a stop that vanished whole hands focus to the stop before it.
 local KeyGraph = WowVision.Class("KeyGraph")
 graph.KeyGraph = KeyGraph
 
@@ -100,6 +101,24 @@ function KeyGraph.stopLanding(render, state, stopKey)
     return nil
 end
 
+-- Where focus goes inside its own stop when the focused node vanished and nothing before it in that stop is left:
+-- the nearest node after it in the previous order that is still in the stop, else whatever the stop holds now (its
+-- selected member, else its first node: the "Empty" or "No results" line a list leaves behind). Nil when the stop is
+-- not in the render any more.
+function KeyGraph.sameStopSurvivor(render, state, oldIndex)
+    local stopKey = state.curStopKey
+    if stopKey == nil then
+        return nil
+    end
+    for i = oldIndex + 1, #state.keyOrder do
+        local survivor = render.nodes[state.keyOrder[i].key]
+        if survivor ~= nil and survivor.stopKey == stopKey then
+            return survivor
+        end
+    end
+    return KeyGraph.stopLanding(render, state, stopKey)
+end
+
 -- Move focus from state.curKey to a valid control in the render, then
 -- recompute the traversal order.
 function KeyGraph.reconcile(render, state)
@@ -138,9 +157,12 @@ function KeyGraph.reconcile(render, state)
         end
 
         -- Fallback: nearest survivor walking the previous order backward.
-        -- When the walk crosses into a DIFFERENT stop (the focused node's
-        -- whole stop vanished -- a bag closing), enter that stop properly
-        -- through its landing rules instead of its tail-edge node.
+        -- The walk stays in the focused node's own stop while that stop has
+        -- anything left (sameStopSurvivor): the first entry of a list going
+        -- away, or the last one leaving an "Empty" line behind, must not
+        -- throw focus into the stop before it. When the whole stop vanished
+        -- (a bag closing) the walk crosses into a DIFFERENT stop, and enters
+        -- it properly through its landing rules instead of its tail-edge node.
         if resolved == nil and state.keyOrder ~= nil then
             local oldIndex = indexOf(state.keyOrder, old)
             if oldIndex ~= nil then
@@ -148,13 +170,21 @@ function KeyGraph.reconcile(render, state)
                     local survivor = render.nodes[state.keyOrder[i].key]
                     if survivor ~= nil then
                         if survivor.stopKey ~= nil and survivor.stopKey ~= state.curStopKey then
-                            local landing = KeyGraph.stopLanding(render, state, survivor.stopKey)
+                            local landing = KeyGraph.sameStopSurvivor(render, state, oldIndex)
+                                or KeyGraph.stopLanding(render, state, survivor.stopKey)
                             if landing ~= nil then
                                 survivor = landing
                             end
                         end
                         resolved = survivor.id
                         break
+                    end
+                end
+                -- nothing before it survived at all: its own stop still comes before the start
+                if resolved == nil then
+                    local same = KeyGraph.sameStopSurvivor(render, state, oldIndex)
+                    if same ~= nil then
+                        resolved = same.id
                     end
                 end
             end

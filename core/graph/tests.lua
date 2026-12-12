@@ -346,6 +346,98 @@ testRunner:addSuite("GraphKeyGraph", {
         t:assertEqual(state.curKey.key, "a1")
     end,
 
+    ["the first entry of a stop vanishing leaves focus in the stop, on the entry after it"] = function(t)
+        local showFirst = true
+        local kg, state = makeGraph(function(b)
+            b:beginStop("a")
+            b:addLabel(sid("a1"), "A1"):addLabel(sid("a2"), "A2")
+            b:beginStop("b")
+            if showFirst then
+                b:addLabel(sid("b1"), "B1")
+            end
+            b:addLabel(sid("b2"), "B2"):addLabel(sid("b3"), "B3")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "b1")
+        showFirst = false
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "b2")
+        t:assertEqual(state.curStopKey, "b")
+    end,
+
+    ["the last entry of a stop vanishing leaves focus in the stop, on the line it leaves behind"] = function(t)
+        local hasItem = true
+        local kg, state = makeGraph(function(b)
+            b:beginStop("a")
+            b:addLabel(sid("a1"), "A1"):addLabel(sid("a2"), "A2")
+            b:beginStop("b")
+            if hasItem then
+                b:addLabel(sid("item"), "Item")
+            else
+                b:addLabel(sid("empty"), "Empty")
+            end
+            b:beginStop("c")
+            b:addLabel(sid("c1"), "C1")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "item")
+        hasItem = false
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "empty")
+        t:assertEqual(state.curStopKey, "b")
+        -- and Tab still goes on from there
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "c1")
+    end,
+
+    ["the first entry of the first stop vanishing leaves focus in the stop, not on a named start"] = function(t)
+        local showFirst = true
+        local kg, state = makeGraph(function(b)
+            b:beginStop("a")
+            if showFirst then
+                b:addLabel(sid("a1"), "A1")
+            end
+            b:addLabel(sid("a2"), "A2")
+            b:beginStop("b")
+            b:addLabel(sid("b1"), "B1")
+            b:setStartStop("b")
+            return b:build()
+        end)
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "b1")
+        kg:move("previous")
+        t:assertEqual(state.curKey.key, "a1")
+        showFirst = false
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "a2")
+    end,
+
+    ["an entry in the middle of a stop vanishing still lands on the entry before it"] = function(t)
+        local showSecond = true
+        local kg, state = makeGraph(function(b)
+            b:beginStop("a")
+            b:addLabel(sid("a1"), "A1")
+            b:beginStop("b")
+            b:addLabel(sid("b1"), "B1")
+            if showSecond then
+                b:addLabel(sid("b2"), "B2")
+            end
+            b:addLabel(sid("b3"), "B3")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        kg:move("down")
+        t:assertEqual(state.curKey.key, "b2")
+        showSecond = false
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "b1")
+    end,
+
     ["a vanished node within a surviving stop lands on its neighbor"] = function(t)
         local showC = true
         local kg, state = makeGraph(function(b)
