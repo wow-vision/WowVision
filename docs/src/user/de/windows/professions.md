@@ -192,13 +192,15 @@ Wenn du den Zauber eines Berufs öffnest, erscheint die Herstellungsseite, benan
 
 ### Die Details
 
-Ein Haltepunkt, Details. Er liest den hergestellten Gegenstand mit seiner Anzahl, ein Kontrollkästchen Favorit, den Untertext des Ergebnisses, die Werkzeugzeile, die Abklingzeit, wo ein nicht gelerntes Rezept gelernt wird, einen Bonus für das erste Herstellen, die Beschreibung und die Kontrollkästchen, die das Spiel zeigt (zum Beispiel die besten Reagenzien und das Verfolgen des Rezepts). Die Reagenzien werden hier nicht wiederholt; benutze Leertaste auf dem Rezept oder dem Ergebnisgegenstand.
+Ein Haltepunkt, Details. Er liest den hergestellten Gegenstand mit seiner Anzahl, ein Kontrollkästchen Favorit, den Untertext des Ergebnisses, die Werkzeugzeile, die Abklingzeit, wo ein nicht gelerntes Rezept gelernt wird, einen Bonus für das erste Herstellen, die Beschreibung, die Reagenzien und die Kontrollkästchen, die das Spiel zeigt (zum Beispiel die besten Reagenzien und das Verfolgen des Rezepts).
+
+Die Reagenzien sind eine Gruppe, benannt nach der Reagenzienbeschriftung des Spiels („Reagenzien:“), mit einer Zeile pro Reagenz, in derselben Form wie im Tooltip des Rezepts: „Friedensblume 3/2“, mit der Zahl, die du hast, zuerst und der benötigten Zahl danach. Gehe die Zeilen mit Pfeil hoch und Pfeil runter durch. Leertaste auf einem Reagenz liest dessen Tooltip. Hat ein Rezept optionale Reagenzien, folgen sie in einer eigenen Gruppe.
 
 ### Beispiel: 5 Elixiere in WoW: Forever herstellen
 
 1. Drücke die Berufetaste. Gehe mit Tab zur Karte für Alchemie und drücke Eingabe auf ihrem Zauber (zum Beispiel „Alchemie“).
 2. Die Herstellungsseite öffnet sich auf Rezepte. Drücke einmal Umschalt+Tab, um Suchen zu erreichen, tippe den Rezeptnamen und gehe mit Tab zurück zu Rezepte.
-3. Gehe mit den Pfeiltasten zum Rezept und drücke Eingabe; Leertaste liest, was es braucht: „Friedensblume 3/2“.
+3. Gehe mit den Pfeiltasten zum Rezept und drücke Eingabe; Leertaste liest, was es braucht: „Friedensblume 3/2“. Dieselben Zeilen stehen in der Gruppe Reagenzien des Haltepunkts Details.
 4. Gehe mit Tab zu Menge, tippe 5, gehe mit Tab zu Herstellen. Drücke Eingabe.
 
 ## Weitere Hinweise

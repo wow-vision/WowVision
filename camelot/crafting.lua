@@ -11,8 +11,8 @@ local kinds = graph.kinds
 -- crafting page without the retail extras (no specializations, no orders):
 -- the profession tabs, the rank, a search box and filter menu over a
 -- collapsible recipe tree (a recipe's tooltip adds its tools and reagents),
--- the selected recipe (output, requirements, description), and the create
--- controls. The screen follows the Mists trade skill screen: search,
+-- the selected recipe (output, requirements, description, reagents), and the
+-- create controls. The screen follows the Mists trade skill screen: search,
 -- filter, recipes, details, quantity, create buttons.
 --
 -- Nothing here runs the page's own mouse scripts: rows, checkboxes, and
@@ -183,10 +183,19 @@ local function reagentName(reagent)
     return Professions.GetReagentName(reagent)
 end
 
+-- A required reagent reads like the game's reagent slot, name first:
+-- "Peacebloom 3/2" (have, then need), counted the way the reagent slot
+-- counts. Nil for any other kind of slot.
+local function requiredReagentLine(slot)
+    if #slot.reagents == 0 or not ProfessionsUtil.IsReagentSlotBasicRequired(slot) then
+        return nil
+    end
+    local have = ProfessionsUtil.AccumulateReagentsInPossession(slot.reagents, false)
+    return reagentName(slot.reagents[1]) .. " " .. have .. "/" .. slot.quantityRequired
+end
+
 -- The recipe's tools and required reagents, added under the output item's
--- tooltip so a recipe reads what it needs without the details stop. A
--- reagent reads like the game's reagent slot, name first: "Peacebloom 3/2"
--- (have, then need), counted the way the reagent slot counts.
+-- tooltip so a recipe reads what it needs without the details stop.
 local function addRecipeLines(tooltip, recipeID)
     local requirements = requirementsLabel(recipeID)
     if requirements ~= nil then
@@ -198,10 +207,9 @@ local function addRecipeLines(tooltip, recipeID)
     end
     local lines = {}
     for _, slot in ipairs(schematic.reagentSlotSchematics) do
-        local shown = not slot.hiddenInCraftingForm and #slot.reagents > 0
-        if shown and ProfessionsUtil.IsReagentSlotBasicRequired(slot) then
-            local have = ProfessionsUtil.AccumulateReagentsInPossession(slot.reagents, false)
-            tinsert(lines, reagentName(slot.reagents[1]) .. " " .. have .. "/" .. slot.quantityRequired)
+        local line = not slot.hiddenInCraftingForm and requiredReagentLine(slot) or nil
+        if line ~= nil then
+            tinsert(lines, line)
         end
     end
     if #lines == 0 then
@@ -341,10 +349,71 @@ local function detailText(builder, key, label)
     builder:addItem(ControlId.structural(key), nodes.text({ label = label }))
 end
 
+-- A reagent slot of the form. A required reagent reads the line the recipe
+-- tooltip gives it; any other slot (an optional reagent) reads the name it
+-- shows, or its slot text while it is empty.
+local function reagentLabel(slot)
+    local schematic = slot:GetReagentSlotSchematic()
+    if schematic == nil then
+        return nil
+    end
+    local line = requiredReagentLine(schematic)
+    if line ~= nil then
+        return line
+    end
+    local text = nodes.shownText(slot.Name)
+    if text ~= nil and text ~= "" then
+        return stripColors(text)
+    end
+    return schematic.slotInfo ~= nil and schematic.slotInfo.slotText or nil
+end
+
+-- The slot's own button: a click does what the game does (Shift links the
+-- reagent), and the tooltip is the reagent's, filled from the recipe data.
+local function reagentNode(recipeID, slot)
+    return nodes.proxyButton({
+        target = slot.Button,
+        hover = false,
+        label = function()
+            return reagentLabel(slot)
+        end,
+        tooltip = gameTooltip(function(tooltip)
+            local reagent = slot.Button:GetReagent()
+            local schematic = slot:GetReagentSlotSchematic()
+            if reagent ~= nil and reagent.currencyID ~= nil then
+                tooltip:SetCurrencyByID(reagent.currencyID)
+            elseif schematic ~= nil then
+                tooltip:SetRecipeReagentItem(recipeID, schematic.dataSlotIndex)
+            end
+        end),
+    })
+end
+
+-- A reagent section (required, then optional) under the game's heading,
+-- one line per slot, as the trade skill windows of the other versions
+-- read their reagents.
+local function renderReagents(builder, form, recipeID, key, container, reagentType)
+    -- The form keeps its slots from the first recipe it shows on.
+    local slots = form.reagentSlots ~= nil and form:GetSlotsByReagentType(reagentType) or nil
+    if container == nil or not container:IsShown() or slots == nil or #slots == 0 then
+        return
+    end
+    builder:pushContext(key, nodes.shownText(container.Label) or SPELL_REAGENTS or "")
+    for index, slot in ipairs(slots) do
+        if slot:IsShown() then
+            local node = reagentNode(recipeID, slot)
+            if node ~= nil then
+                builder:addItem(ControlId.structural(key .. ":" .. index), node)
+            end
+        end
+    end
+    builder:popContext()
+end
+
 -- One stop reading the form top to bottom: the output item, favorite, the
 -- requirement and cooldown lines, where an unlearned recipe comes from, the
--- description, and the tracking checkboxes. The reagents are left out: the
--- recipe's tooltip reads them, here and in the list.
+-- description, the reagents, and the tracking checkboxes. The recipe's
+-- tooltip reads the reagents too, here and in the list.
 local function renderRecipe(builder, form)
     local recipeInfo = form:GetRecipeInfo()
     if not form:IsShown() or recipeInfo == nil then
@@ -409,6 +478,16 @@ local function renderRecipe(builder, form)
             return nodes.shownText(form.Description)
         end)
     end
+
+    renderReagents(builder, form, recipeID, "reagents", form.Reagents, Enum.CraftingReagentType.Basic)
+    renderReagents(
+        builder,
+        form,
+        recipeID,
+        "optionalReagents",
+        form.OptionalReagents,
+        Enum.CraftingReagentType.Modifying
+    )
 
     -- Labels come from each checkbox's own text line, named directly.
     for _, checkbox in ipairs({ form.AllocateBestQualityCheckbox, form.TrackRecipeCheckbox }) do

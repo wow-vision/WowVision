@@ -190,13 +190,15 @@ Opening a profession's spell shows the crafting page, named after the profession
 
 ### The details
 
-One stop, Details. It reads the output item with its count, a Favorite check box, the output sub text, the tools line, the cooldown, where an unlearned recipe is learned, a first craft bonus, the description, and the check boxes the game shows (for example the best reagents and tracking the recipe). The reagents are not repeated here; use Space on the recipe or the output item.
+One stop, Details. It reads the output item with its count, a Favorite check box, the output sub text, the tools line, the cooldown, where an unlearned recipe is learned, a first craft bonus, the description, the reagents, and the check boxes the game shows (for example the best reagents and tracking the recipe).
+
+The reagents are a group named after the game's reagent label ("Reagents:") with one line per reagent, in the same form as in the recipe's tooltip: "Peacebloom 3/2", with the number you have first and the number needed second. Walk the lines with Up and Down. Space on a reagent reads its tooltip. If a recipe has optional reagents, they follow in a group of their own.
 
 ### Example: craft 5 Elixirs on WoW: Forever
 
 1. Press the professions key. Tab to the card for Alchemy and press Enter on its spell (for example "Alchemy").
 2. The crafting page opens on Recipes. Press Shift+Tab once to reach Search, type the recipe name and Tab back to Recipes.
-3. Arrow to the recipe and press Enter; Space reads what it needs: "Peacebloom 3/2".
+3. Arrow to the recipe and press Enter; Space reads what it needs: "Peacebloom 3/2". The same lines are in the Reagents group of the Details stop.
 4. Tab to Quantity, type 5, Tab to Create. Press Enter.
 
 ## Other notes
