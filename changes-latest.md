@@ -1,3 +1,8 @@
+### Summary
+A small release after 1.1.0. Fixed: in the quest window, Continue put the cursor on the Complete Quest button instead of the reward text, a fault that came in with 1.1.0. On WoW: Forever, the new key Alt+Shift+P switches between WowNav and the classic routes, and the crafting page lists a recipe's reagents in its Details stop again.
+
+The full manual is online, in English and German: [WowVision documentation](https://wow-vision.github.io/WowVision/).
+
 ### All Versions
 * Fixed (new in 1.1.0): in the quest window, Continue on the progress page put the cursor on the Complete Quest button of the reward page, past the reward text and the rewards. The reward page opens on its text again. The same could happen in other windows where a button turns the page.
 
