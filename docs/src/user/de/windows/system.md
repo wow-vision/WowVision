@@ -82,11 +82,17 @@ Beispiel: Automatisch plündern (Auto Loot) einschalten.
 
 Viele Fragen im Spiel erscheinen als kleine Kästen in der Mitte des Bildschirms: eine Gruppeneinladung, ein Wiederbelebungsangebot, eine Beschwörung, die Rückfrage „Willst du diesen Gegenstand binden?“ und die Bestätigung „Diesen Gegenstand zerstören?“. WowVision öffnet für jeden Kasten ein Fenster namens Popup und liest ihn vor. Alle Kästen, die gleichzeitig offen sind, werden in einem Fenster aufgelistet, nacheinander, jeder mit einer eigenen Überschrift Popup.
 
-Ein Kasten hat bis zu drei Teile, jeder ein eigener Stopp:
+Ein Kasten hat die folgenden Teile, jeder ein eigener Stopp, in dieser Reihenfolge. Die meisten Kästen haben nur die Frage und die Schaltflächen; die übrigen Teile gibt es nur, wenn das Spiel sie zeigt.
 
 1. Der Text der Frage. Er wird neu gelesen, wenn er sich ändert, zum Beispiel bei einem Countdown wie „Du wirst in 30 Sekunden teleportiert“. Ist der Kasten einer, bei dem das Spiel erlaubt, zum Annehmen die Eingabetaste zu drücken, drückt Eingabe auf dem Text für dich die erste Schaltfläche.
-2. Ein Textfeld, nur wenn der Dialog verlangt, dass du etwas tippst, etwa einen Namen oder das Wort LÖSCHEN (das der deutsche Client beim Zerstören wertvoller Gegenstände verlangt). Es liest den Hinweis des Feldes, dann das, was du getippt hast. Eingabe legt den Tastaturfokus des Spiels hinein, tippe also deinen Text, und dann nimmt noch einmal Eingabe den Dialog an (das ist das eigene Verhalten des Spiels), oder Esc bricht ihn ab.
-3. Die Schaltflächen, jede ein eigener Stopp, mit den Beschriftungen des Spiels: Annehmen, Ablehnen, Okay, Abbrechen, Ja, Nein und so weiter. Drücke Eingabe, um eine zu benutzen.
+2. Weiterer Text, wenn der Kasten ihn hat: eine Zeile, die sagt, was du zur Bestätigung tippen sollst, und ein zweiter, kleinerer Absatz unter der Frage.
+3. Ein Gegenstand, wenn es im Kasten um einen geht, zum Beispiel bei einem Kauf, der nicht erstattet werden kann: sein Name und die Anzahl. Die Leertaste liest den Tooltip des Gegenstands.
+4. Ein Geldbetrag, wenn der Kasten unter seinem Text einen zeigt: die Kosten für das Zurücksetzen deiner Talente, für ein Bankfach oder einen Stallplatz, die Nachnahmegebühr eines Briefs, ein Gebot oder ein Sofortkaufpreis. Er wird als Münzen gelesen, zum Beispiel „1 Gold“.
+5. Eine Geldeingabe, wenn der Kasten dich nach einem Betrag fragt, zum Beispiel bei einer Einzahlung in die Gildenbank: Gold, Silber und Kupfer, jedes ein Textfeld und ein eigener Stopp. Das Spiel legt die Tastatur beim Öffnen des Kastens in das Feld Gold, du kannst das Gold also sofort tippen. Tab liest dann Gold mit dem, was du getippt hast, und jedes weitere Tab geht zum nächsten Feld, das die Tastatur übernimmt, sobald du es erreichst. Tippe einfache Zahlen und lass ein Feld leer, wenn es nichts enthalten soll. Eingabe in einem Feld nimmt den Dialog an, wo das Spiel das erlaubt; sonst gehe mit Tab weiter zur Schaltfläche.
+6. Ein Dropdown, in dem seltenen Kasten, der eine Auswahl anbietet. Eingabe öffnet es.
+7. Ein Textfeld, nur wenn der Dialog verlangt, dass du etwas tippst, etwa einen Namen oder das Wort LÖSCHEN (das der deutsche Client beim Zerstören wertvoller Gegenstände verlangt). Es liest den Hinweis des Feldes, dann das, was du getippt hast. Eingabe legt den Tastaturfokus des Spiels hinein, tippe also deinen Text, und dann nimmt noch einmal Eingabe den Dialog an (das ist das eigene Verhalten des Spiels), oder Esc bricht ihn ab.
+8. Die Schaltflächen, jede ein eigener Stopp, mit den Beschriftungen des Spiels: Annehmen, Ablehnen, Okay, Abbrechen, Ja, Nein und so weiter. Drücke Eingabe, um eine zu benutzen.
+9. In wenigen Kästen eine weitere Schaltfläche dahinter, mit der Beschriftung des Spiels, und in wenigen eine Schaltfläche Schließen.
 
 Esc bricht den Kasten genauso ab, wie es das Spiel tut.
 

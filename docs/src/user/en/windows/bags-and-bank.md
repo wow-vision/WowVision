@@ -234,7 +234,7 @@ The guild bank opens at a guild vault. The window has four pages: the items of o
 2. Tab: the tab's name with the access you have to it, and how many items you may still withdraw, in the game's own words.
 3. Search: a text box. What you type keeps only the matching items.
 4. Items: all 98 slots of the tab, empty ones included. Enter picks an item up, or puts down what you hold. Backspace (the right click) takes the item to your bags. The Drag keys pick it up as well.
-5. Money: what the guild bank holds, what you may still withdraw, and Withdraw and Deposit. Each opens the game's popup, where you type the amount.
+5. Money: what the guild bank holds, what you may still withdraw, and Withdraw and Deposit. Each opens the game's popup, where you type the amount into its Gold, Silver and Copper boxes (see [Menus, Options and Dialogs](./system.md#popups-and-confirmation-dialogs)).
 6. Tabs: the four pages. Press Enter on one to switch.
 
 The two log pages read the game's lines, one entry each. The info page is a text box with the tab's text, and the game's button to save it when you may edit it. To read the log or the info of another bank tab, choose that tab on the items page first.

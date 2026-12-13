@@ -236,7 +236,7 @@ Die Gildenbank öffnet sich an einem Gildentresor. Das Fenster hat vier Seiten: 
 2. Fach (Tab): der Name des Fachs mit deinem Zugriff darauf, und wie viele Gegenstände du noch entnehmen darfst, in den Worten des Spiels.
 3. Suchen (Search): ein Eingabefeld. Was du tippst, lässt nur die passenden Gegenstände stehen.
 4. Gegenstände (Items): alle 98 Plätze des Fachs, auch die leeren. Eingabe nimmt einen Gegenstand auf oder legt ab, was du hältst. Rücktaste (der Rechtsklick) legt den Gegenstand in deine Taschen. Die Tasten für Ziehen nehmen ihn ebenfalls auf.
-5. Geld (Money): was die Gildenbank enthält, was du noch abheben darfst, und Abheben und Einzahlen. Beide öffnen das Popup des Spiels, in das du den Betrag tippst.
+5. Geld (Money): was die Gildenbank enthält, was du noch abheben darfst, und Abheben und Einzahlen. Beide öffnen das Popup des Spiels, in dem du den Betrag in die Felder Gold, Silber und Kupfer tippst (siehe [Menüs, Optionen und Dialoge](./system.md#popups-und-bestätigungsdialoge)).
 6. Reiter (Tabs): die vier Seiten. Drücke Eingabe auf einer, um zu wechseln.
 
 Die beiden Log-Seiten lesen die Zeilen des Spiels, je einen Eintrag. Die Info-Seite ist ein Eingabefeld mit dem Text des Fachs und der Schaltfläche des Spiels zum Speichern, wenn du ihn bearbeiten darfst. Um das Log oder die Info eines anderen Bankfachs zu lesen, wähle dieses Fach zuerst auf der Seite mit den Gegenständen.

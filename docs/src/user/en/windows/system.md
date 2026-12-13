@@ -84,11 +84,17 @@ Example: turn on Auto Loot.
 
 Many questions in the game appear as small boxes in the middle of the screen: a group invitation, a resurrection offer, a summon, a "do you want to bind this item?" check, and the "delete this item?" confirmation. WowVision opens a window called Popup for each box, and reads it. All the boxes that are open at the same moment are listed in one window, one after the other, each with its own Popup heading.
 
-A box has up to three parts, each its own stop:
+A box has the parts below, each its own stop, in this order. Most boxes have only the question and the buttons; the other parts are there only when the game shows them.
 
 1. The text of the question. It is re-read when it changes, for example in a countdown such as "You will be teleported in 30 seconds". When the box is one where the game lets you press Enter to accept, pressing Enter on the text presses the first button for you.
-2. A text box, only when the dialog asks you to type something, such as a name or the word DELETE. It reads the box's hint, then what you typed. Enter puts the game's keyboard focus into it, so type your text, and then Enter again accepts the dialog (this is the game's own behavior), or Escape cancels it.
-3. The buttons, each a stop of its own, with the game's labels: Accept, Decline, Okay, Cancel, Yes, No and so on. Press Enter to use one.
+2. Further text, when the box has it: a line that says what to type to confirm, and a second, smaller paragraph under the question.
+3. An item, when the box is about one, for example a purchase that cannot be refunded: its name and how many. Space reads the item's tooltip.
+4. An amount of money, when the box shows one under its text: the cost of resetting your talents, of a bank slot or a stable slot, the charge on a letter sent cash on delivery, a bid or a buyout price. It reads as coins, for example "1 Gold".
+5. A money input, when the box asks you for an amount, for example a deposit into the guild bank: Gold, Silver and Copper, each a text box and a stop of its own. The game puts the keyboard into Gold as the box opens, so you can type the gold at once. Tab then reads Gold with what you typed, and each further Tab moves to the next box, which takes the keyboard as you reach it. Type plain numbers and leave a box empty for none. Enter inside a box accepts the dialog where the game allows that; otherwise Tab on to the button.
+6. A dropdown, in the rare box that offers a choice. Enter opens it.
+7. A text box, only when the dialog asks you to type something, such as a name or the word DELETE. It reads the box's hint, then what you typed. Enter puts the game's keyboard focus into it, so type your text, and then Enter again accepts the dialog (this is the game's own behavior), or Escape cancels it.
+8. The buttons, each a stop of its own, with the game's labels: Accept, Decline, Okay, Cancel, Yes, No and so on. Press Enter to use one.
+9. In a few boxes one more button after them, with the game's label, and in a few a Close button.
 
 Escape cancels the box in the same way as the game does.
 

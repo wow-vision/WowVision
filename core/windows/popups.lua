@@ -12,6 +12,11 @@ local ControlId = graph.ControlId
 -- text (live: countdown popups rewrite it in place), its edit box when
 -- present (the real one -- Enter hands it keyboard focus and the popup's own
 -- handlers take Enter and Escape from there), and its buttons as stops.
+-- Between the text and the buttons come the template's other parts when the
+-- dialog shows them, in the order the game lays them out (GameDialog.lua,
+-- SetupElementAnchoring): the confirmation prompt, the sub text, the item,
+-- the amount of money, the money input and the dropdown; after the buttons
+-- the extra button and the close button.
 
 local function forEachShownDialog(func)
     if StaticPopup_ForEachShownDialog ~= nil then
@@ -77,6 +82,109 @@ local function getPopupButtons(frame)
     return buttons
 end
 
+-- A part of the dialog template by its key, the same on every client
+-- (GameDialog.xml): the part when it is shown, else nil.
+local function shownPart(frame, key)
+    local part = frame[key]
+    if part ~= nil and part.IsShown ~= nil and part:IsShown() then
+        return part
+    end
+    return nil
+end
+
+-- A further line of the dialog's own text (the confirmation prompt, the sub
+-- text) as a stop after the main text. Read live, like the main text: a sub
+-- text may count a time down or be filled in after the dialog opens.
+local function addTextStop(builder, key, fontString)
+    if nodes.shownText(fontString) == nil then
+        return
+    end
+    builder:beginStop(key)
+    builder:addItem(
+        ControlId.structural(key),
+        nodes.text({
+            label = function()
+                return fontString:GetText()
+            end,
+        })
+    )
+end
+
+-- The item the dialog is about (a purchase that cannot be refunded, an item
+-- to mail): its name and count. Space reads its tooltip when the dialog gave
+-- the item's link, filled here as the frame's own OnEnter fills it.
+local function addItemStop(builder, key, itemFrame)
+    if itemFrame == nil then
+        return
+    end
+    local vtable = nodes.text({
+        label = function()
+            local name = itemFrame.Text ~= nil and itemFrame.Text:GetText() or nil
+            local count = itemFrame.Item ~= nil and nodes.shownText(itemFrame.Item.Count) or nil
+            if name ~= nil and count ~= nil then
+                return name .. " x " .. count
+            end
+            return name or ""
+        end,
+    })
+    if itemFrame.link ~= nil then
+        vtable.tooltipFrame = itemFrame
+        vtable.tooltip = {
+            type = "Game",
+            mode = "immediate",
+            populate = function(tooltip)
+                if itemFrame.link ~= nil then
+                    tooltip:SetHyperlink(itemFrame.link)
+                end
+            end,
+        }
+    end
+    builder:beginStop(key)
+    builder:addItem(ControlId.structural(key), vtable)
+end
+
+-- The amount of money the dialog shows under its text (the cost of resetting
+-- talents, of a bank slot, of a letter sent cash on delivery): the money
+-- frame keeps the amount it displays in staticMoney (MoneyFrame_Update).
+local function addMoneyStop(builder, key, moneyFrame)
+    if moneyFrame == nil then
+        return
+    end
+    builder:beginStop(key)
+    builder:addItem(
+        ControlId.structural(key),
+        nodes.text({
+            label = function()
+                return C_CurrencyInfo.GetCoinText(moneyFrame.staticMoney or 0)
+            end,
+        })
+    )
+end
+
+-- The money input (a guild bank deposit, money picked up to trade): the
+-- gold, silver and copper boxes, each a stop. Tab leaves a box for the next
+-- stop and gives the next box the keyboard; the game's own Tab went round
+-- the three boxes without a word.
+local COINS = {
+    { key = "gold", label = L["Gold"] },
+    { key = "silver", label = L["Silver"] },
+    { key = "copper", label = L["Copper"] },
+}
+
+local function addMoneyInputStops(builder, key, inputFrame)
+    if inputFrame == nil then
+        return
+    end
+    for _, coin in ipairs(COINS) do
+        local editBox = inputFrame[coin.key]
+        local node = editBox ~= nil and nodes.proxyEditBox({ editBox = editBox, label = coin.label }) or nil
+        if node ~= nil then
+            builder:beginStop(key .. ":" .. coin.key)
+            builder:addItem(ControlId.forObject(editBox), node)
+        end
+    end
+end
+
 -- Retail's dialog template enables keyboard input on the dialog and on its
 -- full-screen cover (shown for dialogs like the unapplied-settings
 -- prompt). A keyboard-enabled frame swallows every key it does not
@@ -131,6 +239,7 @@ local function renderDialog(builder, frame, index)
     releaseKeyboard(frame.CoverFrame)
     releaseKeyboard(frame.Cover)
 
+    local info = StaticPopupDialogs ~= nil and frame.which ~= nil and StaticPopupDialogs[frame.which] or nil
     local text = getPopupText(frame)
     if text ~= nil and text:IsShown() then
         builder:beginStop()
@@ -139,7 +248,6 @@ local function renderDialog(builder, frame, index)
                 return text:GetText()
             end,
         })
-        local info = StaticPopupDialogs ~= nil and frame.which ~= nil and StaticPopupDialogs[frame.which] or nil
         if info ~= nil and info.enterClicksFirstButton and firstShownButton(frame) ~= nil then
             vtable.controlType = graph.controlTypes.button
             vtable.bindings = {
@@ -155,6 +263,22 @@ local function renderDialog(builder, frame, index)
             }
         end
         builder:addItem(ControlId.structural(contextKey .. ":text"), vtable)
+    end
+
+    addTextStop(builder, contextKey .. ":confirm", frame.ConfirmText)
+    if info ~= nil and info.itemFrameAboveSubtext then
+        addItemStop(builder, contextKey .. ":item", shownPart(frame, "ItemFrame"))
+        addTextStop(builder, contextKey .. ":subText", frame.SubText)
+    else
+        addTextStop(builder, contextKey .. ":subText", frame.SubText)
+        addItemStop(builder, contextKey .. ":item", shownPart(frame, "ItemFrame"))
+    end
+    addMoneyStop(builder, contextKey .. ":money", shownPart(frame, "MoneyFrame"))
+    addMoneyInputStops(builder, contextKey .. ":moneyInput", shownPart(frame, "MoneyInputFrame"))
+    local dropdown = shownPart(frame, "Dropdown")
+    if dropdown ~= nil then
+        builder:beginStop(contextKey .. ":dropdown")
+        builder:addItem(ControlId.forObject(dropdown), nodes.proxyDropdown({ target = dropdown }))
     end
 
     local editBox = getPopupEditBox(frame)
@@ -190,6 +314,25 @@ local function renderDialog(builder, frame, index)
                 nodes.proxyButton({ target = button, combatClick = combatClick })
             )
         end
+    end
+
+    -- The extra button under the separator (a community invitation's Open Invite Manager) and the close button
+    -- of the few dialogs that have one (a dialog without buttons, such as the battlefield border warning).
+    local extraButton = shownPart(frame, "ExtraButton")
+    if extraButton ~= nil then
+        builder:beginStop(contextKey .. ":extraButton")
+        builder:addItem(
+            ControlId.forObject(extraButton),
+            nodes.proxyButton({ target = extraButton, combatClick = combatClick })
+        )
+    end
+    local closeButton = shownPart(frame, "CloseButton")
+    if closeButton ~= nil then
+        builder:beginStop(contextKey .. ":closeButton")
+        builder:addItem(
+            ControlId.forObject(closeButton),
+            nodes.proxyButton({ target = closeButton, label = L["Close"], combatClick = combatClick })
+        )
     end
 
     builder:popContext()

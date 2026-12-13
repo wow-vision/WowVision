@@ -2,7 +2,9 @@
 -- popup, on the leader's confirmation of a suggested invitation or a request
 -- to join, and on the invitation that asks for a role (LFGInvitePopup), and the
 -- role popup screen's render on the invitation (title, warning, roles,
--- buttons). The harness in tools/headless-tests.lua loads popups.lua and
+-- buttons). Also the popups window's render of a dialog's parts beside its
+-- text and buttons (sub text, item, money, money input, extra and close
+-- button). The harness in tools/headless-tests.lua loads popups.lua and
 -- RolePoll.lua against a stand-in window module and hands over what they
 -- registered.
 
@@ -51,13 +53,41 @@ local function fakeFontString(text, shown)
     }
 end
 
+-- A frame part of a dialog: shown unless said otherwise, with the given fields.
+local function fakePart(fields, shown)
+    local part = fields or {}
+    function part:IsShown()
+        return shown ~= false
+    end
+    return part
+end
+
+-- An edit box of the money input: its text, and the scripts set on it.
+local function fakeEditBox(text)
+    local editBox = fakePart({ scripts = {}, focused = false })
+    function editBox:GetText()
+        return text
+    end
+    function editBox:SetScript(name, func)
+        self.scripts[name] = func
+    end
+    function editBox:SetFocus()
+        self.focused = true
+    end
+    return editBox
+end
+
 -- The game's globals for one test: static popup dialogs (each { which,
--- buttons }), the invite popup with its role buttons, and notify recorded.
+-- buttons, parts = the dialog frame's other fields }), the game's dialog
+-- definitions (game.dialogInfo), the invite popup with its role buttons, and
+-- notify recorded.
 -- Returns the spoken lines and a restore function. The restore also runs
 -- after a test that throws (see the suite's wrapper at the end), so a failing
 -- test never leaves the stand-ins for later suites.
 local GLOBALS = {
     "StaticPopup_ForEachShownDialog",
+    "StaticPopupDialogs",
+    "C_CurrencyInfo",
     "LFGInvitePopup",
     "LFGInvitePopupText",
     "LFGInvitePopupAcceptButton",
@@ -86,14 +116,24 @@ local function installGame(game)
     -- the same list as the static dialogs, without a `which`.
     local dialogs = game.dialogs or {}
     local invite = game.invite
+    _G.StaticPopupDialogs = game.dialogInfo
+    _G.C_CurrencyInfo = {
+        GetCoinText = function(copper)
+            return copper .. " copper"
+        end,
+    }
     _G.StaticPopup_ForEachShownDialog = function(func)
         for _, dialog in ipairs(dialogs) do
-            func({
+            local frame = {
                 which = dialog.which,
                 GetButtons = function()
                     return dialog.buttons
                 end,
-            })
+            }
+            for key, part in pairs(dialog.parts or {}) do
+                frame[key] = part
+            end
+            func(frame)
         end
         if invite ~= nil and invite.shown ~= false then
             func(_G.LFGInvitePopup)
@@ -140,9 +180,9 @@ local function installGame(game)
     return spoken, restore
 end
 
--- A builder that records the render: contexts, stops and item labels.
+-- A builder that records the render: contexts, stops, item labels and the items' nodes.
 local function recordingBuilder()
-    local record = { contexts = {}, stops = {}, labels = {} }
+    local record = { contexts = {}, stops = {}, labels = {}, vtables = {} }
     local builder = {}
     function builder:pushContext(key, label)
         table.insert(record.contexts, { key = key, label = label })
@@ -157,6 +197,7 @@ local function recordingBuilder()
             label = label()
         end
         table.insert(record.labels, label)
+        table.insert(record.vtables, vtable)
     end
     return builder, record
 end
@@ -261,6 +302,118 @@ local tests = {
         t:assertTrue(open)
         t:assertEqual(#record.contexts, 1)
         t:assertEqual(record.contexts[1].key, "popup:CONFIRM_LEAVE")
+    end,
+
+    ["a dialog's money is a stop after its text (the cost of resetting talents)"] = function(t)
+        local popupsWindow = harness.windows.popups
+        local _, restore = installGame({
+            dialogs = {
+                {
+                    which = "CONFIRM_TALENT_WIPE",
+                    buttons = { fakeButton({ text = "Accept" }), fakeButton({ text = "Cancel" }) },
+                    parts = {
+                        text = fakeFontString("Do you want to unlearn all of your talents?"),
+                        ConfirmText = fakeFontString(""),
+                        SubText = fakeFontString("stale sub text", false),
+                        ItemFrame = fakePart({ Text = fakeFontString("stale item") }, false),
+                        MoneyFrame = fakePart({ staticMoney = 10000 }),
+                        MoneyInputFrame = fakePart({ gold = fakeEditBox("7") }, false),
+                        Dropdown = fakePart({}, false),
+                        ExtraButton = fakeButton({ shown = false, text = "stale" }),
+                        CloseButton = fakeButton({ shown = false }),
+                    },
+                },
+            },
+        })
+        local builder, record = recordingBuilder()
+        popupsWindow.graphScreen.render(builder)
+        restore()
+        t:assertEqual(record.labels[1], "Do you want to unlearn all of your talents?")
+        t:assertEqual(record.labels[2], "10000 copper")
+        t:assertEqual(record.labels[3], "Accept")
+        t:assertEqual(record.labels[4], "Cancel")
+        t:assertNil(record.labels[5])
+        t:assertEqual(record.stops[2], "popup:CONFIRM_TALENT_WIPE:money")
+    end,
+
+    ["a dialog's parts are stops in the game's order: sub text, item, money input, buttons, extra, close"] = function(t)
+        local popupsWindow = harness.windows.popups
+        local gold, silver, copper = fakeEditBox("5"), fakeEditBox("50"), fakeEditBox("")
+        local _, restore = installGame({
+            dialogInfo = { TEST_PARTS = {} },
+            dialogs = {
+                {
+                    which = "TEST_PARTS",
+                    buttons = { fakeButton({ text = "Accept" }) },
+                    parts = {
+                        text = fakeFontString("Amount to deposit:"),
+                        ConfirmText = fakeFontString('Type "DELETE" into the field to confirm.'),
+                        SubText = fakeFontString("This cannot be undone."),
+                        ItemFrame = fakePart({
+                            Text = fakeFontString("Runecloth"),
+                            Item = { Count = fakeFontString("20") },
+                            link = "item:14047",
+                        }),
+                        MoneyFrame = fakePart({ staticMoney = 1 }, false),
+                        MoneyInputFrame = fakePart({ gold = gold, silver = silver, copper = copper }),
+                        ExtraButton = fakeButton({ text = "Open Invite Manager" }),
+                        CloseButton = fakeButton(),
+                    },
+                },
+            },
+        })
+        local builder, record = recordingBuilder()
+        popupsWindow.graphScreen.render(builder)
+        local linked = nil
+        record.vtables[4].tooltip.populate({
+            SetHyperlink = function(_, link)
+                linked = link
+            end,
+        })
+        restore()
+        t:assertEqual(record.labels[1], "Amount to deposit:")
+        t:assertEqual(record.labels[2], 'Type "DELETE" into the field to confirm.')
+        t:assertEqual(record.labels[3], "This cannot be undone.")
+        t:assertEqual(record.labels[4], "Runecloth x 20")
+        t:assertEqual(record.labels[5], "Gold")
+        t:assertEqual(record.labels[6], "Silver")
+        t:assertEqual(record.labels[7], "Copper")
+        t:assertEqual(record.labels[8], "Accept")
+        t:assertEqual(record.labels[9], "Open Invite Manager")
+        t:assertEqual(record.labels[10], "Close")
+        t:assertNil(record.labels[11])
+        t:assertEqual(record.stops[3], "popup:TEST_PARTS:subText")
+        t:assertEqual(record.stops[4], "popup:TEST_PARTS:item")
+        t:assertEqual(record.stops[5], "popup:TEST_PARTS:moneyInput:gold")
+        t:assertEqual(record.stops[7], "popup:TEST_PARTS:moneyInput:copper")
+        t:assertEqual(linked, "item:14047")
+        -- Tab in a money box is WowVision's: it leaves the box for the next stop.
+        t:assertTrue(gold.scripts.OnTabPressed ~= nil)
+        t:assertTrue(copper.scripts.OnTabPressed ~= nil)
+    end,
+
+    ["a dialog that puts its item above the sub text reads them in that order"] = function(t)
+        local popupsWindow = harness.windows.popups
+        local _, restore = installGame({
+            dialogInfo = { TEST_ITEM_FIRST = { itemFrameAboveSubtext = true } },
+            dialogs = {
+                {
+                    which = "TEST_ITEM_FIRST",
+                    buttons = {},
+                    parts = {
+                        text = fakeFontString("Purchase this item?"),
+                        SubText = fakeFontString("It cannot be refunded."),
+                        ItemFrame = fakePart({ Text = fakeFontString("Runecloth"), Item = { Count = fakeFontString("20", false) } }),
+                    },
+                },
+            },
+        })
+        local builder, record = recordingBuilder()
+        popupsWindow.graphScreen.render(builder)
+        restore()
+        t:assertEqual(record.labels[2], "Runecloth")
+        t:assertEqual(record.labels[3], "It cannot be refunded.")
+        t:assertNil(record.vtables[2].tooltip)
     end,
 
     ["accept without an invitation says so"] = function(t)
