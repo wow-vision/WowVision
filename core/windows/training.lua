@@ -307,6 +307,10 @@ local function render(builder, screen)
     if ClassTrainerFrame == nil or not ClassTrainerFrame:IsShown() then
         return
     end
+    -- Retail and WoW: Forever: the game's list out of step with the trainer's data (retail/trainer.lua).
+    if module.watchServiceList ~= nil then
+        module.watchServiceList()
+    end
     local title = ClassTrainerNameText ~= nil and ClassTrainerNameText:GetText() or nil
     local pet = petTraining()
     if (title == nil or title == "") and pet ~= nil then

@@ -5,3 +5,6 @@
     * The item the box is about, with its count. Space reads its tooltip.
     * The money input of boxes that ask for an amount (a guild bank deposit): Gold, Silver and Copper as text boxes. Tab moves through them and reads each; before, the game's Tab went round the three boxes without a word.
     * A dropdown, an extra button after the usual ones, and a Close button, in the few boxes that have them.
+
+### Forever
+* Trainers: a safeguard for a service that could not be reached in the list after a purchase and turned up later while scrolling. WowVision now checks the game's service list against the trainer's own data while the window is open. When the two stay out of step (the list holds another number of services than the trainer has, or a row shows another service than the trainer has there), the game's list is rebuilt, with the scroll position kept. Each case is written to the saved WowVisionDump data, so it can be confirmed whether this was the cause. In the hunter's Beast Training window the list is only checked, not rebuilt.
