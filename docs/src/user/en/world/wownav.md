@@ -15,6 +15,10 @@ To use the [classic routes](./navigation.md#classic-routes) instead:
 1. Open the WowVision menu (/wv), then Navigation, then WowNav Routes.
 2. Turn off Routes from WowNav.
 
+A key does the same from anywhere: Alt+Shift+P (Switch Between WowNav and Classic Routes). Each press turns Routes from WowNav over and says which routes take your next request: "WowNav routes" or "Classic routes".
+
+A route that WowNav is leading or still searching ends when you turn WowNav off, by the key or in the menu; you hear "Route ended". Ask for the route again to get it from the classic routes. A classic route that is running when you turn WowNav on goes on to its end.
+
 There is also an Enabled switch for the WowNav Routes module itself, which must stay on for WowNav to work.
 
 ## What it covers

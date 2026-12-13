@@ -17,6 +17,10 @@ So benutzt du stattdessen die [klassischen Routen](./navigation.md#klassische-ro
 1. Öffne das WowVision-Menü (/wv), dann Navigation, dann WowNav-Routen.
 2. Schalte Routen von WowNav aus.
 
+Eine Taste macht dasselbe von überall: Alt+Umschalt+P (Zwischen WowNav-Routen und klassischen Routen wechseln). Jeder Druck schaltet Routen von WowNav um und sagt, welche Routen deine nächste Anfrage bekommen: "WowNav-Routen" oder "Klassische Routen".
+
+Eine Route, die WowNav gerade führt oder noch sucht, endet, wenn du WowNav ausschaltest, mit der Taste oder im Menü; du hörst "Route beendet". Fordere die Route noch einmal an, um sie von den klassischen Routen zu bekommen. Eine klassische Route, die läuft, wenn du WowNav einschaltest, läuft bis zu ihrem Ende weiter.
+
 Es gibt auch einen Schalter Aktiviert für das Modul WowNav-Routen selbst, der an bleiben muss, damit WowNav funktioniert.
 
 ## Was es abdeckt

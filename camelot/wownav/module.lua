@@ -1658,6 +1658,27 @@ module:registerBinding({
     script = "/run WowVision.base.navigation.wownav:newRoute()",
 })
 
+-- The key that switches between WowNav and the classic routes (Alt-Shift-P):
+-- the setting "Routes from WowNav" turned over, answered with the routes that take the next request. With the
+-- standalone addon loaded, turning it on is answered by the setting itself (below): nothing changes then.
+function module:toggleRoutes()
+    local enabled = self.settings.enabled ~= true
+    self.settings.enabled = enabled
+    if not enabled then
+        say(L["Classic routes"])
+    elseif not standaloneLoaded() then
+        say(L["WowNav routes"])
+    end
+end
+
+module:registerBinding({
+    type = "Script",
+    key = "wownav/toggleRoutes",
+    label = L["Switch Between WowNav and Classic Routes"],
+    inputs = { "ALT-SHIFT-P" },
+    script = "/run WowVision.base.navigation.wownav:toggleRoutes()",
+})
+
 module.settings.class:getField("comfort").events.valueChange:subscribe(module, function()
     if module:runningRequest() ~= nil then
         recalcAt = GetTime() + RECALC_DELAY
@@ -1711,9 +1732,18 @@ for _, key in ipairs(maps.arrivalDistanceKeys) do
     end)
 end
 
--- With the setting turned on while the standalone addon runs, say why nothing changes.
+-- With the setting turned on while the standalone addon runs, say why nothing changes. Turned off, a route WowNav
+-- leads or still searches ends with it: with the engine off nothing follows the route any more (no way on after a
+-- portal, no new search), and a search left waiting would start its route whenever the setting comes back on.
 module.settings.class:getField("enabled").events.valueChange:subscribe(module, function(_, _, _, _, value)
-    if value == true and standaloneLoaded() then
-        say(L["Turn off the WowVisionNavigation addon to use its routes here"])
+    if value == true then
+        if standaloneLoaded() then
+            say(L["Turn off the WowVisionNavigation addon to use its routes here"])
+        end
+        return
+    end
+    local hadRoute = module:runningRequest() ~= nil or module.path ~= nil
+    if engine:cancel() and hadRoute then
+        say(L["Route ended"])
     end
 end)

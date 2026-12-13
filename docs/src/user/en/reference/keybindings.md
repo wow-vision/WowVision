@@ -123,6 +123,7 @@ See [Junk](../windows/bags-and-bank.md#junk) and [Favorites](../windows/bags-and
 | New Danger Point | Alt+Ctrl+D | Saves a place routes should keep away from, your position or typed map coordinates. Safe Routes (WoW: Forever) lead around it |
 | WowNav Route Status | Unbound | (WoW: Forever) Speaks the state of the WowNav route |
 | New WowNav Route Around a Blocked Spot | Unbound | (WoW: Forever) Plans a new route that avoids the spot where you are stuck |
+| Switch Between WowNav and Classic Routes | Alt+Shift+P | (WoW: Forever) Turns Routes from WowNav on or off and says which routes are in use |
 
 Alt Gr is not a binding: it is read directly, stays silent while you type in an edit box, and can be turned off with the Announce Distance with Alt Gr setting in the Beacon and Routes module (Navigation). See [Navigation and Routes](../world/navigation.md) and [WowNav](../world/wownav.md).
 

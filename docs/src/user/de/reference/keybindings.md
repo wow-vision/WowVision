@@ -127,6 +127,7 @@ Siehe [Plunder](../windows/bags-and-bank.md#plunder) und [Favoriten](../windows/
 | Neuer Gefahrenpunkt (New Danger Point) | Alt+Strg+D | Speichert einen Ort, von dem Routen sich fernhalten sollen, deine Position oder getippte Kartenkoordinaten. Sichere Routen (WoW: Forever) führen darum herum |
 | WowNav-Routenstatus (WowNav Route Status) | Unbelegt | (WoW: Forever) Spricht den Zustand der WowNav-Route |
 | Neue WowNav-Route um eine versperrte Stelle (New WowNav Route Around a Blocked Spot) | Unbelegt | (WoW: Forever) Plant eine neue Route, die die Stelle meidet, an der du feststeckst |
+| Zwischen WowNav-Routen und klassischen Routen wechseln (Switch Between WowNav and Classic Routes) | Alt+Umschalt+P | (WoW: Forever) Schaltet Routen von WowNav an oder aus und sagt, welche Routen benutzt werden |
 
 Alt Gr ist keine Belegung: Es wird direkt gelesen, bleibt stumm, während du in einem Eingabefeld tippst, und lässt sich mit der Einstellung Entfernung mit Alt Gr ansagen (Announce Distance with Alt Gr) im Modul Beacon und Routen (Beacon and Routes, unter Navigation) ausschalten. Siehe [Navigation und Routen](../world/navigation.md) und [WowNav](../world/wownav.md).
 
