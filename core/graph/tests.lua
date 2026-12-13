@@ -438,6 +438,65 @@ testRunner:addSuite("GraphKeyGraph", {
         t:assertEqual(state.curKey.key, "b1")
     end,
 
+    ["a numbered stop is a position: a button that turns the page starts the new page at its start"] = function(t)
+        -- the quest window: Continue on the progress page, then the reward page
+        local page = "progress"
+        local kg, state = makeGraph(function(b)
+            b:beginStop()
+            b:addLabel(sid(page .. "Title"), "Title"):addLabel(sid(page .. "Text"), "Text")
+            b:beginStop()
+            b:addLabel(sid(page == "progress" and "continue" or "complete"), "Button")
+            b:beginStop()
+            b:addLabel(sid(page == "progress" and "goodbye" or "cancel"), "Button")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "continue")
+        page = "reward"
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "rewardTitle")
+    end,
+
+    ["a numbered stop whose only entry vanished hands focus to the stop before it"] = function(t)
+        local wide = true
+        local kg, state = makeGraph(function(b)
+            b:beginStop()
+            b:addLabel(sid("a1"), "A1")
+            if wide then
+                b:beginStop()
+                b:addLabel(sid("b1"), "B1")
+            end
+            b:beginStop()
+            b:addLabel(sid("c1"), "C1")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "b1")
+        -- C1 now sits where B1's stop was; it is not B1's stop
+        wide = false
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "a1")
+    end,
+
+    ["a named stop on a page where nothing else is left starts the new page at its start"] = function(t)
+        local page = "one"
+        local kg, state = makeGraph(function(b)
+            b:beginStop("text")
+            b:addLabel(sid(page .. "Text"), "Text")
+            b:beginStop("buttons")
+            b:addLabel(sid(page .. "Next"), "Next")
+            return b:build()
+        end)
+        kg:rerender()
+        kg:move("next")
+        t:assertEqual(state.curKey.key, "oneNext")
+        page = "two"
+        kg:rerender()
+        t:assertEqual(state.curKey.key, "twoText")
+    end,
+
     ["a vanished node within a surviving stop lands on its neighbor"] = function(t)
         local showC = true
         local kg, state = makeGraph(function(b)

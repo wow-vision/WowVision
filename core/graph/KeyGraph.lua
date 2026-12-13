@@ -16,6 +16,8 @@ local kinds = graph.kinds
 -- that moved (tier 1) or the structural key whose object was rebuilt (tier 2)
 -- first. Focus stays in its tab stop for as long as the stop has anything in
 -- it; only a stop that vanished whole hands focus to the stop before it.
+-- That holds for stops the screen named; a numbered stop is a position, and
+-- falls back to the nearest survivor before it (sameStopSurvivor).
 local KeyGraph = WowVision.Class("KeyGraph")
 graph.KeyGraph = KeyGraph
 
@@ -105,9 +107,15 @@ end
 -- the nearest node after it in the previous order that is still in the stop, else whatever the stop holds now (its
 -- selected member, else its first node: the "Empty" or "No results" line a list leaves behind). Nil when the stop is
 -- not in the render any more.
+--
+-- Only a stop the screen NAMED is its own stop across renders. A numbered stop (beginStop without a key) is a
+-- position: the quest window's Continue button sits in the second stop of the progress page and Complete Quest in
+-- the second stop of the reward page, and Continue must not hand focus to Complete Quest. And a name says nothing
+-- either when not one node of the previous render is left: the screen turned to another page, which starts at its
+-- start.
 function KeyGraph.sameStopSurvivor(render, state, oldIndex)
     local stopKey = state.curStopKey
-    if stopKey == nil then
+    if stopKey == nil or (render.autoStops ~= nil and render.autoStops[stopKey]) then
         return nil
     end
     for i = oldIndex + 1, #state.keyOrder do
@@ -116,7 +124,12 @@ function KeyGraph.sameStopSurvivor(render, state, oldIndex)
             return survivor
         end
     end
-    return KeyGraph.stopLanding(render, state, stopKey)
+    for _, id in ipairs(state.keyOrder) do
+        if render.nodes[id.key] ~= nil then
+            return KeyGraph.stopLanding(render, state, stopKey)
+        end
+    end
+    return nil
 end
 
 -- Move focus from state.curKey to a valid control in the render, then

@@ -35,6 +35,11 @@ function Builder:initialize(expansion)
     self.startStop = nil
     self.stopKey = "stop#0"
     self.stopAuto = 1
+    -- The stops that got a number in place of a name (beginStop without a
+    -- key). A number is a position on the page, not an identity: focus
+    -- recovery does not take the third stop of one page for the third
+    -- stop of another.
+    self.autoStops = { ["stop#0"] = true }
     -- The parent stack: structural levels (pushContext) and group headers
     -- (beginGroup). A frame whose group is collapsed suppresses every
     -- declaration beneath it (the stack stays balanced regardless).
@@ -63,13 +68,16 @@ end
 -- Start a new tab stop; nodes added from here belong to it. The key must be
 -- stable across rebuilds (it keys the stop's remembered position); nil
 -- auto-assigns by index, which is stable when the screen builds its stops in a
--- fixed order.
+-- fixed order. Name the stop of a list that can empty or lose its first
+-- entry: only a named stop keeps focus when its focused entry goes away
+-- (KeyGraph.sameStopSurvivor).
 function Builder:beginStop(key)
     if self.currentRow ~= nil then
         error("Cannot begin a stop inside an open row")
     end
     if key == nil then
         key = "stop#" .. self.stopAuto
+        self.autoStops[key] = true
     end
     self.stopKey = key
     self.stopAuto = self.stopAuto + 1
@@ -514,6 +522,7 @@ function Builder:build()
         end
     end
     render.stopPages = self.stopPages
+    render.autoStops = self.autoStops
 
     self:_wireMenuEdges()
     for _, edge in ipairs(self.rawEdges) do
