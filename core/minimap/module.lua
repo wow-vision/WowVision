@@ -382,8 +382,10 @@ local refineMerged
 -- Each patch of that look is one dot, placed at its middle. A merged
 -- patch of the half-size sweep (16-unit cells, a dot about 18 units each
 -- way) splits into dots more than about 9 units apart; a look of 3 by 3
--- cells asks about 300 points (5 s).
-local REFINE = { scale = 2, step = 4, maxQuestions = 600 }
+-- cells asks about 300 points (5 s), and no look asks more: a larger patch
+-- is looked at with a coarser step (2026-12-14: a scan ran 30 s and was
+-- stopped by hand).
+local REFINE = { scale = 2, step = 4, maxQuestions = 300 }
 
 -- Inside a running scan: offsets (full-size units) of the dots one merged
 -- patch holds, or {} when the closer look found none.
@@ -412,6 +414,7 @@ function refineMerged(task, comp, sweepStep)
         tinsert(spots, { (c.minX + c.maxX) / 2 * step, (c.minY + c.maxY) / 2 * step })
     end
     task.stats.refined = (task.stats.refined or 0) + 1
+    walkNote(string.format("closer look at a merged patch: step %d, %d dots", step, #spots))
     return spots
 end
 
@@ -1396,12 +1399,15 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings, refine = true }
     local party = partyPoints()
     local places, passLog = {}, {}
+    local started = GetTime()
+    walkNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
     for _, pass in ipairs(passes) do
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
         if not anyInRange(task.cursorX, task.cursorY) then
             tinsert(passLog, pass.label .. " none")
         else
+            local passStart, passQuestions = GetTime(), task.stats.questions
             local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
             local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
             local added, skipped = 0, 0
@@ -1428,6 +1434,15 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 end
             end
             tinsert(passLog, string.format("%s %d%s", pass.label, added, skipped > 0 and (" (" .. skipped .. " skipped)") or ""))
+            -- As it goes, so a scan stopped by hand still tells where the time went.
+            walkNote(string.format(
+                "presence scan pass %s: %d places, %d questions, %.1f s; scan %.1f s so far",
+                pass.label,
+                added,
+                task.stats.questions - passQuestions,
+                GetTime() - passStart,
+                GetTime() - started
+            ))
         end
     end
     task.stats.passes = passLog
