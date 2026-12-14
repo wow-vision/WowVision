@@ -1386,6 +1386,34 @@ local function anyBeyond(task, state, cursorX, cursorY, ignore)
     return false
 end
 
+-- Inside a running task: places a filter pass found that still answer with
+-- every filter off show whatever tracking is on: one that came into range
+-- after the first pass (2026-12-14: a dot 90 yards out answered from the
+-- reagent pass on, and the probe found it with every filter off). They
+-- take the first pass's kind. ask(place) -> dots at it now. Returns how
+-- many changed.
+local function confirmKinds(places, filters, firstPass, ask)
+    local toCheck = {}
+    for _, place in ipairs(places) do
+        if not place.baseline then
+            tinsert(toCheck, place)
+        end
+    end
+    if #toCheck == 0 then
+        return 0
+    end
+    setFilters(filters, nil)
+    Engine.wait(SWITCH_FRAMES)
+    local changed = 0
+    for _, place in ipairs(toCheck) do
+        if #ask(place) > 0 then
+            place.category, place.label, place.flag, place.baseline = firstPass.category, firstPass.label, nil, true
+            changed = changed + 1
+        end
+    end
+    return changed
+end
+
 -- World places of the party members, where the game gives them.
 local function partyPoints()
     local points = {}
@@ -1522,6 +1550,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     flag = pass.flag,
                     baseline = pass.baseline,
                     otherLevel = offset.otherLevel,
+                    ox = offset[1],
+                    oy = offset[2],
                 }, party, px, py, function()
                     return nameAt(read(offset[1], offset[2]))
                 end)
@@ -1548,6 +1578,14 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 GetTime() - started
             ))
         end
+    end
+    local confirmRead = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+    local changed = confirmKinds(places, filters, passes[1], function(place)
+        task.stats.questions = task.stats.questions + 1
+        return confirmRead(place.ox, place.oy)
+    end)
+    if changed > 0 then
+        tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
     task.stats.passes = passLog
 
@@ -1801,6 +1839,17 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     if px == nil or continent == nil then
         walkNote("presence: lost the player position")
         return
+    end
+    local confirmRead = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
+    local changed = confirmKinds(places, filters, passes[1], function(place)
+        task.stats.questions = task.stats.questions + 1
+        local nowX, nowY = UnitPosition("player")
+        local nowRadius = Engine.viewRadius() or viewRadius
+        local facing = rotating and (GetPlayerFacing() or 0) or 0
+        return confirmRead(Scan.worldToOffset(place.wx - nowX, place.wy - nowY, nowRadius / size, facing))
+    end)
+    if changed > 0 then
+        tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
     local result = self.presenceMemory:update(places, px, py, continent, viewRadius, not full)
     for _, dot in ipairs(result.gone) do
@@ -2994,6 +3043,9 @@ end
 
 local COMMANDS = {
     sizes = function()
+        module:sizeProbe()
+    end,
+    size = function()
         module:sizeProbe()
     end,
     sku = function()
