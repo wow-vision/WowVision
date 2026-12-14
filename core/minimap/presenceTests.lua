@@ -313,6 +313,35 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#m.dots, 1)
     end,
 
+    ["only a whole round counts a dot missing"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233)
+        for _ = 1, 5 do
+            t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true }).gone, 0)
+        end
+        t:assertEqual(#m.dots, 1)
+    end,
+
+    ["a dot near the rim is not judged"] = function(t)
+        local m = Memory.new()
+        m:add(place(200, 0), 1, 233)
+        for _ = 1, 5 do
+            t:assertEqual(#m:update({}, 0, 0, 1, 233).gone, 0)
+        end
+    end,
+
+    ["a dot shown whatever tracking is on takes over the dot at its spot"] = function(t)
+        local m = Memory.new()
+        m:add(place(50, 0), 1, 233, { category = "mailboxes", name = "Mailbox" })
+        local p = place(52, 0)
+        p.category, p.label, p.baseline = "unsorted", "Unsorted", true
+        local r = m:update({ p }, 0, 0, 1, 233)
+        t:assertEqual(#r.new, 0)
+        t:assertEqual(#r.recategorized, 1)
+        t:assertEqual(m.dots[1].category, "unsorted")
+        t:assertEqual(m.dots[1].name, "Unsorted")
+    end,
+
     ["the store forgets an entry by id"] = function(t)
         local store = Scan.Store.new()
         local a = store:upsert({ name = "Mailbox", category = "mailboxes", wx = 0, wy = 0, continent = 1 }, 15)

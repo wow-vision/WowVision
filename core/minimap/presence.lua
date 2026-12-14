@@ -140,6 +140,10 @@ Memory.GONE_SWEEPS = 3
 Memory.INNER = 15
 Memory.MARGIN = 25
 Memory.FORGET = 1500
+-- A dot is judged missing only this far in (share of the view radius):
+-- out to the rim the city's minimap drops dots now and then (2026-12-14:
+-- mailboxes 210 yards out went "gone" and were announced again).
+Memory.JUDGE_SHARE = 0.75
 Memory.RIM_SHARE = 0.9
 Memory.RIM_ANGLE = 20
 Memory.LEAVING_SHARE = 0.8
@@ -174,8 +178,9 @@ end
 -- found: list of { wx, wy, match, category? } (match: yards); player px,
 -- py, continent; radius: the view radius of this round. Each place gets
 -- distance and rim. opts (optional):
--- - partial: the round swept only the band, so a rim dot behind the player
---   was not looked for and does not count as missing;
+-- - partial: the round swept only the band; nothing counts as missing in
+--   it (a known dot behind is only asked at its place, and the city's
+--   minimap drops dots now and then: missing counts in whole rounds);
 -- - judged: set of the kinds this round asked about (nil: every kind). A
 --   dot of another kind (a scan sorts every kind, a walking round only the
 --   player's own tracking) is neither missing nor left by distance: 2026-
@@ -190,7 +195,7 @@ end
 function Memory:update(found, px, py, continent, radius, opts)
     opts = opts or {}
     local partial, judged, frozen = opts.partial, opts.judged, opts.frozen
-    local out = { new = {}, matched = {}, inRange = {}, gone = {}, left = {} }
+    local out = { new = {}, matched = {}, inRange = {}, gone = {}, left = {}, recategorized = {} }
     for _, place in ipairs(found) do
         place.distance = math.sqrt(distanceSq(place.wx, place.wy, px, py))
         place.rim = Memory.isRim(place.distance, radius)
@@ -203,7 +208,12 @@ function Memory:update(found, px, py, continent, radius, opts)
     local candidates = {}
     for pi, place in ipairs(found) do
         for di, dot in ipairs(self.dots) do
-            if dot.continent == continent and (place.category == nil or dot.category == nil or place.category == dot.category) then
+            -- A place shown whatever tracking is on (baseline) is the dot at
+            -- its spot whatever kind that was sorted as: a dot that came into
+            -- range mid-round was sorted by the pass that met it first.
+            if dot.continent == continent
+                and (place.category == nil or dot.category == nil or place.category == dot.category or place.baseline)
+            then
                 local cost = nil
                 local angle = angleBetween(place.bearing, dot.bearing)
                 if not place.rim and not dot.rim then
@@ -240,6 +250,11 @@ function Memory:update(found, px, py, continent, radius, opts)
             placeTaken[c.pi], dotTaken[c.di] = true, true
             local dot, place = self.dots[c.di], found[c.pi]
             dot.missing = 0
+            if place.category ~= nil and dot.category ~= place.category then
+                dot.category = place.category
+                dot.name = place.label or dot.name
+                tinsert(out.recategorized, dot)
+            end
             if not place.rim then
                 if dot.rim then
                     dot.rim = false
@@ -283,7 +298,7 @@ function Memory:update(found, px, py, continent, radius, opts)
                 elseif d > dot.reach + Memory.MARGIN then
                     -- Out of range: kept, not judged.
                     dot.missing = 0
-                elseif d <= radius - Memory.INNER and asked and not frozen then
+                elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen and not partial then
                     dot.missing = (dot.missing or 0) + 1
                     if dot.missing >= Memory.GONE_SWEEPS then
                         keep = false

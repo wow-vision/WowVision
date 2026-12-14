@@ -1974,6 +1974,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             dotAlert:fire({ text = placeSpeech(place), logText = logText })
         end
     end
+    -- A dot sorted by a filter pass that turned out to show whatever
+    -- tracking is on: its list entry moves to that kind, silently.
+    for _, dot in ipairs(result.recategorized) do
+        self.store:remove(dot.entryId)
+        if not dot.rim then
+            dot.entryId = storeDot({ wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text })
+        end
+        walkNote(string.format("presence now %s: the dot at world %.1f %.1f", dot.name or "?", dot.wx, dot.wy))
+    end
     -- A dot first seen at the rim, now inside the view: its real place.
     for _, dot in ipairs(result.inRange) do
         local place = { wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text }
