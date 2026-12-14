@@ -73,15 +73,26 @@ function Presence.nearAny(wx, wy, points, radius)
 end
 
 -- ---- the walking memory by place ----
--- Each dot the walking sweeps found, kept by its world place. A found
+-- Each dot the walking rounds found, kept by its world place. A found
 -- place of the same kind within the match distance (Scan.Walk.matchFor:
 -- wider far out, where places are less sure) of a remembered dot is that
--- dot; pairs are taken closest first, each dot and each place once. A place matching none is
--- new. A remembered dot is gone after GONE_SWEEPS sweeps in a row that
--- did not find it while it lay well inside the view (a herb picked); it is
--- left once the player is MARGIN yards beyond the largest view radius it
--- was seen with (reach), so the view radius jumping in a city (150 and
--- 233 yards) neither forgets it nor announces it again.
+-- dot; pairs are taken closest first, each dot and each place once. A
+-- place matching none is new. A remembered dot is gone after GONE_SWEEPS
+-- rounds in a row that did not find it while it lay well inside the view
+-- (a herb picked); it is left once the player is MARGIN yards beyond the
+-- largest view radius it was seen with (reach), so the view radius jumping
+-- in a city (150 and 233 yards) neither forgets it nor announces it again.
+--
+-- The rim: the minimap pins some dots to its edge while the real one lies
+-- further out (2026-12-14 Stormwind: a mailbox read 171 and 172 yards
+-- south-west from two spots 75 yards apart). Such a place says where, not
+-- how far. A place beyond RIM_SHARE of the view radius is a rim place: it
+-- matches a rim dot of its kind by direction (within RIM_ANGLE degrees),
+-- and so does a remembered dot that is leaving view (beyond LEAVING_SHARE)
+-- and stays drawn at the edge. A rim dot found again inside the view
+-- (beyond ARRIVING_SHARE, in its direction) has arrived: it gets its real
+-- place (inRange). A rim dot missing GONE_SWEEPS rounds is dropped
+-- silently (left): its distance was never known.
 
 local Memory = {}
 Memory.__index = Memory
@@ -90,33 +101,83 @@ Presence.Memory = Memory
 Memory.GONE_SWEEPS = 3
 Memory.INNER = 15
 Memory.MARGIN = 25
+Memory.RIM_SHARE = 0.9
+Memory.RIM_ANGLE = 20
+Memory.LEAVING_SHARE = 0.8
+Memory.ARRIVING_SHARE = 0.6
+-- Direction matches sort after every place match.
+local DIRECTION_COST = 100000
 
 function Memory.new()
     return setmetatable({ dots = {}, nextId = 1 }, Memory)
 end
 
--- found: list of { wx, wy, match } (match: yards); player px, py,
--- continent; radius: the view radius of this sweep.
+-- Degrees from the player to a point (any fixed frame; only differences
+-- count).
+local function bearing(px, py, wx, wy)
+    return math.deg(math.atan2(wy - py, wx - px))
+end
+
+local function angleBetween(a, b)
+    local d = (a - b) % 360
+    if d > 180 then
+        d = 360 - d
+    end
+    return d
+end
+Presence.angleBetween = angleBetween
+
+-- True when a place this far lies at the minimap's rim.
+function Memory.isRim(distance, radius)
+    return distance > radius * Memory.RIM_SHARE
+end
+
+-- found: list of { wx, wy, match, category? } (match: yards); player px,
+-- py, continent; radius: the view radius of this round. Each place gets
+-- distance and rim. partial: the round swept only the band, so a rim dot
+-- behind the player was not looked for and does not count as missing.
 -- Returns { new = found places matching no dot, matched = { { dot, place } },
--- gone = dots dropped as missing, left = dots dropped as out of range }.
--- Matched dots take the new place (the later sweep is no worse).
-function Memory:update(found, px, py, continent, radius)
-    local out = { new = {}, matched = {}, gone = {}, left = {} }
+-- inRange = rim dots found inside the view now, gone = dots dropped as
+-- missing, left = dots dropped as out of range (rim dots too) }.
+function Memory:update(found, px, py, continent, radius, partial)
+    local out = { new = {}, matched = {}, inRange = {}, gone = {}, left = {} }
+    for _, place in ipairs(found) do
+        place.distance = math.sqrt(distanceSq(place.wx, place.wy, px, py))
+        place.rim = Memory.isRim(place.distance, radius)
+        place.bearing = bearing(px, py, place.wx, place.wy)
+    end
+    for _, dot in ipairs(self.dots) do
+        dot.distance = math.sqrt(distanceSq(dot.wx, dot.wy, px, py))
+        dot.bearing = bearing(px, py, dot.wx, dot.wy)
+    end
     local candidates = {}
     for pi, place in ipairs(found) do
         for di, dot in ipairs(self.dots) do
             if dot.continent == continent and (place.category == nil or dot.category == nil or place.category == dot.category) then
-                local match = math.max(place.match or Scan.Walk.MATCH, dot.match or 0)
-                local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
-                if d <= match * match then
-                    tinsert(candidates, { pi = pi, di = di, d = d })
+                local cost = nil
+                local angle = angleBetween(place.bearing, dot.bearing)
+                if not place.rim and not dot.rim then
+                    local match = math.max(place.match or Scan.Walk.MATCH, dot.match or 0)
+                    local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
+                    if d <= match * match then
+                        cost = math.sqrt(d)
+                    end
+                elseif place.rim then
+                    if (dot.rim or dot.distance >= radius * Memory.LEAVING_SHARE) and angle <= Memory.RIM_ANGLE then
+                        cost = DIRECTION_COST + angle
+                    end
+                elseif place.distance >= radius * Memory.ARRIVING_SHARE and angle <= Memory.RIM_ANGLE then
+                    cost = DIRECTION_COST + angle
+                end
+                if cost ~= nil then
+                    tinsert(candidates, { pi = pi, di = di, cost = cost })
                 end
             end
         end
     end
     table.sort(candidates, function(a, b)
-        if a.d ~= b.d then
-            return a.d < b.d
+        if a.cost ~= b.cost then
+            return a.cost < b.cost
         end
         if a.pi ~= b.pi then
             return a.pi < b.pi
@@ -128,9 +189,19 @@ function Memory:update(found, px, py, continent, radius)
         if not placeTaken[c.pi] and not dotTaken[c.di] then
             placeTaken[c.pi], dotTaken[c.di] = true, true
             local dot, place = self.dots[c.di], found[c.pi]
-            dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
             dot.missing = 0
-            dot.reach = math.max(dot.reach or radius, radius)
+            if not place.rim then
+                if dot.rim then
+                    dot.rim = false
+                    tinsert(out.inRange, dot)
+                end
+                dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
+                dot.reach = math.max(dot.reach or radius, radius)
+            elseif dot.rim or dot.distance > (dot.reach or radius) + Memory.MARGIN then
+                -- Pinned to the edge: only its direction is known.
+                dot.rim = true
+                dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
+            end
             tinsert(out.matched, { dot = dot, place = place })
         end
     end
@@ -146,9 +217,14 @@ function Memory:update(found, px, py, continent, radius)
             if dot.continent ~= continent then
                 keep = false
                 tinsert(out.left, dot)
+            elseif dot.rim then
+                dot.missing = (dot.missing or 0) + (partial and 0 or 1)
+                if dot.missing >= Memory.GONE_SWEEPS then
+                    keep = false
+                    tinsert(out.left, dot)
+                end
             else
-                local d = math.sqrt(distanceSq(dot.wx, dot.wy, px, py))
-                dot.distance = d
+                local d = dot.distance
                 dot.reach = math.max(dot.reach or radius, radius)
                 if d > dot.reach + Memory.MARGIN then
                     keep = false
@@ -170,7 +246,8 @@ function Memory:update(found, px, py, continent, radius)
     return out
 end
 
--- Remembers a new dot at place with its kind; returns it.
+-- Remembers a new dot at place (a rim place stays a rim dot) with its
+-- kind; returns it.
 function Memory:add(place, continent, radius, fields)
     local dot = {
         id = self.nextId,
@@ -180,6 +257,7 @@ function Memory:add(place, continent, radius, fields)
         continent = continent,
         reach = radius,
         missing = 0,
+        rim = place.rim == true,
     }
     self.nextId = self.nextId + 1
     for key, value in pairs(fields or {}) do
@@ -187,6 +265,34 @@ function Memory:add(place, continent, radius, fields)
     end
     tinsert(self.dots, dot)
     return dot
+end
+
+-- The remembered dots of one kind with a real place (not at the rim) on
+-- the continent within radius yards of (px, py).
+function Memory:placedWithin(px, py, continent, radius, category)
+    local out = {}
+    for _, dot in ipairs(self.dots) do
+        if dot.continent == continent and not dot.rim and dot.category == category
+            and distanceSq(dot.wx, dot.wy, px, py) <= radius * radius
+        then
+            tinsert(out, dot)
+        end
+    end
+    return out
+end
+
+-- True when a rim dot of the kind lies toward (wx, wy) as seen from the
+-- player (within RIM_ANGLE degrees).
+function Memory:rimToward(px, py, continent, wx, wy, category)
+    local want = bearing(px, py, wx, wy)
+    for _, dot in ipairs(self.dots) do
+        if dot.rim and dot.continent == continent and dot.category == category
+            and angleBetween(bearing(px, py, dot.wx, dot.wy), want) <= Memory.RIM_ANGLE
+        then
+            return true
+        end
+    end
+    return false
 end
 
 -- The remembered dot nearest (wx, wy) on the continent, of one kind
@@ -206,4 +312,43 @@ end
 
 function Memory:clear()
     self.dots = {}
+end
+
+-- ---- the walking round's band ----
+-- Things come into view at the rim, mostly where the player walks. A
+-- round sweeps the outer band of the minimap on that side; known dots are
+-- asked at their place instead (one question each), and every FULL_EVERY
+-- rounds, after a turn or without a walking direction, the whole minimap
+-- is swept (a herb respawning inside the view, an NPC walking in).
+Presence.BAND_SHARE = 0.35
+Presence.FULL_EVERY = 4
+Presence.TURN_DEGREES = 45
+-- Cells behind the walking direction down to this cosine still count.
+Presence.FRONT_COS = -0.3
+
+-- True when an offset cell (x, y, full-size units) lies in the band:
+-- beyond (1 - BAND_SHARE) of the radius and toward dirX, dirY (offset
+-- frame, any length).
+function Presence.inBand(x, y, radius, dirX, dirY)
+    local r = math.sqrt(x * x + y * y)
+    if r < radius * (1 - Presence.BAND_SHARE) then
+        return false
+    end
+    local len = math.sqrt(dirX * dirX + dirY * dirY)
+    if len == 0 or r == 0 then
+        return true
+    end
+    return (x * dirX + y * dirY) / (r * len) >= Presence.FRONT_COS
+end
+
+-- Whether this round sweeps the whole minimap: round number (1 on),
+-- walking heading now and at the last full sweep (degrees, nil unknown).
+function Presence.fullRound(round, heading, lastFullHeading)
+    if heading == nil or lastFullHeading == nil then
+        return true
+    end
+    if (round - 1) % Presence.FULL_EVERY == 0 then
+        return true
+    end
+    return angleBetween(heading, lastFullHeading) > Presence.TURN_DEGREES
 end
