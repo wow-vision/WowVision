@@ -147,13 +147,33 @@ testRunner:addSuite("MinimapPresence", {
         end
     end,
 
-    ["walked out of range it is left, back in view it is new again"] = function(t)
+    ["a dot walked away from stays known and is found again"] = function(t)
         local m = Memory.new()
         m:add(place(0, 0), 1, 233)
-        local r = m:update({}, 270, 0, 1, 233)
+        for _ = 1, 5 do
+            local r = m:update({}, 270, 0, 1, 233)
+            t:assertEqual(#r.left + #r.gone, 0)
+        end
+        local r = m:update({ place(0, 0) }, 100, 0, 1, 233)
+        t:assertEqual(#r.new, 0)
+        t:assertEqual(#r.matched, 1)
+    end,
+
+    ["a known dot back in view and missing is gone"] = function(t)
+        local m = Memory.new()
+        m:add(place(0, 0), 1, 233)
+        m:update({}, 400, 0, 1, 233)
+        m:update({}, 50, 0, 1, 233)
+        m:update({}, 50, 0, 1, 233)
+        t:assertEqual(#m:update({}, 50, 0, 1, 233).gone, 1)
+    end,
+
+    ["a dot far beyond the zone is forgotten"] = function(t)
+        local m = Memory.new()
+        m:add(place(0, 0), 1, 233)
+        local r = m:update({}, 1600, 0, 1, 233)
         t:assertEqual(#r.left, 1)
-        r = m:update({ place(0, 0) }, 100, 0, 1, 233)
-        t:assertEqual(#r.new, 1)
+        t:assertEqual(#m.dots, 0)
     end,
 
     ["another continent leaves every dot"] = function(t)

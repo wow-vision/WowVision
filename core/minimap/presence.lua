@@ -112,9 +112,14 @@ end
 -- dot; pairs are taken closest first, each dot and each place once. A
 -- place matching none is new. A remembered dot is gone after GONE_SWEEPS
 -- rounds in a row that did not find it while it lay well inside the view
--- (a herb picked); it is left once the player is MARGIN yards beyond the
--- largest view radius it was seen with (reach), so the view radius jumping
--- in a city (150 and 233 yards) neither forgets it nor announces it again.
+-- (a herb picked). A dot the player walked away from stays remembered for
+-- the session (user 2026-12-14: walking a herb route in and out of range,
+-- a known herb must stay known and only a new one be spoken): it is not
+-- judged while beyond MARGIN yards past the largest view radius it was
+-- seen with (reach), and is asked at its place again once back in view.
+-- Only a dot more than FORGET yards away, or on another continent, is left
+-- (forgotten). The view radius jumping in a city (150 and 233 yards) thus
+-- neither forgets a dot nor announces it again.
 --
 -- The rim: the minimap pins some dots to its edge while the real one lies
 -- further out (2026-12-14 Stormwind: a mailbox read 171 and 172 yards
@@ -134,6 +139,7 @@ Presence.Memory = Memory
 Memory.GONE_SWEEPS = 3
 Memory.INNER = 15
 Memory.MARGIN = 25
+Memory.FORGET = 1500
 Memory.RIM_SHARE = 0.9
 Memory.RIM_ANGLE = 20
 Memory.LEAVING_SHARE = 0.8
@@ -271,9 +277,12 @@ function Memory:update(found, px, py, continent, radius, opts)
             else
                 local d = dot.distance
                 dot.reach = math.max(dot.reach or radius, radius)
-                if d > dot.reach + Memory.MARGIN then
+                if d > Memory.FORGET then
                     keep = false
                     tinsert(out.left, dot)
+                elseif d > dot.reach + Memory.MARGIN then
+                    -- Out of range: kept, not judged.
+                    dot.missing = 0
                 elseif d <= radius - Memory.INNER and asked and not frozen then
                     dot.missing = (dot.missing or 0) + 1
                     if dot.missing >= Memory.GONE_SWEEPS then
