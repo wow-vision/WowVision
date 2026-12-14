@@ -36,11 +36,17 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#dots, 0)
     end,
 
-    ["a patch is one dot until clearly larger than two"] = function(t)
-        t:assertEqual(Presence.dotsInPatch({ size = 4 }, 4), 1)
-        t:assertEqual(Presence.dotsInPatch({ size = 9 }, 4), 1)
-        t:assertEqual(Presence.dotsInPatch({ size = 12 }, 4), 3)
-        t:assertEqual(Presence.dotsInPatch({ size = 12 }, nil), 1)
+    ["a patch is one dot until clearly larger than the largest dot"] = function(t)
+        -- Half size, every 16 units: a mailbox lit 4 to 9 points, a trainer
+        -- 8 to 10, a repair group 30 to 36 (2026-12-14).
+        local one = Presence.expectedCells(0.5, 16)
+        t:assertTrue(one > 10 and one < 15)
+        t:assertEqual(Presence.dotsInPatch({ size = 9 }, 0.5, 16), 1)
+        t:assertEqual(Presence.dotsInPatch({ size = 10 }, 0.5, 16), 1)
+        t:assertEqual(Presence.dotsInPatch({ size = 36 }, 0.5, 16), 3)
+        -- The same dot lights about as many cells of the third-size sweep.
+        local third = Presence.expectedCells(1 / 3, 24)
+        t:assertTrue(math.abs(third - one) < 1)
     end,
 
     ["party members' places are skipped"] = function(t)
@@ -257,15 +263,6 @@ testRunner:addSuite("MinimapPresence", {
         t:assertTrue(m:rimToward(0, 0, 1, 10, 150, "mailboxes"))
         t:assertFalse(m:rimToward(0, 0, 1, 150, 0, "mailboxes"))
         t:assertFalse(m:rimToward(0, 0, 1, 10, 150, "repair"))
-    end,
-
-    ["one dot's size needs two patches that look like one"] = function(t)
-        local one = { size = 4, minX = 0, maxX = 1, minY = 0, maxY = 1 }
-        t:assertNil(Presence.singleSize({ one }))
-        local two = { size = 9, minX = 0, maxX = 2, minY = 0, maxY = 2 }
-        t:assertEqual(Presence.singleSize({ one, two }), 6.5)
-        local long = { size = 6, minX = 0, maxX = 5, minY = 0, maxY = 0 }
-        t:assertNil(Presence.singleSize({ one, long }))
     end,
 
     ["offsets near a dot to ignore are found"] = function(t)

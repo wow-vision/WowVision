@@ -387,10 +387,10 @@ local refineMerged
 -- is looked at with a coarser step (2026-12-14: a scan ran 30 s and was
 -- stopped by hand).
 local REFINE = { scale = 2, step = 4, maxQuestions = 300 }
--- Full-size units around which a dot answers at full size (measured
--- 2026-11-10: about 9); a patch this far over scale from a dot to ignore
--- is that dot.
-local IGNORE_REACH = 10
+-- Full-size units within which a dot answers (Scan.Presence.HEAR_MAX, the
+-- largest measured); a patch this far over scale from a dot to ignore is
+-- that dot.
+local IGNORE_REACH = 13
 
 -- Inside a running scan: offsets (full-size units) of the dots one merged
 -- patch holds, or {} when the closer look found none.
@@ -505,12 +505,7 @@ local function sweepPositions(task, work, radius, opts)
             components[name] = kept
         end
     end
-    local singleSize
-    if components[Scan.PRESENT] ~= nil then
-        singleSize = Scan.Presence.singleSize(all)
-    else
-        singleSize = Scan.singleSize(all)
-    end
+    local singleSize = Scan.singleSize(all)
 
     -- Halving between a point that answers and one that does not.
     local function edge(name, inX, inY, outX, outY)
@@ -565,7 +560,7 @@ local function sweepPositions(task, work, radius, opts)
             -- No read counts secret dots: one per patch unless clearly larger.
             ks = {}
             for index, comp in ipairs(list) do
-                ks[index] = Scan.Presence.dotsInPatch(comp, singleSize)
+                ks[index] = Scan.Presence.dotsInPatch(comp, opts.scale, SWEEP_STEP)
             end
         else
             ks = Scan.dotsByCount(list, counts[name], singleSize)
@@ -1341,7 +1336,11 @@ end
 -- within DOT_REACH / scale units: points that would hear a dot to ignore
 -- are asked again in four quarters at twice the scale, three times; what
 -- lies right beside such a dot goes unasked.
-local DOT_REACH = 9
+-- Points are spaced for the smallest dot (HEAR_MIN) and kept away from a
+-- dot to ignore by the largest (HEAR_MAX): a probe at 19:38 swept every
+-- kind because a trainer-sized dot to ignore reached further than 9.
+local DOT_REACH = Scan.Presence.HEAR_MIN
+local IGNORE_HEAR = Scan.Presence.HEAR_MAX
 local PRESENCE_SCALES = { 0.1, 0.2, 0.4, 0.8 }
 local function anyBeyond(task, state, cursorX, cursorY, ignore)
     if ignore == nil or #ignore == 0 then
@@ -1364,7 +1363,7 @@ local function anyBeyond(task, state, cursorX, cursorY, ignore)
         local read = Engine.pointReader(state, cursorX, cursorY, scale)
         local nextCells = {}
         for _, c in ipairs(cells) do
-            if Scan.Presence.nearAnyOffset(c.x, c.y, ignore, reach * 1.1 + 2) then
+            if Scan.Presence.nearAnyOffset(c.x, c.y, ignore, IGNORE_HEAR / scale + 2) then
                 if level < #PRESENCE_SCALES then
                     local h = c.size / 4
                     for _, d in ipairs({ { -h, -h }, { h, -h }, { -h, h }, { h, h } }) do

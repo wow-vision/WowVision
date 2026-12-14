@@ -43,35 +43,39 @@ function Scan.presenceDots(data, isSecret)
     return Scan.parseMouseover(data, isSecret), false
 end
 
--- One dot's patch size (cells) from the patches that look like one dot,
--- or nil with fewer than two of them: dot icons differ in size by kind
--- (2026-12-14 Stormwind: a repairer lit 30 to 35 points of the half-size
--- sweep, a mailbox 4 to 9), so one patch says nothing about another.
-function Presence.singleSize(components)
-    local sizes = {}
-    for _, comp in ipairs(components) do
-        local w, h = comp.maxX - comp.minX + 1, comp.maxY - comp.minY + 1
-        if math.abs(w - h) <= 1 and comp.size >= 0.7 * w * h then
-            tinsert(sizes, comp.size)
-        end
-    end
-    if #sizes < 2 then
-        return nil
-    end
-    return Scan.median(sizes)
+-- Dot sizes are fixed by kind of icon, in minimap units at full size
+-- (the dots keep their size when the minimap shrinks). Measured with /wv
+-- mscan sizes, 2026-12-14 Stormwind, Forever 71346: two mailboxes and a
+-- dot shown whatever tracking is on 18.8 by 18.8 units each, a trainer
+-- 24.1 by 24.8; Minimap:SetIconScale (1, 0.5, 0.25) changed none of them.
+-- (2026-11-10: about 9 units each way.) A dot answers within HEAR_MIN to
+-- HEAR_MAX units of its middle.
+Presence.HEAR_MIN = 9
+Presence.HEAR_MAX = 13
+-- The largest one dot measured, across.
+Presence.DOT_ACROSS = 25
+
+-- Cells of a sweep (minimap at scale, a question every step full-size
+-- units) that one dot of the largest size lights.
+function Presence.expectedCells(scale, step)
+    local r = Presence.DOT_ACROSS / (2 * scale) + step / 2
+    return math.pi * r * r / (step * step)
 end
 
--- How many dots one patch holds when no read can count them. The size
--- estimate (Scan.dotsInComponent) split 2 mailboxes into 4 (2026-11-10
--- Stormwind), so a patch is one dot until it is clearly larger than two;
--- the scan then looks closer (module.lua, refineMerged).
-Presence.SPLIT_FACTOR = 2.5
+-- How many dots one patch holds when no read can count them: one until it
+-- is clearly larger than the largest single dot (SPLIT_FACTOR times), else
+-- its size over one dot's. No learning: an estimate from the patches of
+-- one sweep split 2 mailboxes into 4 (2026-11-10) and a repair group into
+-- 6 (2026-12-14). A patch of 30 to 36 points of the half-size sweep
+-- (repair, 2026-12-14) is several dots: no answer at its middle.
+Presence.SPLIT_FACTOR = 1.8
 
-function Presence.dotsInPatch(comp, singleSize)
-    if singleSize == nil or singleSize <= 0 or comp.size < Presence.SPLIT_FACTOR * singleSize then
+function Presence.dotsInPatch(comp, scale, step)
+    local one = Presence.expectedCells(scale, step)
+    if comp.size < Presence.SPLIT_FACTOR * one then
         return 1
     end
-    return math.max(1, math.floor(comp.size / singleSize + 0.5))
+    return math.max(2, math.floor(comp.size / one + 0.5))
 end
 
 local function distanceSq(ax, ay, bx, by)
