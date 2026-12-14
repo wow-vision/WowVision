@@ -50,15 +50,26 @@ testRunner:addSuite("MinimapPresence", {
         t:assertFalse(Presence.nearAny(0, 0, nil, 12))
     end,
 
-    ["the first pass that answered gives the kind"] = function(t)
-        local passes = {
-            { category = "spell:1", label = "Find Herbs", present = {} },
-            { category = "mailboxes", label = "Mailbox", present = { [2] = true } },
-            { category = "innkeeper", label = "Innkeeper", present = { [2] = true, [3] = true } },
-        }
-        t:assertEqual(Presence.kindOf(2, passes), "mailboxes")
-        t:assertEqual(Presence.kindOf(3, passes), "innkeeper")
-        t:assertNil(Presence.kindOf(1, passes))
+    ["a place of another kind beside a remembered dot is new"] = function(t)
+        local m = Memory.new()
+        m:add(place(0, 0), 1, 233, { category = "mailboxes" })
+        local p = place(5, 0)
+        p.category = "repair"
+        local r = m:update({ p }, 0, 0, 1, 233)
+        t:assertEqual(#r.new, 1)
+        p = place(5, 0)
+        p.category = "mailboxes"
+        r = m:update({ p }, 0, 0, 1, 233)
+        t:assertEqual(#r.matched, 1)
+    end,
+
+    ["nearest can look at one kind only"] = function(t)
+        local m = Memory.new()
+        m:add(place(0, 0), 1, 233, { category = "mailboxes" })
+        m:add(place(50, 0), 1, 233, { category = "repair" })
+        local dot = m:nearest(10, 0, 1, "repair")
+        t:assertEqual(dot.category, "repair")
+        t:assertEqual(m:nearest(10, 0, 1).category, "mailboxes")
     end,
 
     ["a new place is new, the same place next sweep is known"] = function(t)

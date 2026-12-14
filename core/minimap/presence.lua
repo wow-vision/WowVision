@@ -14,9 +14,9 @@ local Scan = WowVision.minimapScan
 --
 -- What the scanner rebuilds from that:
 -- - where: the sweep (module.lua) finds each dot's patch by presence alone;
--- - what kind: a dot's place asked again with one tracking type on at a
---   time (the icon a sighted player sees tells the same); while a gathering
---   spell is on, what still shows with every other type off is its node;
+-- - what kind: the sweep runs with one tracking type on at a time (the
+--   icon a sighted player sees tells the same); while a gathering spell is
+--   on, what shows with every other type off is its node;
 -- - which one: a dot is known by its place (Memory below), not its name.
 
 local Presence = {}
@@ -72,23 +72,11 @@ function Presence.nearAny(wx, wy, points, radius)
     return false
 end
 
--- The kind of a dot from the classification passes: the first pass in
--- which its place still answered. passes: list of { category, label,
--- present = set of spot indexes }. Returns category, label or nil.
-function Presence.kindOf(index, passes)
-    for _, pass in ipairs(passes) do
-        if pass.present[index] then
-            return pass.category, pass.label
-        end
-    end
-    return nil
-end
-
 -- ---- the walking memory by place ----
 -- Each dot the walking sweeps found, kept by its world place. A found
--- place within the match distance (Scan.Walk.matchFor: wider far out, where
--- places are less sure) of a remembered dot is that dot; pairs are taken
--- closest first, each dot and each place once. A place matching none is
+-- place of the same kind within the match distance (Scan.Walk.matchFor:
+-- wider far out, where places are less sure) of a remembered dot is that
+-- dot; pairs are taken closest first, each dot and each place once. A place matching none is
 -- new. A remembered dot is gone after GONE_SWEEPS sweeps in a row that
 -- did not find it while it lay well inside the view (a herb picked); it is
 -- left once the player is MARGIN yards beyond the largest view radius it
@@ -117,7 +105,7 @@ function Memory:update(found, px, py, continent, radius)
     local candidates = {}
     for pi, place in ipairs(found) do
         for di, dot in ipairs(self.dots) do
-            if dot.continent == continent then
+            if dot.continent == continent and (place.category == nil or dot.category == nil or place.category == dot.category) then
                 local match = math.max(place.match or Scan.Walk.MATCH, dot.match or 0)
                 local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
                 if d <= match * match then
@@ -201,11 +189,12 @@ function Memory:add(place, continent, radius, fields)
     return dot
 end
 
--- The remembered dot nearest (wx, wy) on the continent: dot, distance.
-function Memory:nearest(wx, wy, continent)
+-- The remembered dot nearest (wx, wy) on the continent, of one kind
+-- (nil: any): dot, distance.
+function Memory:nearest(wx, wy, continent, category)
     local best, bestD = nil, nil
     for _, dot in ipairs(self.dots) do
-        if dot.continent == continent then
+        if dot.continent == continent and (category == nil or dot.category == category) then
             local d = math.sqrt(distanceSq(dot.wx, dot.wy, wx, wy))
             if bestD == nil or d < bestD then
                 best, bestD = dot, d
