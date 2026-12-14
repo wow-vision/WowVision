@@ -1768,6 +1768,14 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local passes = kindPasses(presenceFilters(filters, true), spells)
     trackingCost.calls, trackingCost.ms = 0, 0
     local memoryBefore = collectgarbage("count")
+    local roundStart = GetTime()
+    -- The whole UI's Lua memory grows between rounds too (every addon): the
+    -- rate then is what a round's own growth is compared with.
+    local between = nil
+    local lastEnd = self.presenceLastEnd
+    if lastEnd ~= nil and roundStart > lastEnd.at and memoryBefore >= lastEnd.memory then
+        between = (memoryBefore - lastEnd.memory) / (roundStart - lastEnd.at)
+    end
     -- Every pass reads the minimap under the resting cursor.
     task.locating = true
     task.cursorX, task.cursorY = cursorX, cursorY
@@ -1926,7 +1934,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local function storeDot(place)
         local x, y = mapPosition(mapId, continent, place.wx, place.wy)
         local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
-        local entry = self.store:upsert({
+        local entry, isNew = self.store:upsert({
             name = placeName(place),
             category = place.category,
             flag = place.flag,
@@ -1939,19 +1947,32 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             y = y,
         }, Scan.Walk.matchFor(d))
         entry.text = place.text
-        return entry.id
+        return entry.id, isNew
     end
+    -- Spoken is only a dot the scanner's lists (F9) do not hold yet: the
+    -- walking memory forgets a dot once the player is out of its range, the
+    -- lists keep it for the session, so walking back past a mailbox is
+    -- quiet (2026-12-14: many mailbox announcements in Stormwind). A rim
+    -- dot is never spoken: only its direction is known, and in the city's
+    -- small scale the minimap pins dots far out to its edge, so they come
+    -- and go with the scale.
     for _, place in ipairs(result.new) do
-        local entryId = not place.rim and storeDot(place) or nil
+        local entryId, isNew = nil, false
+        if not place.rim then
+            entryId, isNew = storeDot(place)
+        end
         self.presenceMemory:add(place, continent, viewRadius, {
             category = place.category,
             name = placeName(place),
             text = place.text,
             entryId = entryId,
         })
-        local text, logText = placeAnnouncement(place)
-        walkNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, place.rim and ", at the rim" or ""))
-        dotAlert:fire({ text = placeSpeech(place), logText = logText })
+        local _, logText = placeAnnouncement(place)
+        local why = place.rim and ", at the rim, not spoken" or (not isNew and ", in the lists already, not spoken") or ""
+        walkNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, why))
+        if isNew then
+            dotAlert:fire({ text = placeSpeech(place), logText = logText })
+        end
     end
     -- A dot first seen at the rim, now inside the view: its real place.
     for _, dot in ipairs(result.inRange) do
@@ -1976,13 +1997,18 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     ))
     -- The round's cost (the task's frames so far; the restore after it
     -- is not counted).
+    local memoryAfter = collectgarbage("count")
+    local seconds = math.max(GetTime() - roundStart, 0.01)
     walkNote(string.format(
-        "presence cost: %s; %d tracking switches %.1f ms; Lua memory %+.0f KB",
+        "presence cost: %s; %d tracking switches %.1f ms; Lua memory %+.0f KB (%+.0f KB/s, between rounds %s)",
         Engine.perfText(task.perf),
         trackingCost.calls,
         trackingCost.ms,
-        collectgarbage("count") - memoryBefore
+        memoryAfter - memoryBefore,
+        (memoryAfter - memoryBefore) / seconds,
+        between ~= nil and string.format("%+.0f KB/s", between) or "not known"
     ))
+    self.presenceLastEnd = { at = GetTime(), memory = memoryAfter }
 end
 
 -- The precision check: when the game offers a soft-interact target (the
