@@ -259,6 +259,22 @@ testRunner:addSuite("MinimapPresence", {
         t:assertFalse(m:rimToward(0, 0, 1, 10, 150, "repair"))
     end,
 
+    ["one dot's size needs two patches that look like one"] = function(t)
+        local one = { size = 4, minX = 0, maxX = 1, minY = 0, maxY = 1 }
+        t:assertNil(Presence.singleSize({ one }))
+        local two = { size = 9, minX = 0, maxX = 2, minY = 0, maxY = 2 }
+        t:assertEqual(Presence.singleSize({ one, two }), 6.5)
+        local long = { size = 6, minX = 0, maxX = 5, minY = 0, maxY = 0 }
+        t:assertNil(Presence.singleSize({ one, long }))
+    end,
+
+    ["offsets near a dot to ignore are found"] = function(t)
+        local ignore = { { x = 10, y = 0 } }
+        t:assertTrue(Presence.nearAnyOffset(15, 0, ignore, 6))
+        t:assertFalse(Presence.nearAnyOffset(30, 0, ignore, 6))
+        t:assertFalse(Presence.nearAnyOffset(0, 0, nil, 6))
+    end,
+
     ["the store forgets an entry by id"] = function(t)
         local store = Scan.Store.new()
         local a = store:upsert({ name = "Mailbox", category = "mailboxes", wx = 0, wy = 0, continent = 1 }, 15)

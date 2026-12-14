@@ -43,6 +43,24 @@ function Scan.presenceDots(data, isSecret)
     return Scan.parseMouseover(data, isSecret), false
 end
 
+-- One dot's patch size (cells) from the patches that look like one dot,
+-- or nil with fewer than two of them: dot icons differ in size by kind
+-- (2026-12-14 Stormwind: a repairer lit 30 to 35 points of the half-size
+-- sweep, a mailbox 4 to 9), so one patch says nothing about another.
+function Presence.singleSize(components)
+    local sizes = {}
+    for _, comp in ipairs(components) do
+        local w, h = comp.maxX - comp.minX + 1, comp.maxY - comp.minY + 1
+        if math.abs(w - h) <= 1 and comp.size >= 0.7 * w * h then
+            tinsert(sizes, comp.size)
+        end
+    end
+    if #sizes < 2 then
+        return nil
+    end
+    return Scan.median(sizes)
+end
+
 -- How many dots one patch holds when no read can count them. The size
 -- estimate (Scan.dotsInComponent) split 2 mailboxes into 4 (2026-11-10
 -- Stormwind), so a patch is one dot until it is clearly larger than two;
@@ -59,6 +77,17 @@ end
 local function distanceSq(ax, ay, bx, by)
     local dx, dy = ax - bx, ay - by
     return dx * dx + dy * dy
+end
+
+-- True when the offset (x, y) lies within radius of one of the points
+-- ({ x, y } list, minimap units).
+function Presence.nearAnyOffset(x, y, points, radius)
+    for _, p in ipairs(points or {}) do
+        if distanceSq(x, y, p.x, p.y) <= radius * radius then
+            return true
+        end
+    end
+    return false
 end
 
 -- True when (wx, wy) lies within radius yards of one of the points

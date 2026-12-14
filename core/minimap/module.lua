@@ -369,7 +369,8 @@ end
 -- questions 14.0 s; half size 340 questions 5.7 s, 12 dots within 2.3
 -- yards of full size (mean 1.3), the 13th an arrow at the rim; third
 -- size 4.4 s, up to 4 yards off.
--- opts: { scale, step, halvings, reader?, refine?, cellFilter? }; all offsets in full-size
+-- opts: { scale, step, halvings, reader?, refine?, cellFilter?, ignore? }
+-- (ignore: offsets of dots that show in every pass); all offsets in full-size
 -- units. reader: a function () -> ask(ox, oy), instead of the plain
 -- Engine.pointReader (the walking check corrects for walking).
 local SWEEP = { scale = 0.5, step = 16, halvings = 3 }
@@ -386,15 +387,22 @@ local refineMerged
 -- is looked at with a coarser step (2026-12-14: a scan ran 30 s and was
 -- stopped by hand).
 local REFINE = { scale = 2, step = 4, maxQuestions = 300 }
+-- Full-size units around which a dot answers at full size (measured
+-- 2026-11-10: about 9); a patch this far over scale from a dot to ignore
+-- is that dot.
+local IGNORE_REACH = 10
 
 -- Inside a running scan: offsets (full-size units) of the dots one merged
 -- patch holds, or {} when the closer look found none.
 function refineMerged(task, comp, sweepStep)
     local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
     local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
+    -- A coarser step would fall between dots (2026-12-14: step 8 made 6
+    -- dots of one repairer): too large a patch is split by its size instead.
     local step = REFINE.step
-    while ((x1 - x0) / step + 1) * ((y1 - y0) / step + 1) > REFINE.maxQuestions do
-        step = step + 1
+    if ((x1 - x0) / step + 1) * ((y1 - y0) / step + 1) > REFINE.maxQuestions then
+        walkNote("closer look skipped: patch too large")
+        return {}
     end
     local read = Engine.pointReader(task.state, task.cursorX, task.cursorY, REFINE.scale)
     local hits = {}
@@ -478,7 +486,31 @@ local function sweepPositions(task, work, radius, opts)
             tinsert(all, comp)
         end
     end
-    local singleSize = Scan.singleSize(all)
+    -- Dots that show whatever tracking is on (the every-filter-off pass)
+    -- answer in every kind's sweep: their patches are left out.
+    if opts.ignore ~= nil and #opts.ignore > 0 then
+        local reach = IGNORE_REACH / opts.scale
+        all = {}
+        for name, list in pairs(components) do
+            local kept = {}
+            for _, comp in ipairs(list) do
+                local mx, my = (comp.minX + comp.maxX) / 2 * SWEEP_STEP, (comp.minY + comp.maxY) / 2 * SWEEP_STEP
+                if Scan.Presence.nearAnyOffset(mx, my, opts.ignore, reach) then
+                    stats.ignored = (stats.ignored or 0) + 1
+                else
+                    tinsert(kept, comp)
+                    tinsert(all, comp)
+                end
+            end
+            components[name] = kept
+        end
+    end
+    local singleSize
+    if components[Scan.PRESENT] ~= nil then
+        singleSize = Scan.Presence.singleSize(all)
+    else
+        singleSize = Scan.singleSize(all)
+    end
 
     -- Halving between a point that answers and one that does not.
     local function edge(name, inX, inY, outX, outY)
@@ -1092,6 +1124,7 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         step = sweep.step,
         halvings = sweep.halvings,
         cellFilter = sweep.cellFilter,
+        ignore = sweep.ignore,
         reader = function()
             local read = Engine.pointReader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)
@@ -1264,19 +1297,23 @@ local function splitTracking(tracking)
     return filters, spells
 end
 
--- The passes, one kind each: every filter off first while a tracking
--- spell is on (its dots: the gathering spell's nodes, or unsorted for
--- another spell), then each filter alone.
+-- The passes, one kind each: every filter off first, then each filter
+-- alone. Some dots show whatever tracking is on (2026-12-14 Stormwind: one
+-- answered in all 18 passes of a scan, and the walking check called it an
+-- innkeeper), quest givers among them; with a tracking spell on, its dots
+-- too. The first pass finds them (baseline): the active gathering spell's
+-- kind, else unsorted; the game's own name, spoken, says what each is.
+-- The filter passes leave them out.
 local function kindPasses(sortable, spells)
-    local kinds, otherSpell = Scan.gatheringKinds(spells, Scan.gatheringNames, GetLocale())
+    local kinds = Scan.gatheringKinds(spells, Scan.gatheringNames, GetLocale())
     for _, kind in ipairs(kinds) do
         module.spellLabels[kind.category] = kind.label
     end
     local passes = {}
     if kinds[1] ~= nil then
-        tinsert(passes, { category = kinds[1].category, label = kinds[1].label })
-    elseif otherSpell then
-        tinsert(passes, { category = "unsorted", label = L["Unsorted"] })
+        tinsert(passes, { category = kinds[1].category, label = kinds[1].label, baseline = true })
+    else
+        tinsert(passes, { category = "unsorted", label = L["Unsorted"], baseline = true })
     end
     for _, t in ipairs(sortable) do
         tinsert(passes, {
@@ -1295,6 +1332,58 @@ local function anyInRange(cursorX, cursorY)
     Engine.shrink(cursorX, cursorY)
     Engine.wait(2)
     return #Engine.readFirst(6) > 0
+end
+
+-- Inside a running task: true when the minimap shows anything now apart
+-- from the dots at the ignore offsets (full-size units; the baseline's
+-- dots). Without any, one shrunk read. Otherwise the minimap is asked at
+-- a few points on a very small scale, where one point hears every dot
+-- within DOT_REACH / scale units: points that would hear a dot to ignore
+-- are asked again in four quarters at twice the scale, three times; what
+-- lies right beside such a dot goes unasked.
+local DOT_REACH = 9
+local PRESENCE_SCALES = { 0.1, 0.2, 0.4, 0.8 }
+local function anyBeyond(task, state, cursorX, cursorY, ignore)
+    if ignore == nil or #ignore == 0 then
+        return anyInRange(cursorX, cursorY)
+    end
+    local radius = state.width / 2
+    local cells = {}
+    local size = DOT_REACH / PRESENCE_SCALES[1] * 1.38
+    local n = math.ceil(radius / size)
+    for iy = -n, n do
+        for ix = -n, n do
+            local x, y = ix * size, iy * size
+            if math.sqrt(x * x + y * y) <= radius + size * 0.71 then
+                tinsert(cells, { x = x, y = y, size = size })
+            end
+        end
+    end
+    for level, scale in ipairs(PRESENCE_SCALES) do
+        local reach = DOT_REACH / scale
+        local read = Engine.pointReader(state, cursorX, cursorY, scale)
+        local nextCells = {}
+        for _, c in ipairs(cells) do
+            if Scan.Presence.nearAnyOffset(c.x, c.y, ignore, reach * 1.1 + 2) then
+                if level < #PRESENCE_SCALES then
+                    local h = c.size / 4
+                    for _, d in ipairs({ { -h, -h }, { h, -h }, { -h, h }, { h, h } }) do
+                        tinsert(nextCells, { x = c.x + d[1], y = c.y + d[2], size = c.size / 2 })
+                    end
+                end
+            else
+                task.stats.questions = task.stats.questions + 1
+                if #read(c.x, c.y) > 0 then
+                    return true
+                end
+            end
+        end
+        cells = nextCells
+        if #cells == 0 then
+            break
+        end
+    end
+    return false
 end
 
 -- World places of the party members, where the game gives them.
@@ -1344,7 +1433,8 @@ local function placeAnnouncement(place)
         end
     end
     local kind = nil
-    if place.category ~= "mailboxes" and place.category:sub(1, 6) ~= "spell:" then
+    -- The name says it already (or "unsorted" would say nothing).
+    if place.category ~= "mailboxes" and place.category ~= "unsorted" and place.category:sub(1, 6) ~= "spell:" then
         kind = placeName(place)
     end
     local plain = (kind or placeName(place)) .. (where ~= nil and (", " .. where) or "")
@@ -1375,7 +1465,7 @@ local function addPlace(places, place, party, px, py, readName)
     local sameKind = Scan.Walk.matchFor(d)
     for _, other in ipairs(places) do
         local gap = math.sqrt((place.wx - other.wx) ^ 2 + (place.wy - other.wy) ^ 2)
-        if gap <= SAME_DOT or (other.category == place.category and gap <= sameKind) then
+        if gap <= SAME_DOT or ((other.category == place.category or other.baseline) and gap <= sameKind) then
             return "same"
         end
     end
@@ -1407,11 +1497,14 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local party = partyPoints()
     local places, passLog = {}, {}
     local started = GetTime()
+    -- Offsets of the baseline's dots, left out of every later pass.
+    local ignore = {}
     walkNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
     for _, pass in ipairs(passes) do
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
-        if not anyInRange(task.cursorX, task.cursorY) then
+        opts.ignore = not pass.baseline and ignore or nil
+        if not anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
             tinsert(passLog, pass.label .. " none")
         else
             local passStart, passQuestions = GetTime(), task.stats.questions
@@ -1427,10 +1520,14 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     category = pass.category,
                     label = pass.label,
                     flag = pass.flag,
+                    baseline = pass.baseline,
                     otherLevel = offset.otherLevel,
                 }, party, px, py, function()
                     return nameAt(read(offset[1], offset[2]))
                 end)
+                if pass.baseline then
+                    tinsert(ignore, { x = offset[1], y = offset[2] })
+                end
                 if why == nil then
                     added = added + 1
                 else
@@ -1626,10 +1723,28 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     end
 
     local viewRadius = Engine.viewRadius() or module.outdoorRadius
+    -- The baseline's dots (world), left out of every later pass.
+    local baselineDots = {}
+    -- Their offsets from the player now, for a check or a sweep.
+    local function ignoreNow()
+        if #baselineDots == 0 then
+            return nil
+        end
+        local nowX, nowY = UnitPosition("player")
+        local nowRadius = Engine.viewRadius() or viewRadius
+        local facing = rotating and (GetPlayerFacing() or 0) or 0
+        local out = {}
+        for _, b in ipairs(baselineDots) do
+            local x, y = Scan.worldToOffset(b.wx - nowX, b.wy - nowY, nowRadius / size, facing)
+            tinsert(out, { x = x, y = y })
+        end
+        return out
+    end
     for _, pass in ipairs(passes) do
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
-        if not anyInRange(cursorX, cursorY) then
+        sweep.ignore = not pass.baseline and ignoreNow() or nil
+        if not anyBeyond(task, state, cursorX, cursorY, sweep.ignore) then
             tinsert(passLog, pass.label .. " none")
         else
             local read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
@@ -1651,15 +1766,19 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 local dots = askWorld(dot.wx, dot.wy)
                 if #dots > 0 then
                     still = still + 1
-                    addPlace(places, {
+                    local again = {
                         wx = dot.wx,
                         wy = dot.wy,
                         match = dot.match,
                         category = pass.category,
                         label = pass.label,
                         flag = pass.flag,
+                        baseline = pass.baseline,
                         text = nameAt(dots),
-                    }, party, px, py)
+                    }
+                    if addPlace(places, again, party, px, py) == nil and pass.baseline then
+                        tinsert(baselineDots, again)
+                    end
                 end
             end
             -- New ones: the band ahead, or the whole minimap.
@@ -1667,9 +1786,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             continent = passContinent or continent
             viewRadius = task.stats.viewRadius or viewRadius
             for _, place in ipairs(byName[Scan.PRESENT] or {}) do
-                place.category, place.label, place.flag = pass.category, pass.label, pass.flag
+                place.category, place.label, place.flag, place.baseline = pass.category, pass.label, pass.flag, pass.baseline
                 if addPlace(places, place, party, px, py, readName) == nil then
                     added = added + 1
+                    if pass.baseline then
+                        tinsert(baselineDots, place)
+                    end
                 end
             end
             tinsert(passLog, string.format("%s %d of %d known, %d more", pass.label, still, known, added))
