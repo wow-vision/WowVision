@@ -6,11 +6,9 @@ local L = module.L
 module:setLabel(L["Minimap Scanner"])
 local settings = module:hasSettings()
 
--- Temporary (2026-11-13): Blizzard broke the minimap tooltip reads the scanner rests on. While this is true the scan
--- (its key and /wv mscan) only says so and the walking check never starts. The diagnostic reads (/wv mscan raw and
--- sku) still run, to see whether the game answers again. Set it to false to switch the scanner back on; if Blizzard
--- does not bring the reads back, the scanner goes altogether.
-module.BLOCKED = true
+-- Switched off from 2026-11-13 (Forever 70938 made the dot names secret) until the scanner learned to go by
+-- presence (presence.lua). True again stops the scan and the walking check; the diagnostic reads still run.
+module.BLOCKED = false
 
 -- The minimap scanner: every named dot on the minimap within its range
 -- (233 yards outdoors, 150 indoors), sorted by kind and placed to a few
@@ -41,6 +39,13 @@ module.BLOCKED = true
 -- NPC categories, gathering nodes (known by name while their tracking
 -- spell is on; the scan never switches spells) to Gathering; a database
 -- entry of the same name wins over a seen one.
+--
+-- Where the game keeps the dot names secret (Forever since 70938, Retail
+-- 12.1.7) both parts go by presence instead (presence.lua): the sweep
+-- finds the dots, each dot's kind comes from asking its place again with
+-- one tracking type on at a time, and the walking check sweeps every few
+-- seconds while moving and knows dots by place. The game's own (secret)
+-- name is spoken, never compared.
 
 settings:add({
     key = "announceWalking",
@@ -105,7 +110,10 @@ dotAlert:addOutput({
     label = L["TTS Alert"],
     voice = 0,
     buildMessage = function(self, message)
-        if message.text then
+        -- A secret name rides in the text; the log gets the plain logText.
+        if message.logText ~= nil then
+            walkNote("spoken: " .. message.logText)
+        elseif message.text and not WowVision.isSecret(message.text) then
             walkNote("spoken: " .. message.text)
         end
         return message.text
@@ -361,10 +369,51 @@ end
 -- questions 14.0 s; half size 340 questions 5.7 s, 12 dots within 2.3
 -- yards of full size (mean 1.3), the 13th an arrow at the rim; third
 -- size 4.4 s, up to 4 yards off.
--- opts: { scale, step, halvings, reader? }; all offsets in full-size
+-- opts: { scale, step, halvings, reader?, refine? }; all offsets in full-size
 -- units. reader: a function () -> ask(ox, oy), instead of the plain
 -- Engine.pointReader (the walking check corrects for walking).
 local SWEEP = { scale = 0.5, step = 16, halvings = 3 }
+local refineMerged
+
+-- Secret dots cannot be counted, so a patch clearly larger than one dot
+-- is asked again closer: the minimap at twice its size (the dots keep
+-- their size, so each covers a quarter of the full-size units it did at
+-- half size), every REFINE.step units over the patch and a cell beyond.
+-- Each patch of that look is one dot, placed at its middle. A merged
+-- patch of the half-size sweep (16-unit cells, a dot about 18 units each
+-- way) splits into dots more than about 9 units apart; a look of 3 by 3
+-- cells asks about 300 points (5 s).
+local REFINE = { scale = 2, step = 4, maxQuestions = 600 }
+
+-- Inside a running scan: offsets (full-size units) of the dots one merged
+-- patch holds, or {} when the closer look found none.
+function refineMerged(task, comp, sweepStep)
+    local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
+    local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
+    local step = REFINE.step
+    while ((x1 - x0) / step + 1) * ((y1 - y0) / step + 1) > REFINE.maxQuestions do
+        step = step + 1
+    end
+    local read = Engine.pointReader(task.state, task.cursorX, task.cursorY, REFINE.scale)
+    local hits = {}
+    for iy = math.floor(y0 / step), math.ceil(y1 / step) do
+        for ix = math.floor(x0 / step), math.ceil(x1 / step) do
+            task.stats.questions = task.stats.questions + 1
+            for _, dot in ipairs(read(ix * step, iy * step)) do
+                if dot.name == Scan.PRESENT then
+                    hits[Scan.cellKey(ix, iy)] = { ix = ix, iy = iy, n = 1 }
+                    break
+                end
+            end
+        end
+    end
+    local spots = {}
+    for _, c in ipairs(Scan.components(hits)) do
+        tinsert(spots, { (c.minX + c.maxX) / 2 * step, (c.minY + c.maxY) / 2 * step })
+    end
+    task.stats.refined = (task.stats.refined or 0) + 1
+    return spots
+end
 
 local function sweepPositions(task, work, radius, opts)
     opts = opts or SWEEP
@@ -472,10 +521,19 @@ local function sweepPositions(task, work, radius, opts)
         return { left = left, right = right, bottom = bottom, top = top }
     end
 
-    local found, measured, halves = {}, {}, {}
+    local found, measured, halves, toRefine = {}, {}, {}, {}
     for name, list in pairs(components) do
         found[name] = {}
-        local ks = Scan.dotsByCount(list, counts[name], singleSize)
+        local ks
+        if name == Scan.PRESENT then
+            -- No read counts secret dots: one per patch unless clearly larger.
+            ks = {}
+            for index, comp in ipairs(list) do
+                ks[index] = Scan.Presence.dotsInPatch(comp, singleSize)
+            end
+        else
+            ks = Scan.dotsByCount(list, counts[name], singleSize)
+        end
         for index, comp in ipairs(list) do
             local grey = false
             for _, c in ipairs(comp.cells) do
@@ -496,6 +554,9 @@ local function sweepPositions(task, work, radius, opts)
                     (comp.minY + comp.maxY) / 2 * SWEEP_STEP,
                     otherLevel = grey,
                 })
+            elseif k > 1 and opts.refine and name == Scan.PRESENT then
+                -- Looked at closer once every other question is asked.
+                tinsert(toRefine, { name = name, comp = comp, k = k, grey = grey })
             elseif k > 1 then
                 stats.merged = stats.merged + k
                 for _, centre in ipairs(Scan.splitComponent(comp, k, SWEEP_STEP)) do
@@ -512,6 +573,17 @@ local function sweepPositions(task, work, radius, opts)
     for _, m in ipairs(measured) do
         m.spot[1] = Scan.edgeCentre(m.e.left, m.e.right, half)
         m.spot[2] = Scan.edgeCentre(m.e.bottom, m.e.top, half)
+    end
+    for _, r in ipairs(toRefine) do
+        local spots = refineMerged(task, r.comp, SWEEP_STEP)
+        if #spots == 0 then
+            spots = Scan.splitComponent(r.comp, r.k, SWEEP_STEP)
+        end
+        stats.merged = stats.merged + #spots
+        stats.dots = stats.dots - r.k + #spots
+        for _, spot in ipairs(spots) do
+            tinsert(found[r.name], { spot[1], spot[2], otherLevel = r.grey })
+        end
     end
     return found
 end
@@ -577,12 +649,26 @@ function module:scanBody(task)
     if viewRadius == nil then
         Engine.abort(L["Minimap scan failed"])
     end
+    -- One read first: a secret name switches to the presence scan.
+    if not Scan.namesSecret then
+        Engine.readFirst(6)
+    end
+    if Scan.namesSecret then
+        return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
+    end
 
     local filters, spells = {}, {}
     for _, t in ipairs(state.tracking) do
         tinsert(t.isSpell and spells or filters, t)
     end
-    local classified, places = Scan.splitCategory(sortingPasses(task, filters, spells), "poi")
+    local sorted = sortingPasses(task, filters, spells)
+    if Scan.namesSecret then
+        -- Nothing was in range with the player's own tracking, and the
+        -- first dot the passes met was secret.
+        Engine.restoreTracking(state, false)
+        return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
+    end
+    local classified, places = Scan.splitCategory(sorted, "poi")
     -- Indoors the minimap shows only this building: what it cannot see
     -- outside is not gone, and everything it does see is indoors. Its
     -- indoor scale counts too (Engine.minimapIndoors).
@@ -1107,6 +1193,383 @@ function module:walkLocate(task, state, cursorX, cursorY, names, dots, verify)
     end
 end
 
+-- ---- presence: the scan and the walking check on secret names ----
+-- (see presence.lua for what the game still answers)
+
+-- The walking memory by place (Scan.Presence.Memory).
+module.presenceMemory = Scan.Presence.Memory.new()
+
+-- Pause after a presence walking sweep before the next (seconds walking).
+local PRESENCE_PAUSE = 2
+-- Yards around a party member whose own dot answers like any other.
+local PARTY_RADIUS = 12
+-- Frames after a tracking switch before its dots answer (a switched
+-- filter shows from the second frame, earlier runs; one to spare).
+local SWITCH_FRAMES = 3
+
+-- The kinds a presence pass can sort: the sorted filters without town
+-- arrows (POI: they ride the rim at a fixed distance, names only before,
+-- and their names are secret now). Quest areas stay off: they answered
+-- 275 of 593 points (2026-11-13).
+local function presenceFilters(filters, activeOnly)
+    local sortable, on = {}, {}
+    for _, t in ipairs(filters) do
+        if (FILTER_CATEGORY[t.filter] ~= nil and t.filter ~= "POI") or QUEST_FILTER_FLAG[t.filter] ~= nil then
+            if not activeOnly or t.active then
+                tinsert(sortable, t)
+                on[t.index] = true
+            end
+        end
+    end
+    return sortable, on
+end
+
+local function splitTracking(tracking)
+    local filters, spells = {}, {}
+    for _, t in ipairs(tracking) do
+        tinsert(t.isSpell and spells or filters, t)
+    end
+    return filters, spells
+end
+
+-- World places of the party members, where the game gives them.
+local function partyPoints()
+    local points = {}
+    for i = 1, 4 do
+        local unit = "party" .. i
+        if UnitExists(unit) then
+            local ok, x, y = pcall(UnitPosition, unit)
+            if ok and x ~= nil and not WowVision.isSecret(x) and not WowVision.isSecret(y) then
+                tinsert(points, { wx = x, wy = y })
+            end
+        end
+    end
+    return points
+end
+
+-- The kind a dot answering with every filter off has: the active
+-- gathering spell's node, else unsorted.
+local function baselineKind(kinds)
+    if kinds[1] ~= nil then
+        return kinds[1].category, kinds[1].label
+    end
+    return "unsorted", L["Unsorted"]
+end
+
+-- Inside a running task: the kind of each place. ask(place) -> dots at
+-- that place now. Passes: every filter off (the gathering spell's nodes),
+-- then each filter alone, until every place has its kind. Sets
+-- place.category, place.label and place.text (the game's name, secret);
+-- places no pass answered keep the baseline's kind. Returns the pass log.
+local function sortPlaces(places, filters, sortable, kinds, ask)
+    local passes = { { category = nil, on = nil } }
+    for _, t in ipairs(sortable) do
+        tinsert(passes, {
+            category = FILTER_CATEGORY[t.filter] or "questGiver",
+            label = t.name,
+            flag = QUEST_FILTER_FLAG[t.filter],
+            on = { [t.index] = true },
+        })
+    end
+    passes[1].category, passes[1].label = baselineKind(kinds)
+    local log, left = {}, #places
+    for _, pass in ipairs(passes) do
+        if left == 0 then
+            break
+        end
+        setFilters(filters, pass.on)
+        Engine.wait(SWITCH_FRAMES)
+        local answered = 0
+        for _, place in ipairs(places) do
+            if place.category == nil then
+                for _, dot in ipairs(ask(place)) do
+                    if dot.name == Scan.PRESENT then
+                        place.category, place.label, place.flag, place.text = pass.category, pass.label, pass.flag, dot.text
+                        answered = answered + 1
+                        left = left - 1
+                        break
+                    end
+                end
+            end
+        end
+        tinsert(log, string.format("%s %d", pass.label, answered))
+    end
+    for _, place in ipairs(places) do
+        if place.category == nil then
+            place.category, place.label = baselineKind(kinds)
+            place.unconfirmed = true
+        end
+    end
+    return log
+end
+
+-- What a found dot is called in lists: its kind (the tracking type's own
+-- name); the game's name of it is secret.
+local function placeName(place)
+    return place.label or module:categoryLabel(place.category)
+end
+
+-- "Peacebloom, 120 yards, ahead left": the game's name (secret), the kind
+-- where the name does not already say it, where. Second result: the same
+-- without the name, for the log.
+local function placeAnnouncement(place)
+    local maps = WowVision.base.navigation and WowVision.base.navigation.maps
+    local where = maps ~= nil and maps:whereText(place.wx, place.wy) or nil
+    local kind = nil
+    if place.category ~= "mailboxes" and place.category:sub(1, 6) ~= "spell:" then
+        kind = placeName(place)
+    end
+    local plain = (kind or placeName(place)) .. (where ~= nil and (", " .. where) or "")
+    if place.text == nil then
+        return plain, plain
+    end
+    local text = place.text
+    if kind ~= nil then
+        text = text .. ", " .. kind
+    end
+    if where ~= nil then
+        text = text .. ", " .. where
+    end
+    return text, "(name) " .. plain
+end
+
+function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
+    local state = task.state
+    local filters, spells = splitTracking(state.tracking)
+    local kinds = Scan.gatheringKinds(spells, Scan.gatheringNames, GetLocale())
+    for _, kind in ipairs(kinds) do
+        module.spellLabels[kind.category] = kind.label
+    end
+    local sortable, everyOn = presenceFilters(filters, false)
+    setFilters(filters, everyOn)
+    Engine.wait(SWITCH_FRAMES)
+    local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
+    local radius = state.width / 2
+    local yardsPerUnit = viewRadius / radius
+    local facing = task.rotating and task.facing or 0
+    task.stats.method = string.format(
+        "presence sweep at size %.2f, step %d, %d halvings, merged patches looked at again at size %d",
+        SWEEP.scale,
+        SWEEP.step,
+        SWEEP.halvings,
+        REFINE.scale
+    )
+    local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings, refine = true }
+    local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
+    local party = partyPoints()
+    local places = {}
+    for _, offset in ipairs(found[Scan.PRESENT] or {}) do
+        local north, west = Scan.offsetToWorld(offset[1], offset[2], yardsPerUnit, facing)
+        local wx, wy = px + north, py + west
+        if Scan.Presence.nearAny(wx, wy, party, PARTY_RADIUS) then
+            task.stats.party = (task.stats.party or 0) + 1
+        else
+            tinsert(places, { ox = offset[1], oy = offset[2], wx = wx, wy = wy, otherLevel = offset.otherLevel })
+        end
+    end
+    local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+    task.stats.passes = sortPlaces(places, filters, sortable, kinds, function(place)
+        task.stats.questions = task.stats.questions + 1
+        return read(place.ox, place.oy)
+    end)
+
+    local store = self.store
+    local counts, order, kept = {}, {}, {}
+    for _, place in ipairs(places) do
+        local x, y = mapPosition(mapId, continent, place.wx, place.wy)
+        local entry, isNew = store:upsert({
+            name = placeName(place),
+            category = place.category,
+            flag = place.flag,
+            indoors = indoors or place.otherLevel == true,
+            wx = place.wx,
+            wy = place.wy,
+            continent = continent,
+            mapId = mapId,
+            x = x,
+            y = y,
+        }, MATCH_RADIUS)
+        entry.text = place.text
+        kept[entry.id] = true
+        if isNew then
+            if counts[place.category] == nil then
+                counts[place.category] = 0
+                tinsert(order, place.category)
+            end
+            counts[place.category] = counts[place.category] + 1
+        end
+        -- The walking check knows it from now on.
+        local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
+        local near, nearD = self.presenceMemory:nearest(place.wx, place.wy, continent)
+        if near == nil or nearD > Scan.Walk.matchFor(d) then
+            self.presenceMemory:add({ wx = place.wx, wy = place.wy, match = Scan.Walk.matchFor(d) }, continent, viewRadius, {
+                category = place.category,
+                name = placeName(place),
+                entryId = entry.id,
+            })
+        end
+    end
+    -- What the minimap shows in range and the scan did not find is gone.
+    local dropped = 0
+    local entries = {}
+    for _, entry in ipairs(store.entries) do
+        local inRange = entry.continent == continent
+            and (entry.wx - px) ^ 2 + (entry.wy - py) ^ 2 <= (viewRadius * 0.9) ^ 2
+            and (not indoors or entry.indoors == true)
+        if inRange and not kept[entry.id] then
+            dropped = dropped + 1
+        else
+            tinsert(entries, entry)
+        end
+    end
+    store.entries = entries
+    task.result = summary(counts, order, dropped, indoors)
+end
+
+-- Inside the walking check (names secret): one presence sweep of the
+-- player's own tracking while walking on, new dots sorted and spoken,
+-- missing ones counted down. anyHere: the shrunk read showed something.
+function module:presenceWalk(task, state, cursorX, cursorY, anyHere)
+    task.pause = PRESENCE_PAUSE
+    local px, py, _, continent = UnitPosition("player")
+    if px == nil then
+        walkNote("presence: no player position")
+        return
+    end
+    self:presenceArrival(px, py, continent)
+    local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
+    if indoors then
+        -- The minimap shows only this building: nothing outside could be judged.
+        walkNote("presence: skip indoors")
+        return
+    end
+    local radius = C_Minimap.GetViewRadius()
+    if type(radius) == "number" and not WowVision.isSecret(radius) and radius > 0 then
+        module.outdoorRadius = radius
+    end
+    state.tracking = Engine.trackingTypes()
+    local quests = WowVision.base.quests
+    quests:muteAreaAlerts(true)
+    Engine.onCleanup(function()
+        quests:muteAreaAlerts(false)
+    end)
+    Engine.onCleanup(function()
+        Engine.restoreTracking(state, false)
+    end)
+    local filters, spells = splitTracking(state.tracking)
+    local kinds = Scan.gatheringKinds(spells, Scan.gatheringNames, GetLocale())
+    for _, kind in ipairs(kinds) do
+        module.spellLabels[kind.category] = kind.label
+    end
+    -- The player's own kinds, as their minimap shows them, without quest
+    -- areas and town arrows.
+    local sortable, own = presenceFilters(filters, true)
+    setFilters(filters, own)
+    Engine.wait(SWITCH_FRAMES)
+    task.locating = true
+    task.cursorX, task.cursorY = cursorX, cursorY
+    task.stats = { questions = 0, dots = 0, merged = 0 }
+    local started = GetTime()
+    local found = {}
+    if anyHere then
+        local byName
+        byName, continent = self:walkPositions(task, state, cursorX, cursorY, { { name = Scan.PRESENT } })
+        found = byName[Scan.PRESENT] or {}
+    end
+    px, py = UnitPosition("player")
+    if px == nil or continent == nil then
+        walkNote("presence: lost the player position")
+        return
+    end
+    local party = partyPoints()
+    local places = {}
+    for _, place in ipairs(found) do
+        if not Scan.Presence.nearAny(place.wx, place.wy, party, PARTY_RADIUS) then
+            tinsert(places, place)
+        end
+    end
+    local viewRadius = task.stats.viewRadius or module.outdoorRadius
+    local result = self.presenceMemory:update(places, px, py, continent, viewRadius)
+    for _, dot in ipairs(result.gone) do
+        walkNote(string.format("presence gone: %s, %s", dot.name or "?", fromPlayer(px, py, dot.wx, dot.wy)))
+        self.store:remove(dot.entryId)
+    end
+    for _, dot in ipairs(result.left) do
+        walkNote(string.format("presence left range: %s", dot.name or "?"))
+    end
+    if #result.new > 0 then
+        -- Each new place asked where it lies now, the player walking on.
+        local rotating = GetCVar("rotateMinimap") == "1"
+        local read = Engine.pointReader(state, cursorX, cursorY, SWEEP_WALK.scale)
+        local size = state.width / 2
+        sortPlaces(result.new, filters, sortable, kinds, function(place)
+            task.stats.questions = task.stats.questions + 1
+            local nowX, nowY = UnitPosition("player")
+            local nowRadius = Engine.viewRadius() or viewRadius
+            local facing = rotating and (GetPlayerFacing() or 0) or 0
+            return read(Scan.worldToOffset(place.wx - nowX, place.wy - nowY, nowRadius / size, facing))
+        end)
+        local mapId = C_Map.GetBestMapForUnit("player")
+        for _, place in ipairs(result.new) do
+            local x, y = mapPosition(mapId, continent, place.wx, place.wy)
+            local entry = self.store:upsert({
+                name = placeName(place),
+                category = place.category,
+                flag = place.flag,
+                indoors = place.otherLevel == true,
+                wx = place.wx,
+                wy = place.wy,
+                continent = continent,
+                mapId = mapId,
+                x = x,
+                y = y,
+            }, MATCH_RADIUS)
+            entry.text = place.text
+            self.presenceMemory:add(place, continent, viewRadius, {
+                category = place.category,
+                name = placeName(place),
+                entryId = entry.id,
+            })
+            local text, logText = placeAnnouncement(place)
+            walkNote(string.format(
+                "presence new: %s at world %.1f %.1f%s",
+                logText,
+                place.wx,
+                place.wy,
+                place.unconfirmed and ", no pass answered" or ""
+            ))
+            dotAlert:fire({ text = text, logText = logText })
+        end
+    end
+    walkNote(string.format(
+        "presence sweep: %d questions, %.2f s, %d found, %d known again, %d new, %d gone, %d left, %d remembered",
+        task.stats.questions,
+        GetTime() - started,
+        #places,
+        #result.matched,
+        #result.new,
+        #result.gone,
+        #result.left,
+        #self.presenceMemory.dots
+    ))
+end
+
+-- The precision check: when the game offers a soft-interact target (the
+-- player stands at an NPC or object), how far the nearest remembered dot
+-- lies from the player, once per dot. A diagnostic, log only.
+local arrivalNoted = {}
+function module:presenceArrival(px, py, continent)
+    if not UnitExists("softinteract") then
+        return
+    end
+    local dot, d = self.presenceMemory:nearest(px, py, continent)
+    if dot == nil or d > 60 or arrivalNoted[dot.id] then
+        return
+    end
+    arrivalNoted[dot.id] = true
+    walkNote(string.format("presence arrival: soft target here, nearest remembered dot %s %.1f yd away", dot.name or "?", d))
+end
+
 function module:walkCheck()
     local task = {}
     self.walkTask = task
@@ -1129,6 +1592,10 @@ function module:walkCheck()
         Minimap:SetZoom(0)
         Engine.shrink(x, y)
         local dots = module:withoutQuestTitles(Engine.readFirst(6))
+        if Scan.namesSecret then
+            module:presenceWalk(task, state, x, y, #dots > 0)
+            return
+        end
         local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
         if not indoors then
             local radius = C_Minimap.GetViewRadius()
@@ -1163,6 +1630,9 @@ function module:walkCheck()
     end
     task.finish = function(ok, reason, err)
         self.walkTask = nil
+        if task.pause ~= nil then
+            self.walkPauseUntil = GetTime() + task.pause
+        end
         if not ok then
             walkNote(
                 (task.locating and "locating stopped, new dots stay on the name rule: " or "check stopped: ")
@@ -1180,7 +1650,7 @@ local nextWalk = 0
 
 function module:walkTick()
     local now = GetTime()
-    if now < nextWalk then
+    if now < nextWalk or now < (self.walkPauseUntil or 0) then
         return
     end
     nextWalk = now + WALK_INTERVAL
@@ -1434,6 +1904,12 @@ function module:logText()
             string.format("%s after %.1f s; tracking filters with anything here: %s", s.outcome, s.seconds or 0, tostring(s.anyFiltered))
         )
         tinsert(lines, "positions by: " .. s.method)
+        if s.passes ~= nil then
+            tinsert(lines, "kinds by pass (dots that answered first there): " .. table.concat(s.passes, ", "))
+        end
+        if s.party ~= nil or s.refined ~= nil then
+            tinsert(lines, string.format("skipped at party members: %d; merged patches looked at closer: %d", s.party or 0, s.refined or 0))
+        end
         if s.questions > 0 then
             tinsert(lines, string.format("sweep: %d questions, one frame each", s.questions))
             tinsert(
@@ -1972,6 +2448,7 @@ local COMMANDS = {
         module.store:clear()
         module.places = {}
         module.walk = Scan.Walk.new()
+        module.presenceMemory:clear()
         walkNote("cleared: seen entries and walking memory")
         speak(L["Seen entries cleared"])
     end,

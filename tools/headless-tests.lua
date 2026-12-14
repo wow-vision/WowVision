@@ -346,8 +346,10 @@ loadAddonFile("core/quests/tooltipTests.lua")
 loadAddonFile("core/quests/zones.lua")
 loadAddonFile("core/quests/zonesTests.lua")
 loadAddonFile("core/minimap/logic.lua")
+loadAddonFile("core/minimap/presence.lua")
 loadAddonFile("core/minimap/gatheringNames.lua")
 loadAddonFile("core/minimap/tests.lua")
+loadAddonFile("core/minimap/presenceTests.lua")
 -- Name sources (camelot/nameSources): the walk and the dictionaries, then module.lua against a stand-in WowNav module
 -- whose setting is a real settings class, so turning it on reaches the module as in the game.
 do

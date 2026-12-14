@@ -761,6 +761,19 @@ function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
     return dropped
 end
 
+-- Forget the entry with this id (nil: nothing).
+function Store:remove(id)
+    if id == nil then
+        return
+    end
+    for i, entry in ipairs(self.entries) do
+        if entry.id == id then
+            table.remove(self.entries, i)
+            return
+        end
+    end
+end
+
 function Store:byCategory(category)
     local out = {}
     for _, entry in ipairs(self.entries) do

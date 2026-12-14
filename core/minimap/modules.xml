@@ -2,11 +2,13 @@
 ..\FrameXML\UI.xsd">
 
   <Script file="logic.lua" />
+  <Script file="presence.lua" />
   <Script file="gatheringNames.lua" />
   <Script file="engine.lua" />
   <Script file="module.lua" />
   <Script file="scanner.lua" />
   <Script file="tracking.lua" />
   <Script file="tests.lua" />
+  <Script file="presenceTests.lua" />
 
 </Ui>

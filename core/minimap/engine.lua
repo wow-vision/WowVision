@@ -79,7 +79,12 @@ local function readMouseover()
     if not ok then
         return {}
     end
-    local dots = Scan.parseMouseover(data, WowVision.isSecret)
+    local dots, secret = Scan.presenceDots(data, WowVision.isSecret)
+    if secret then
+        -- The client keeps dot names secret: the scan and the walking check
+        -- go by presence from now on (presence.lua).
+        Scan.namesSecret = true
+    end
     for _, dot in ipairs(dots) do
         if dot.arrow ~= nil then
             dot.level = Scan.arrowLevel(dot.arrow)
