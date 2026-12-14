@@ -1413,6 +1413,23 @@ local function confirmKinds(places, filters, firstPass, ask)
     return changed
 end
 
+-- Inside a running task, after the first pass: true when, with every
+-- filter of the later passes on at once, the minimap shows anything apart
+-- from the dots to ignore. When not, none of those passes would (one check
+-- instead of one per kind: a scan with a dot shown whatever tracking is on
+-- spent 1.3 s on each empty kind, 2026-12-14).
+local function anyKind(task, state, cursorX, cursorY, filters, passes, ignore)
+    local on = {}
+    for i = 2, #passes do
+        for index in pairs(passes[i].on or {}) do
+            on[index] = true
+        end
+    end
+    setFilters(filters, on)
+    Engine.wait(SWITCH_FRAMES)
+    return anyBeyond(task, state, cursorX, cursorY, ignore)
+end
+
 -- World places of the party members, where the game gives them.
 local function partyPoints()
     local points = {}
@@ -1478,6 +1495,24 @@ local function placeAnnouncement(place)
     return text, "(name) " .. plain
 end
 
+-- What the walking check says of a new dot: the game's name and its kind
+-- where the name does not say it, no distance or direction (user
+-- 2026-12-14: those belong in the scanner's lists, F9). A rim dot gets no
+-- list entry (its distance is not known) and is spoken the same way.
+local function placeSpeech(place)
+    local kind = nil
+    if place.category ~= "mailboxes" and place.category ~= "unsorted" and place.category:sub(1, 6) ~= "spell:" then
+        kind = placeName(place)
+    end
+    if place.text == nil then
+        return kind or placeName(place)
+    end
+    if kind ~= nil then
+        return place.text .. ", " .. kind
+    end
+    return place.text
+end
+
 -- Adds a pass's place unless it lies at a party member or on a dot found
 -- already: of any kind within SAME_DOT yards, of its own kind within the
 -- walking match for its distance from (px, py) (a known dot asked at its
@@ -1527,7 +1562,11 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     -- Offsets of the baseline's dots, left out of every later pass.
     local ignore = {}
     walkNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
-    for _, pass in ipairs(passes) do
+    for i, pass in ipairs(passes) do
+        if i == 2 and #passes > 2 and not anyKind(task, state, task.cursorX, task.cursorY, filters, passes, ignore) then
+            tinsert(passLog, "every other kind at once none")
+            break
+        end
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
         opts.ignore = not pass.baseline and ignore or nil
@@ -1777,7 +1816,11 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         end
         return out
     end
-    for _, pass in ipairs(passes) do
+    for i, pass in ipairs(passes) do
+        if i == 2 and #passes > 2 and not anyKind(task, state, cursorX, cursorY, filters, passes, ignoreNow()) then
+            tinsert(passLog, "every other kind at once none")
+            break
+        end
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
         sweep.ignore = not pass.baseline and ignoreNow() or nil
@@ -1850,7 +1893,18 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
-    local result = self.presenceMemory:update(places, px, py, continent, viewRadius, not full)
+    -- The kinds this round asked about, and whether the minimap is in its
+    -- small scale (Engine.minimapIndoors), which hides parts of a city.
+    local judged = {}
+    for _, pass in ipairs(passes) do
+        judged[pass.category] = true
+    end
+    local frozen = viewRadius < Scan.Walk.RADIUS * 0.8
+    local result = self.presenceMemory:update(places, px, py, continent, viewRadius, {
+        partial = not full,
+        judged = judged,
+        frozen = frozen,
+    })
     for _, dot in ipairs(result.gone) do
         walkNote(string.format("presence gone: %s, %s", dot.name or "?", fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
@@ -1889,15 +1943,14 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         })
         local text, logText = placeAnnouncement(place)
         walkNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, place.rim and ", at the rim" or ""))
-        dotAlert:fire({ text = text, logText = logText })
+        dotAlert:fire({ text = placeSpeech(place), logText = logText })
     end
     -- A dot first seen at the rim, now inside the view: its real place.
     for _, dot in ipairs(result.inRange) do
         local place = { wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text }
         dot.entryId = storeDot(place)
-        local text, logText = placeAnnouncement(place)
+        local _, logText = placeAnnouncement(place)
         walkNote(string.format("presence in range: %s at world %.1f %.1f", logText, dot.wx, dot.wy))
-        dotAlert:fire({ text = text, logText = logText })
     end
     walkNote(string.format(
         "presence round (%s): %d questions, %.2f s, view radius %.0f, passes: %s; %d found, %d known again, %d new, %d gone, %d left, %d remembered",

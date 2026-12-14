@@ -223,7 +223,7 @@ testRunner:addSuite("MinimapPresence", {
         m:update({ rim }, 0, 0, 1, 150)
         m:add(rim, 1, 150)
         for _ = 1, 5 do
-            local r = m:update({}, 0, 0, 1, 150, true)
+            local r = m:update({}, 0, 0, 1, 150, { partial = true })
             t:assertEqual(#r.left, 0)
         end
         t:assertEqual(#m.dots, 1)
@@ -270,6 +270,27 @@ testRunner:addSuite("MinimapPresence", {
         t:assertTrue(Presence.nearAnyOffset(15, 0, ignore, 6))
         t:assertFalse(Presence.nearAnyOffset(30, 0, ignore, 6))
         t:assertFalse(Presence.nearAnyOffset(0, 0, nil, 6))
+    end,
+
+    ["a dot of a kind the round did not ask about is never missing"] = function(t)
+        local m = Memory.new()
+        m:add(place(50, 0), 1, 233, { category = "repair" })
+        for _ = 1, 5 do
+            local r = m:update({}, 0, 0, 1, 233, { judged = { classTrainers = true } })
+            t:assertEqual(#r.gone, 0)
+        end
+        t:assertEqual(#m:update({}, 0, 0, 1, 233, { judged = { repair = true } }).gone, 0)
+        t:assertEqual(#m:update({}, 0, 0, 1, 233, { judged = { repair = true } }).gone, 0)
+        t:assertEqual(#m:update({}, 0, 0, 1, 233, { judged = { repair = true } }).gone, 1)
+    end,
+
+    ["a frozen round counts nothing missing"] = function(t)
+        local m = Memory.new()
+        m:add(place(50, 0), 1, 150)
+        for _ = 1, 5 do
+            t:assertEqual(#m:update({}, 0, 0, 1, 150, { frozen = true }).gone, 0)
+        end
+        t:assertEqual(#m.dots, 1)
     end,
 
     ["the store forgets an entry by id"] = function(t)

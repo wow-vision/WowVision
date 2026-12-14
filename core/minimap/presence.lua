@@ -167,12 +167,23 @@ end
 
 -- found: list of { wx, wy, match, category? } (match: yards); player px,
 -- py, continent; radius: the view radius of this round. Each place gets
--- distance and rim. partial: the round swept only the band, so a rim dot
--- behind the player was not looked for and does not count as missing.
+-- distance and rim. opts (optional):
+-- - partial: the round swept only the band, so a rim dot behind the player
+--   was not looked for and does not count as missing;
+-- - judged: set of the kinds this round asked about (nil: every kind). A
+--   dot of another kind (a scan sorts every kind, a walking round only the
+--   player's own tracking) is neither missing nor left by distance: 2026-
+--   12-14 a repairer the scan found was "gone" while repair tracking was
+--   off;
+-- - frozen: nothing counts as missing this round (the minimap's small
+--   scale hides parts of a city: a trainer went "gone" in Stormwind and
+--   came back "new" at the same place two minutes later).
 -- Returns { new = found places matching no dot, matched = { { dot, place } },
 -- inRange = rim dots found inside the view now, gone = dots dropped as
 -- missing, left = dots dropped as out of range (rim dots too) }.
-function Memory:update(found, px, py, continent, radius, partial)
+function Memory:update(found, px, py, continent, radius, opts)
+    opts = opts or {}
+    local partial, judged, frozen = opts.partial, opts.judged, opts.frozen
     local out = { new = {}, matched = {}, inRange = {}, gone = {}, left = {} }
     for _, place in ipairs(found) do
         place.distance = math.sqrt(distanceSq(place.wx, place.wy, px, py))
@@ -246,12 +257,13 @@ function Memory:update(found, px, py, continent, radius, partial)
     local kept = {}
     for di, dot in ipairs(self.dots) do
         local keep = true
+        local asked = judged == nil or judged[dot.category] == true
         if not dotTaken[di] then
             if dot.continent ~= continent then
                 keep = false
                 tinsert(out.left, dot)
             elseif dot.rim then
-                dot.missing = (dot.missing or 0) + (partial and 0 or 1)
+                dot.missing = (dot.missing or 0) + ((partial or frozen or not asked) and 0 or 1)
                 if dot.missing >= Memory.GONE_SWEEPS then
                     keep = false
                     tinsert(out.left, dot)
@@ -262,7 +274,7 @@ function Memory:update(found, px, py, continent, radius, partial)
                 if d > dot.reach + Memory.MARGIN then
                     keep = false
                     tinsert(out.left, dot)
-                elseif d <= radius - Memory.INNER then
+                elseif d <= radius - Memory.INNER and asked and not frozen then
                     dot.missing = (dot.missing or 0) + 1
                     if dot.missing >= Memory.GONE_SWEEPS then
                         keep = false
