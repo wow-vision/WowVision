@@ -407,10 +407,27 @@ function Engine.run(task)
         task.cleanups = {}
         task.finish(ok, reason, err)
     end
+    -- What the task costs the game, for the log: our Lua per frame (each
+    -- resume), and the time between two of our frames (the game's whole
+    -- frame: a long one is a stutter the player feels).
+    local perf = { frames = 0, luaMs = 0, luaMax = 0, gapMax = 0, gaps = {} }
+    task.perf = perf
+    local lastAt = nil
     local function step()
+        local t0 = Engine.clock()
+        if lastAt ~= nil then
+            local gap = t0 - lastAt
+            perf.gapMax = math.max(perf.gapMax, gap)
+            perf.gaps[#perf.gaps + 1] = gap
+        end
         current = task
         local ok, err = coroutine.resume(co)
         current = nil
+        local t1 = Engine.clock()
+        lastAt = t1
+        perf.frames = perf.frames + 1
+        perf.luaMs = perf.luaMs + (t1 - t0)
+        perf.luaMax = math.max(perf.luaMax, t1 - t0)
         if not ok then
             if Engine.isAbort(err) then
                 finish(false, err.reason)
@@ -437,6 +454,36 @@ function Engine.run(task)
         end)
     end
     step()
+end
+
+-- Milliseconds, for the cost log (debugprofilestop in the game).
+function Engine.clock()
+    if debugprofilestop ~= nil then
+        return debugprofilestop()
+    end
+    return os.clock() * 1000
+end
+
+-- "120 frames, our Lua 0.05 ms a frame (most 0.40), frames 16.7 ms (median),
+-- longest 33.1": a task's cost.
+function Engine.perfText(perf)
+    if perf == nil or perf.frames == 0 then
+        return "no frames"
+    end
+    local gaps = {}
+    for i, g in ipairs(perf.gaps) do
+        gaps[i] = g
+    end
+    table.sort(gaps)
+    local median = #gaps > 0 and gaps[math.floor((#gaps + 1) / 2)] or 0
+    return string.format(
+        "%d frames, our Lua %.2f ms a frame (most %.2f), frames %.1f ms (median), longest %.1f",
+        perf.frames,
+        perf.luaMs / perf.frames,
+        perf.luaMax,
+        median,
+        perf.gapMax
+    )
 end
 
 -- Inside a running task: give the game one frame.

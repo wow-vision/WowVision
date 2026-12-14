@@ -286,12 +286,18 @@ local function sortableFilters(filters)
 end
 
 -- Sets every filter in `filters` on when it is `on`, the rest off.
+-- Tracking switches and their time, for the presence round's cost log.
+local trackingCost = { calls = 0, ms = 0 }
+
 local function setFilters(filters, on)
     for _, t in ipairs(filters) do
         local want = on ~= nil and on[t.index] == true
         local info = C_Minimap.GetTrackingInfo(t.index)
         if info ~= nil and (info.active and true or false) ~= want then
+            local t0 = Engine.clock()
             C_Minimap.SetTracking(t.index, want)
+            trackingCost.calls = trackingCost.calls + 1
+            trackingCost.ms = trackingCost.ms + (Engine.clock() - t0)
         end
     end
 end
@@ -1760,6 +1766,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local filters, spells = splitTracking(state.tracking)
     -- The player's own kinds, as their minimap shows them.
     local passes = kindPasses(presenceFilters(filters, true), spells)
+    trackingCost.calls, trackingCost.ms = 0, 0
+    local memoryBefore = collectgarbage("count")
     -- Every pass reads the minimap under the resting cursor.
     task.locating = true
     task.cursorX, task.cursorY = cursorX, cursorY
@@ -1965,6 +1973,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         #result.gone,
         #result.left,
         #self.presenceMemory.dots
+    ))
+    -- The round's cost (the task's frames so far; the restore after it
+    -- is not counted).
+    walkNote(string.format(
+        "presence cost: %s; %d tracking switches %.1f ms; Lua memory %+.0f KB",
+        Engine.perfText(task.perf),
+        trackingCost.calls,
+        trackingCost.ms,
+        collectgarbage("count") - memoryBefore
     ))
 end
 
