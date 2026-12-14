@@ -825,6 +825,7 @@ function module:scan()
         task.stats.seconds = GetTime() - task.stats.started
         task.stats.outcome = ok and "done" or tostring(reason or "error")
         self.lastStats = task.stats
+        walkNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
         -- Give the filters a second, then say so if one did not come
         -- back.
         if task.state ~= nil then
@@ -1261,7 +1262,15 @@ end
 -- then each filter alone, until every place has its kind. Sets
 -- place.category, place.label and place.text (the game's name, secret);
 -- places no pass answered keep the baseline's kind. Returns the pass log.
-local function sortPlaces(places, filters, sortable, kinds, ask)
+local function sortPlaces(places, filters, sortable, kinds, askAt)
+    -- The game reads the mouseover anew only when the minimap moves: two
+    -- questions in a row at one place (one dot, the next pass) would read
+    -- the last frame's answer. Every question is nudged half a unit.
+    local nudge = 0.5
+    local function ask(place)
+        nudge = -nudge
+        return askAt(place, nudge)
+    end
     local passes = { { category = nil, on = nil } }
     for _, t in ipairs(sortable) do
         tinsert(passes, {
@@ -1343,7 +1352,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local sortable, everyOn = presenceFilters(filters, false)
     setFilters(filters, everyOn)
     Engine.wait(SWITCH_FRAMES)
-    local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
+    -- Only the game's indoors: the minimap's small scale holds most of
+    -- Stormwind while the player is outdoors (2026-12-14, said "indoors").
+    local indoors = IsIndoors ~= nil and IsIndoors() == true
     local radius = state.width / 2
     local yardsPerUnit = viewRadius / radius
     local facing = task.rotating and task.facing or 0
@@ -1368,9 +1379,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         end
     end
     local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
-    task.stats.passes = sortPlaces(places, filters, sortable, kinds, function(place)
+    task.stats.passes = sortPlaces(places, filters, sortable, kinds, function(place, nudge)
         task.stats.questions = task.stats.questions + 1
-        return read(place.ox, place.oy)
+        return read(place.ox + nudge, place.oy)
     end)
 
     local store = self.store
@@ -1424,6 +1435,32 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     store.entries = entries
     task.result = summary(counts, order, dropped, indoors)
+    walkNote(string.format(
+        "presence scan: view radius %.0f, game indoors %s, %d questions, %d places, %d at party members, %d merged patches looked at closer, %d new, %d dropped",
+        viewRadius,
+        tostring(indoors),
+        task.stats.questions,
+        #places,
+        task.stats.party or 0,
+        task.stats.refined or 0,
+        #order > 0 and (function()
+            local n = 0
+            for _, c in pairs(counts) do
+                n = n + c
+            end
+            return n
+        end)() or 0,
+        dropped
+    ))
+    walkNote("presence scan kinds by pass: " .. table.concat(task.stats.passes, ", "))
+    for _, place in ipairs(places) do
+        walkNote(string.format(
+            "presence scan place: %s, %s%s",
+            placeName(place),
+            fromPlayer(px, py, place.wx, place.wy),
+            place.unconfirmed and ", no pass answered" or ""
+        ))
+    end
 end
 
 -- Inside the walking check (names secret): one presence sweep of the
@@ -1437,15 +1474,13 @@ function module:presenceWalk(task, state, cursorX, cursorY, anyHere)
         return
     end
     self:presenceArrival(px, py, continent)
-    local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
-    if indoors then
-        -- The minimap shows only this building: nothing outside could be judged.
+    -- Only the game's indoors (inside a building the minimap shows just
+    -- that building). The minimap's small scale is not indoors: it holds
+    -- most of Stormwind outdoors (2026-12-14); the memory judges each dot
+    -- by the view radius of the sweep.
+    if IsIndoors ~= nil and IsIndoors() then
         walkNote("presence: skip indoors")
         return
-    end
-    local radius = C_Minimap.GetViewRadius()
-    if type(radius) == "number" and not WowVision.isSecret(radius) and radius > 0 then
-        module.outdoorRadius = radius
     end
     state.tracking = Engine.trackingTypes()
     local quests = WowVision.base.quests
@@ -1502,13 +1537,15 @@ function module:presenceWalk(task, state, cursorX, cursorY, anyHere)
         local rotating = GetCVar("rotateMinimap") == "1"
         local read = Engine.pointReader(state, cursorX, cursorY, SWEEP_WALK.scale)
         local size = state.width / 2
-        sortPlaces(result.new, filters, sortable, kinds, function(place)
+        local passLog = sortPlaces(result.new, filters, sortable, kinds, function(place, nudge)
             task.stats.questions = task.stats.questions + 1
             local nowX, nowY = UnitPosition("player")
             local nowRadius = Engine.viewRadius() or viewRadius
             local facing = rotating and (GetPlayerFacing() or 0) or 0
-            return read(Scan.worldToOffset(place.wx - nowX, place.wy - nowY, nowRadius / size, facing))
+            local ox, oy = Scan.worldToOffset(place.wx - nowX, place.wy - nowY, nowRadius / size, facing)
+            return read(ox + nudge, oy)
         end)
+        walkNote("presence kinds by pass: " .. table.concat(passLog, ", "))
         local mapId = C_Map.GetBestMapForUnit("player")
         for _, place in ipairs(result.new) do
             local x, y = mapPosition(mapId, continent, place.wx, place.wy)
