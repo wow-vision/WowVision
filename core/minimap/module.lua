@@ -799,12 +799,19 @@ function module:scan()
     task.body = function()
         module:scanBody(task)
     end
+    -- A scan by kinds can take 15 s and more: every 10 s it says it is
+    -- still going, so a long one is not taken for a hang.
+    task.noticeAt = task.stats.started + 10
     task.check = function()
         if InCombatLockdown() then
             return canceled(L["combat"])
         end
         if moving() then
             return canceled(L["moved"])
+        end
+        if GetTime() >= task.noticeAt then
+            task.noticeAt = task.noticeAt + 10
+            speak(L["Scanning minimap"])
         end
         local busy = Engine.cursorBusy()
         if busy ~= nil then
