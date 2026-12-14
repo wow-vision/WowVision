@@ -2750,7 +2750,252 @@ function module:skuTest()
     Engine.run(task)
 end
 
+-- ---- /wv mscan sizes: how large each kind's dot answers ----
+-- Dot icons differ by kind (2026-12-14: a repairer lit 30 to 35 points of
+-- the half-size sweep, a mailbox 4 to 9), and the minimap's icon scale
+-- (Minimap:SetIconScale, Edit Mode's Icon Scale 50 to 200 percent) may
+-- change them. Standing still, each kind with something in range is swept
+-- once (half size); up to SIZE_SPOTS of its dots are then measured on the
+-- full-size minimap at each icon scale of SIZE_SCALES: from the dot's
+-- middle outward in four directions, a unit at a time until no answer,
+-- then three halvings. Width and height go to the log in minimap units
+-- (full size) and yards, then the player's icon scale comes back.
+local SIZE_SPOTS = 3
+local SIZE_SCALES = { 1, 0.5, 0.25 }
+local SIZE_MAX_UNITS = 30
+
+-- The player's icon scale (Edit Mode), 1 when it cannot be read.
+local function playerIconScale()
+    local cluster = MinimapCluster
+    if cluster ~= nil and cluster.GetSettingValue ~= nil and Enum.EditModeMinimapSetting ~= nil then
+        local ok, value = pcall(cluster.GetSettingValue, cluster, Enum.EditModeMinimapSetting.IconScale)
+        if ok and type(value) == "number" and not WowVision.isSecret(value) and value > 0 then
+            return value / 100
+        end
+    end
+    return 1
+end
+
+-- Inside a running task: units from (cx, cy) in direction (dx, dy) to
+-- where the dot stops answering, nil when it still answers at maxUnits.
+local function sizeExtent(read, cx, cy, dx, dy)
+    local inside, outside = 0, nil
+    for d = 1, SIZE_MAX_UNITS do
+        if #read(cx + dx * d, cy + dy * d) == 0 then
+            outside = d
+            break
+        end
+        inside = d
+    end
+    if outside == nil then
+        return nil
+    end
+    for _ = 1, 3 do
+        local m = (inside + outside) / 2
+        if #read(cx + dx * m, cy + dy * m) > 0 then
+            inside = m
+        else
+            outside = m
+        end
+    end
+    return (inside + outside) / 2
+end
+
+function module:sizeProbe()
+    if self.task ~= nil or self.walkTask ~= nil then
+        speak(L["Scan already running"])
+        return
+    end
+    if not Engine.available() then
+        speak(L["Minimap scanner not available on this client"])
+        return
+    end
+    if InCombatLockdown() then
+        speak(L["Not in combat"])
+        return
+    end
+    if moving() then
+        speak(L["Stand still to scan"])
+        return
+    end
+    local task = { lines = {}, stats = { started = GetTime(), questions = 0, dots = 0, merged = 0 } }
+    self.task = task
+    local function add(line)
+        tinsert(task.lines, line)
+    end
+    task.body = function()
+        speak("Minimap size probe, keep still")
+        Engine.centreCursor()
+        Engine.wait(10)
+        task.cursorX, task.cursorY = GetCursorPosition()
+        local state = Engine.capture()
+        task.state = state
+        local quests = WowVision.base.quests
+        quests:muteAreaAlerts(true)
+        Engine.onCleanup(function()
+            quests:muteAreaAlerts(false)
+        end)
+        Engine.onCleanup(function()
+            Engine.restoreFrame(state)
+        end)
+        Engine.onCleanup(function()
+            Engine.restoreTracking(state, false)
+        end)
+        local canScale = Minimap.SetIconScale ~= nil
+        local ownScale = playerIconScale()
+        if canScale then
+            Engine.onCleanup(function()
+                pcall(Minimap.SetIconScale, Minimap, ownScale)
+            end)
+        end
+        Minimap:SetZoom(0)
+        Engine.shrink(task.cursorX, task.cursorY)
+        Engine.wait(2)
+        local viewRadius = Engine.viewRadius()
+        if viewRadius == nil then
+            Engine.abort(L["Minimap scan failed"])
+        end
+        local radius = state.width / 2
+        local yardsPerUnit = viewRadius / radius
+        add(string.format(
+            "view radius %.0f yd, minimap %.0f units across, %.2f yd a unit; icon scale: the player's %.2f, settable %s",
+            viewRadius,
+            state.width,
+            yardsPerUnit,
+            ownScale,
+            tostring(canScale)
+        ))
+        local filters, spells = splitTracking(state.tracking)
+        local passes = kindPasses(presenceFilters(filters, false), spells)
+        local ignore = {}
+        local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings }
+        local spoken = {}
+        for _, pass in ipairs(passes) do
+            setFilters(filters, pass.on)
+            if canScale then
+                Minimap:SetIconScale(1)
+            end
+            Engine.wait(SWITCH_FRAMES)
+            opts.ignore = not pass.baseline and ignore or nil
+            if anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
+                local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
+                local spots = found[Scan.PRESENT] or {}
+                if pass.baseline then
+                    for _, spot in ipairs(spots) do
+                        tinsert(ignore, { x = spot[1], y = spot[2] })
+                    end
+                end
+                add(string.format("%s: %d dots in the half-size sweep", pass.label, #spots))
+                local widths = {}
+                for index = 1, math.min(#spots, SIZE_SPOTS) do
+                    local spot = spots[index]
+                    local north, west = Scan.offsetToWorld(spot[1], spot[2], yardsPerUnit, 0)
+                    local parts = {}
+                    for _, iconScale in ipairs(SIZE_SCALES) do
+                        if iconScale == 1 or canScale then
+                            if canScale then
+                                Minimap:SetIconScale(iconScale)
+                            end
+                            Engine.wait(SWITCH_FRAMES)
+                            local read = Engine.pointReader(state, task.cursorX, task.cursorY, 1)
+                            -- The middle as the sweep placed it, else a unit beside it.
+                            local cx, cy = nil, nil
+                            for _, d in ipairs({ { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                                if #read(spot[1] + d[1], spot[2] + d[2]) > 0 then
+                                    cx, cy = spot[1] + d[1], spot[2] + d[2]
+                                    break
+                                end
+                            end
+                            if cx == nil then
+                                tinsert(parts, string.format("icon %.2f: no answer at its middle", iconScale))
+                            else
+                                local right = sizeExtent(read, cx, cy, 1, 0)
+                                local left = sizeExtent(read, cx, cy, -1, 0)
+                                local up = sizeExtent(read, cx, cy, 0, 1)
+                                local down = sizeExtent(read, cx, cy, 0, -1)
+                                if right == nil or left == nil or up == nil or down == nil then
+                                    tinsert(parts, string.format("icon %.2f: wider than %d units (touching dots?)", iconScale, SIZE_MAX_UNITS))
+                                else
+                                    local w, h = left + right, up + down
+                                    tinsert(parts, string.format(
+                                        "icon %.2f: %.1f by %.1f units (%.0f by %.0f yd), middle off by %.1f %.1f",
+                                        iconScale,
+                                        w,
+                                        h,
+                                        w * yardsPerUnit,
+                                        h * yardsPerUnit,
+                                        (right - left) / 2,
+                                        (up - down) / 2
+                                    ))
+                                    if iconScale == 1 then
+                                        tinsert(widths, string.format("%.0f", w))
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    add(string.format(
+                        "  dot %d, %.0f yd north %.0f yd west: %s",
+                        index,
+                        north,
+                        west,
+                        table.concat(parts, "; ")
+                    ))
+                end
+                if #widths > 0 then
+                    tinsert(spoken, pass.label .. " " .. table.concat(widths, ", "))
+                end
+            else
+                add(pass.label .. ": nothing in range")
+            end
+        end
+        task.spoken = spoken
+    end
+    task.check = function()
+        if InCombatLockdown() then
+            return canceled(L["combat"])
+        end
+        if moving() then
+            return canceled(L["moved"])
+        end
+        if task.cursorX ~= nil then
+            local cx, cy = GetCursorPosition()
+            if math.abs(cx - task.cursorX) > 2 or math.abs(cy - task.cursorY) > 2 then
+                return canceled(L["mouse"])
+            end
+        end
+        return nil
+    end
+    task.finish = function(ok, reason, err)
+        self.task = nil
+        local lines = { "WowVision minimap size probe, " .. string.format("%.0f s", GetTime() - task.stats.started) }
+        for _, line in ipairs(task.lines) do
+            tinsert(lines, line)
+        end
+        if not ok then
+            tinsert(lines, "stopped: " .. tostring(reason or err or "error"))
+        end
+        WowVisionDump = WowVisionDump or {}
+        WowVisionDump.minimapSizes = { date("%Y-%m-%d %H:%M:%S"), unpack(lines) }
+        for _, line in ipairs(lines) do
+            walkNote("sizes: " .. line)
+        end
+        if not ok then
+            speak(tostring(reason or L["Minimap scan failed"]))
+            if err ~= nil then
+                geterrorhandler()(err)
+            end
+            return
+        end
+        speak("Size probe done, widths at full icon size in units: " .. table.concat(task.spoken or {}, "; "))
+    end
+    Engine.run(task)
+end
+
 local COMMANDS = {
+    sizes = function()
+        module:sizeProbe()
+    end,
     sku = function()
         module:skuTest()
     end,
@@ -2779,7 +3024,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sizes' how large each kind's dot answers at each icon scale, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil
