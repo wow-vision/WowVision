@@ -2072,6 +2072,13 @@ function module:walkCheck()
         Minimap:SetZoom(0)
         Engine.shrink(x, y)
         local dots = module:withoutQuestTitles(Engine.readFirst(6))
+        if Scan.namesSecret == nil and #dots == 0 then
+            -- No read named anything yet this session: whether names are
+            -- secret is not known, so neither path judges an empty read (the
+            -- name path ran once after each /reload on Forever).
+            walkNote("skip: nothing read yet, the minimap's names not known")
+            return
+        end
         if Scan.namesSecret then
             module:presenceWalk(task, state, x, y)
             return

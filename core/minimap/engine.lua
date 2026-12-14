@@ -84,6 +84,10 @@ local function readMouseover()
         -- The client keeps dot names secret: the scan and the walking check
         -- go by presence from now on (presence.lua).
         Scan.namesSecret = true
+    elseif #dots > 0 and Scan.namesSecret == nil then
+        -- A plain name: the name path, until a secret one shows (a client
+        -- may name some dots plainly and keep others secret).
+        Scan.namesSecret = false
     end
     for _, dot in ipairs(dots) do
         if dot.arrow ~= nil then
