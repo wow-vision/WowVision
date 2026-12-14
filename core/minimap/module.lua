@@ -1311,8 +1311,22 @@ local function kindPasses(sortable, spells)
         module.spellLabels[kind.category] = kind.label
     end
     local passes = {}
+    -- Another tracking spell on (a race's own tracking, such as ley lines,
+    -- 2026-12-14; hunter tracking): its dots show in the first pass too,
+    -- so they are that spell's kind, named by the game.
+    local other = nil
+    for _, t in ipairs(spells) do
+        if t.active and t.spellID ~= nil then
+            other = t
+            break
+        end
+    end
     if kinds[1] ~= nil then
         tinsert(passes, { category = kinds[1].category, label = kinds[1].label, baseline = true })
+    elseif other ~= nil then
+        local category = "spell:" .. tostring(other.spellID)
+        module.spellLabels[category] = other.name
+        tinsert(passes, { category = category, label = other.name, baseline = true })
     else
         tinsert(passes, { category = "unsorted", label = L["Unsorted"], baseline = true })
     end
