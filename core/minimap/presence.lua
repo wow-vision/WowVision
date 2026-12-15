@@ -684,6 +684,39 @@ function Presence.kindPasses(sortable, spells, gatheringNames, locale, questGive
     return passes, labels
 end
 
+-- The filter indexes a list of passes switches on together (index -> true).
+function Presence.filtersOn(list)
+    local on = {}
+    for _, pass in ipairs(list) do
+        for index in pairs(pass.on or {}) do
+            on[index] = true
+        end
+    end
+    return on
+end
+
+-- The passes after the first (the baseline).
+function Presence.laterPasses(passes)
+    local out = {}
+    for i = 2, #passes do
+        tinsert(out, passes[i])
+    end
+    return out
+end
+
+-- A list in two halves, the first the larger, for checking kinds in
+-- groups: a group that shows nothing is done with one check, one that does
+-- is halved again down to single kinds (2026-12-15 Booty Bay: 13 empty
+-- kinds took 1.3 s each).
+function Presence.halves(list)
+    local a, b = {}, {}
+    local cut = math.ceil(#list / 2)
+    for i, item in ipairs(list) do
+        tinsert(i <= cut and a or b, item)
+    end
+    return a, b
+end
+
 -- The presence check's first points (anyBeyond): squares of size units
 -- covering the minimap (radius, full-size units), { x, y, size }.
 function Presence.probeCells(radius, size)

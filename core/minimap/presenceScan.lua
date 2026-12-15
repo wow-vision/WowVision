@@ -71,7 +71,8 @@ end
 
 -- Inside a running task: true when the minimap shows anything now apart
 -- from the dots at the ignore offsets (full-size units; the baseline's
--- dots). Without any, one shrunk read. Otherwise the minimap is asked at
+-- dots), and then where it heard it (offset, when heard on the finest
+-- scale beside a dot to ignore; else nil). Without any, one shrunk read. Otherwise the minimap is asked at
 -- a few points on a very small scale, where one point hears every dot
 -- within DOT_REACH / scale units: points that would hear a dot to ignore
 -- are asked again in four quarters at twice the scale, three times; what
@@ -115,6 +116,12 @@ local function anyBeyond(task, state, cursorX, cursorY, ignore)
                         Presence.HEAR_MAX / scale,
                         nearest
                     ))
+                    -- where, to the finest scale's cell: a place to leave
+                    -- out only from the last level (a coarser cell is far
+                    -- wider than a dot)
+                    if level == #PRESENCE_SCALES then
+                        return true, c.x, c.y
+                    end
                     return true
                 end
             end
@@ -155,19 +162,13 @@ local function confirmKinds(places, filters, firstPass, ask)
     return changed
 end
 
--- Inside a running task, after the first pass: true when, with every
--- filter of the later passes on at once, the minimap shows anything apart
--- from the dots to ignore. When not, none of those passes would (one check
+-- Inside a running task: true when, with the filters of these passes on
+-- at once, the minimap shows anything apart from the dots to ignore (and
+-- where, as anyBeyond). When not, none of those passes would (one check
 -- instead of one per kind: a scan with a dot shown whatever tracking is on
--- spent 1.3 s on each empty kind, 2026-12-14).
-local function anyKind(task, state, cursorX, cursorY, filters, passes, ignore)
-    local on = {}
-    for i = 2, #passes do
-        for index in pairs(passes[i].on or {}) do
-            on[index] = true
-        end
-    end
-    setFilters(filters, on)
+-- spent 1.3 s on each empty kind, 2026-12-14). The filters stay on.
+local function anyKind(task, state, cursorX, cursorY, filters, list, ignore)
+    setFilters(filters, Presence.filtersOn(list))
     Engine.wait(SWITCH_FRAMES)
     return anyBeyond(task, state, cursorX, cursorY, ignore)
 end
@@ -294,9 +295,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             return Presence.askAround(counted, ox, oy)
         end
     end
-    -- The list's entries of the pass's kind in range, asked at their place;
-    -- the offsets of those that answered go to answered (optional).
-    local function askKnownOf(pass, answered)
+    -- The list's entries of the pass's kind in range, with their offsets.
+    local function knownOf(pass)
         local known = {}
         for _, near in ipairs(store:around(px, py, continent, viewRadius * 0.9, pass.category)) do
             local e = near.entry
@@ -306,6 +306,12 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 tinsert(known, { wx = e.wx, wy = e.wy, ox = ox, oy = oy })
             end
         end
+        return known
+    end
+    -- Those asked at their place; the offsets of the ones that answered go
+    -- to answered (optional).
+    local function askKnownOf(pass, answered)
+        local known = knownOf(pass)
         if #known == 0 then
             return 0, 0
         end
@@ -322,17 +328,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         end)
     end
     logNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
-    for i, pass in ipairs(passes) do
-        if i == 2 and #passes > 2 and not anyKind(task, state, task.cursorX, task.cursorY, filters, passes, ignore) then
-            -- Every later kind on at once: their known dots are still asked.
-            local still = 0
-            for j = 2, #passes do
-                local _, s = askKnownOf(passes[j])
-                still = still + s
-            end
-            tinsert(passLog, string.format("every other kind at once none, %d known still there", still))
-            break
-        end
+    -- One kind's pass. heardX, heardY: where a check over its group (this
+    -- kind alone at the end) heard a dot; nil: the pass checks itself.
+    local function runPass(pass, heard, heardX, heardY)
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
         -- Known dots that answered are found already: the check and the
@@ -346,57 +344,115 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             end
         end
         opts.ignore = #answered > 0 and answered or nil
-        if not anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
+        if not heard then
+            heard, heardX, heardY = anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore)
+        end
+        if not heard then
             tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
-        else
-            local passStart, passQuestions = GetTime(), task.stats.questions
-            local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
-            local ask = placeAsker()
-            local added, skipped = 0, 0
-            for _, offset in ipairs(found[Scan.PRESENT] or {}) do
-                local north, west = Scan.offsetToWorld(offset[1], offset[2], yardsPerUnit, facing)
-                local why = addPlace(places, {
-                    wx = px + north,
-                    wy = py + west,
-                    category = pass.category,
-                    label = pass.label,
-                    flag = pass.flag,
-                    baseline = pass.baseline,
-                    otherLevel = offset.otherLevel,
-                    ox = offset[1],
-                    oy = offset[2],
-                }, group, px, py, function()
-                    return nameAt(ask(offset[1], offset[2]))
-                end)
-                if pass.baseline or why == "same" then
-                    tinsert(ignore, { x = offset[1], y = offset[2] })
-                end
-                if why == nil then
-                    added = added + 1
-                else
-                    skipped = skipped + 1
-                    if why == "group" then
-                        task.stats.group = (task.stats.group or 0) + 1
-                    end
+            return
+        end
+        local passStart, passQuestions = GetTime(), task.stats.questions
+        local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
+        local ask = placeAsker()
+        local added, skipped = 0, 0
+        for _, offset in ipairs(found[Scan.PRESENT] or {}) do
+            local north, west = Scan.offsetToWorld(offset[1], offset[2], yardsPerUnit, facing)
+            local why = addPlace(places, {
+                wx = px + north,
+                wy = py + west,
+                category = pass.category,
+                label = pass.label,
+                flag = pass.flag,
+                baseline = pass.baseline,
+                otherLevel = offset.otherLevel,
+                ox = offset[1],
+                oy = offset[2],
+            }, group, px, py, function()
+                return nameAt(ask(offset[1], offset[2]))
+            end)
+            if pass.baseline or why == "same" then
+                tinsert(ignore, { x = offset[1], y = offset[2] })
+            end
+            if why == nil then
+                added = added + 1
+            else
+                skipped = skipped + 1
+                if why == "group" then
+                    task.stats.group = (task.stats.group or 0) + 1
                 end
             end
-            tinsert(passLog, string.format(
-                "%s %d of %d known, %d more%s",
-                pass.log or pass.label,
-                still,
-                known,
-                added,
-                skipped > 0 and (" (" .. skipped .. " skipped)") or ""
-            ))
-            -- As it goes, so a scan stopped by hand still tells where the time went.
-            logNote(string.format(
-                "presence scan pass %s: %d places, %d questions, %.1f s; scan %.1f s so far",
-                pass.log or pass.label,
-                added,
-                task.stats.questions - passQuestions,
-                GetTime() - passStart,
-                GetTime() - started
-            ))
+        end
+        -- What the check heard was nothing new (a dot shown whatever
+        -- tracking is on, its place a few units off, 2026-12-15 Booty Bay):
+        -- left out of the passes to come.
+        if added == 0 and heardX ~= nil then
+            tinsert(ignore, { x = heardX, y = heardY })
+        end
+        tinsert(passLog, string.format(
+            "%s %d of %d known, %d more%s",
+            pass.log or pass.label,
+            still,
+            known,
+            added,
+            skipped > 0 and (" (" .. skipped .. " skipped)") or ""
+        ))
+        -- As it goes, so a scan stopped by hand still tells where the time went.
+        logNote(string.format(
+            "presence scan pass %s: %d places, %d questions, %.1f s; scan %.1f s so far",
+            pass.log or pass.label,
+            added,
+            task.stats.questions - passQuestions,
+            GetTime() - passStart,
+            GetTime() - started
+        ))
+    end
+    -- Kinds checked in groups (Presence.halves), their filters on at once:
+    -- the list's entries of those kinds are left out unasked, the dots to
+    -- ignore too.
+    local function groupHeard(list)
+        local skip = {}
+        for _, p in ipairs(ignore) do
+            tinsert(skip, p)
+        end
+        for _, pass in ipairs(list) do
+            for _, k in ipairs(knownOf(pass)) do
+                tinsert(skip, { x = k.ox, y = k.oy })
+            end
+        end
+        return anyKind(task, state, task.cursorX, task.cursorY, filters, list, #skip > 0 and skip or nil)
+    end
+    -- A group that showed nothing: its known dots are still asked (its
+    -- filters are still on).
+    local function groupNone(list)
+        for _, pass in ipairs(list) do
+            local known, still = askKnownOf(pass)
+            tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
+        end
+    end
+    local function search(list, heardX, heardY)
+        if #list == 1 then
+            runPass(list[1], true, heardX, heardY)
+            return
+        end
+        for _, half in ipairs({ Presence.halves(list) }) do
+            if #half > 0 then
+                local heard, x, y = groupHeard(half)
+                if heard then
+                    search(half, x, y)
+                else
+                    groupNone(half)
+                end
+            end
+        end
+    end
+    runPass(passes[1])
+    local rest = Presence.laterPasses(passes)
+    if #rest > 0 then
+        local heard, x, y = groupHeard(rest)
+        if heard then
+            search(rest, x, y)
+        else
+            groupNone(rest)
         end
     end
     local confirmAsk = placeAsker()
@@ -621,7 +677,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         end)
     end
     for i, pass in ipairs(passes) do
-        if i == 2 and #passes > 2 and not anyKind(task, state, cursorX, cursorY, filters, passes, ignoreNow()) then
+        if i == 2 and #passes > 2 and not anyKind(task, state, cursorX, cursorY, filters, Presence.laterPasses(passes), ignoreNow()) then
             -- Every later kind on at once: their known dots are still asked.
             local still = 0
             for j = 2, #passes do
@@ -637,7 +693,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         local answered = {}
         local known, still = askKnownOf(pass, answered)
         sweep.ignore = ignoreNow(answered)
-        if not anyBeyond(task, state, cursorX, cursorY, sweep.ignore) then
+        local heard, heardX, heardY = anyBeyond(task, state, cursorX, cursorY, sweep.ignore)
+        if not heard then
             tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
         else
             local added = 0
@@ -661,6 +718,16 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                     -- Met again by another pass: shown whatever tracking
                     -- is on, left out of the passes still to come.
                     tinsert(baselineDots, place)
+                end
+            end
+            -- Heard nothing new: that spot is left out of the round's other
+            -- passes (as in the scan).
+            if added == 0 and heardX ~= nil then
+                local yardsPerUnit = viewRadius / size
+                local north, west = Scan.offsetToWorld(heardX, heardY, yardsPerUnit, rotating and (GetPlayerFacing() or 0) or 0)
+                local hx, hy = UnitPosition("player")
+                if hx ~= nil then
+                    tinsert(baselineDots, { wx = hx + north, wy = hy + west })
                 end
             end
             tinsert(passLog, string.format("%s %d of %d known, %d more", pass.log or pass.label, still, known, added))
@@ -808,16 +875,15 @@ end
 
 -- A dot gone from the minimap while the player was led to it and is not
 -- there: someone else most likely gathered it. Its name and "gone" are
--- said (the game's name where known), and the guidance stops, so no one
--- walks on to an empty spot (user 2026-12-15).
+-- said (the game's name where known); the guidance goes on, the player
+-- decides (user 2026-12-15).
 function module:goalGone(dot, px, py)
     if not isGoal(dot) or Scan.distance(px, py, dot.wx, dot.wy) <= AT_GOAL_YARDS then
         return
     end
-    logNote(string.format("presence gone: the guidance's goal, %s; guidance stopped", dot.name or "?"))
+    logNote(string.format("presence gone: the guidance's goal, %s", dot.name or "?"))
     local name = dot.text or dot.name or ""
     dotAlert:fire({ text = name .. ", " .. L["gone"], logText = (dot.name or "?") .. ", " .. L["gone"] })
-    WowVision.base.navigation.maps:cancelNavigation()
 end
 
 -- /wv mscan clear: the dots known by place and the walking rounds' state.

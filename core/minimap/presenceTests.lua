@@ -144,6 +144,23 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(m.dots[1].missing, 0)
     end,
 
+    ["kinds are checked in halves, their filters on together"] = function(t)
+        local a, b = Presence.halves({ 1, 2, 3, 4, 5 })
+        t:assertEqual(#a, 3)
+        t:assertEqual(#b, 2)
+        t:assertEqual(b[1], 4)
+        a, b = Presence.halves({ 1 })
+        t:assertEqual(#a, 1)
+        t:assertEqual(#b, 0)
+        local passes = { { baseline = true }, { on = { [3] = true } }, { on = { [7] = true } } }
+        local later = Presence.laterPasses(passes)
+        t:assertEqual(#later, 2)
+        local on = Presence.filtersOn(later)
+        t:assertTrue(on[3])
+        t:assertTrue(on[7])
+        t:assertEqual(on[1], nil)
+    end,
+
     ["a guidance's goal is its last waypoint"] = function(t)
         t:assertEqual(Presence.pathGoal(nil), nil)
         t:assertEqual(Presence.pathGoal({}), nil)
