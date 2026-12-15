@@ -520,3 +520,171 @@ function Presence.fullRound(round, heading, lastFullHeading)
     end
     return angleBetween(heading, lastFullHeading) > Presence.TURN_DEGREES
 end
+
+-- ---- the passes and their places ----
+
+-- Yards around a group member whose own dot answers like any other.
+Presence.GROUP_RADIUS = 12
+-- Yards: a dot found again by a later pass (an NPC under two types, a
+-- vendor who repairs) is the one already found.
+Presence.SAME_DOT = 8
+
+-- The kinds a pass can sort: the sorted filters (Scan.FILTER_CATEGORY,
+-- Scan.QUEST_FILTER_FLAG) without town arrows (POI: they ride the rim at a
+-- fixed distance and their names are secret now). Quest areas stay off:
+-- they answered 275 of 593 points (2026-11-13). activeOnly: only the ones
+-- the player has on.
+function Presence.kindFilters(filters, activeOnly)
+    local sortable = {}
+    for _, t in ipairs(filters) do
+        if (Scan.FILTER_CATEGORY[t.filter] ~= nil and t.filter ~= "POI") or Scan.QUEST_FILTER_FLAG[t.filter] ~= nil then
+            if not activeOnly or t.active then
+                tinsert(sortable, t)
+            end
+        end
+    end
+    return sortable
+end
+
+-- The passes, one kind each: every filter off first, then each filter
+-- alone. Some dots show whatever tracking is on (2026-12-14 Stormwind: one
+-- answered in all 18 passes of a scan, and the walking check called it an
+-- innkeeper), quest givers among them; with a tracking spell on, its dots
+-- too. The first pass finds them (baseline): the active tracking spell's
+-- kind (quest givers then stand among its dots; no name can split them),
+-- else quest givers (the name path's own rule, Scan.classify's baseline);
+-- the game's own name, spoken, says what each is. The filter passes leave
+-- them out. A pass: { category, label (what lists and speech call its
+-- dots), log? (the filter's name), flag?, baseline?, on? (filter index ->
+-- true) }. Second result: category -> label of the tracking spells.
+function Presence.kindPasses(sortable, spells, gatheringNames, locale, questGiverLabel)
+    local kinds = Scan.gatheringKinds(spells, gatheringNames, locale)
+    local labels = {}
+    for _, kind in ipairs(kinds) do
+        labels[kind.category] = kind.label
+    end
+    -- Another tracking spell on (a race's own tracking, such as ley lines,
+    -- 2026-12-14; hunter tracking): its dots show in the first pass too,
+    -- so they are that spell's kind, named by the game.
+    local other = nil
+    for _, t in ipairs(spells) do
+        if t.active and t.spellID ~= nil then
+            other = t
+            break
+        end
+    end
+    local passes = {}
+    if kinds[1] ~= nil then
+        tinsert(passes, { category = kinds[1].category, label = kinds[1].label, baseline = true })
+    elseif other ~= nil then
+        local category = "spell:" .. tostring(other.spellID)
+        labels[category] = other.name
+        tinsert(passes, { category = category, label = other.name, baseline = true })
+    else
+        tinsert(passes, { category = "questGiver", label = questGiverLabel, baseline = true })
+    end
+    for _, t in ipairs(sortable) do
+        local category = Scan.FILTER_CATEGORY[t.filter] or "questGiver"
+        -- Quest filters (low level quests) find quest givers, flagged.
+        tinsert(passes, {
+            category = category,
+            label = category == "questGiver" and questGiverLabel or t.name,
+            log = t.name,
+            flag = Scan.QUEST_FILTER_FLAG[t.filter],
+            on = { [t.index] = true },
+        })
+    end
+    return passes, labels
+end
+
+-- The presence check's first points (anyBeyond): squares of size units
+-- covering the minimap (radius, full-size units), { x, y, size }.
+function Presence.probeCells(radius, size)
+    local cells = {}
+    local n = math.ceil(radius / size)
+    for iy = -n, n do
+        for ix = -n, n do
+            local x, y = ix * size, iy * size
+            if math.sqrt(x * x + y * y) <= radius + size * 0.71 then
+                tinsert(cells, { x = x, y = y, size = size })
+            end
+        end
+    end
+    return cells
+end
+
+-- A probe square's four quarters, asked at twice the scale next.
+function Presence.quarters(cell)
+    local h = cell.size / 4
+    local out = {}
+    for _, d in ipairs({ { -h, -h }, { h, -h }, { -h, h }, { h, h } }) do
+        tinsert(out, { x = cell.x + d[1], y = cell.y + d[2], size = cell.size / 2 })
+    end
+    return out
+end
+
+-- The game's name of the dot at a place: the first dot's text (secret)
+-- or name (plain), nil when the place does not answer.
+function Presence.nameAt(dots)
+    local dot = dots[1]
+    if dot == nil then
+        return nil
+    end
+    return dot.text or (dot.name ~= Scan.PRESENT and dot.name or nil)
+end
+
+-- Adds a pass's place unless it lies at a group member (group: { wx, wy }
+-- list) or on a dot found already: of any kind within SAME_DOT yards, of
+-- its own kind within the match for its distance from (px, py) (a known
+-- dot asked at its place and found again by the sweep). readName
+-- (optional) is asked only for a place kept: the game's name there.
+-- Returns why it was left out ("group", "same"), or nil.
+function Presence.addPlace(places, place, group, px, py, readName)
+    if Presence.nearAny(place.wx, place.wy, group, Presence.GROUP_RADIUS) then
+        return "group"
+    end
+    local sameKind = Scan.matchFor(px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0)
+    for _, other in ipairs(places) do
+        local gap = Scan.distance(place.wx, place.wy, other.wx, other.wy)
+        if gap <= Presence.SAME_DOT or ((other.category == place.category or other.baseline) and gap <= sameKind) then
+            return "same"
+        end
+    end
+    if readName ~= nil then
+        place.text = readName(place)
+    end
+    tinsert(places, place)
+    return nil
+end
+
+-- Known dots of a pass's kind, each asked at its place (one question),
+-- whatever the presence check said: that check cannot hear right beside a
+-- dot every pass shows (anyBeyond), and a known dot there would count as
+-- missing and drop out of the lists. known: { wx, wy, ox?, oy?, match? }
+-- list; ask(k) -> dots there now. A kept place of the first pass goes to
+-- onBaseline. Returns how many were asked and how many still answered.
+function Presence.askKnown(places, pass, known, ask, group, px, py, onBaseline)
+    local still = 0
+    for _, k in ipairs(known) do
+        local dots = ask(k)
+        if #dots > 0 then
+            still = still + 1
+            local place = {
+                wx = k.wx,
+                wy = k.wy,
+                ox = k.ox,
+                oy = k.oy,
+                match = k.match,
+                category = pass.category,
+                label = pass.label,
+                flag = pass.flag,
+                baseline = pass.baseline,
+                text = Presence.nameAt(dots),
+            }
+            if Presence.addPlace(places, place, group, px, py) == nil and pass.baseline and onBaseline ~= nil then
+                onBaseline(place)
+            end
+        end
+    end
+    return #known, still
+end

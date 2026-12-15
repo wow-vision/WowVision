@@ -442,4 +442,100 @@ testRunner:addSuite("MinimapPresence", {
         name, reason = Scan.pickArrivalName("Mailbox", { { name = "Mailbox", unit = "softinteract" } }, 10)
         t:assertEqual(reason, "none")
     end,
+
+    ["a pass sorts the kinds with a category, never town arrows or quest areas"] = function(t)
+        local filters = {
+            { index = 1, filter = "Mailbox", active = true },
+            { index = 2, filter = "POI", active = true },
+            { index = 3, filter = "QuestPOIs", active = true },
+            { index = 4, filter = "TrivialQuests", active = false },
+        }
+        local all = Presence.kindFilters(filters, false)
+        t:assertEqual(#all, 2)
+        t:assertEqual(all[1].filter, "Mailbox")
+        t:assertEqual(all[2].filter, "TrivialQuests")
+        t:assertEqual(#Presence.kindFilters(filters, true), 1)
+    end,
+
+    ["without a tracking spell the first pass is quest givers, quest filters find flagged ones"] = function(t)
+        local sortable = {
+            { index = 1, filter = "Mailbox", name = "Mailbox" },
+            { index = 4, filter = "TrivialQuests", name = "Low Level Quests" },
+        }
+        local passes, labels = Presence.kindPasses(sortable, {}, {}, "enUS", "quest giver")
+        t:assertEqual(#passes, 3)
+        t:assertEqual(passes[1].category, "questGiver")
+        t:assertTrue(passes[1].baseline)
+        t:assertEqual(passes[2].category, "mailboxes")
+        t:assertTrue(passes[2].on[1])
+        t:assertEqual(passes[3].category, "questGiver")
+        t:assertEqual(passes[3].label, "quest giver")
+        t:assertEqual(passes[3].log, "Low Level Quests")
+        t:assertEqual(passes[3].flag, "trivial")
+        t:assertEqual(next(labels), nil)
+    end,
+
+    ["a tracking spell names the first pass, a gathering one first"] = function(t)
+        local names = { herbs = { spells = { 2383 }, enUS = { "Peacebloom" } } }
+        local herbs = { spellID = 2383, name = "Find Herbs", active = true }
+        local leyLines = { spellID = 999, name = "Ley Lines", active = true }
+        local passes, labels = Presence.kindPasses({}, { leyLines, herbs }, names, "enUS", "quest giver")
+        t:assertEqual(passes[1].category, "spell:2383")
+        t:assertEqual(passes[1].label, "Find Herbs")
+        t:assertEqual(labels["spell:2383"], "Find Herbs")
+        passes, labels = Presence.kindPasses({}, { leyLines }, names, "enUS", "quest giver")
+        t:assertEqual(passes[1].category, "spell:999")
+        t:assertEqual(labels["spell:999"], "Ley Lines")
+    end,
+
+    ["the probe squares cover the minimap, each splits into four quarters"] = function(t)
+        local cells = Presence.probeCells(99, 124)
+        t:assertTrue(#cells >= 1)
+        local covered = false
+        for _, c in ipairs(cells) do
+            covered = covered or (c.x == 0 and c.y == 0)
+        end
+        t:assertTrue(covered)
+        local q = Presence.quarters({ x = 0, y = 0, size = 40 })
+        t:assertEqual(#q, 4)
+        t:assertEqual(q[1].size, 20)
+        t:assertEqual(q[1].x, -10)
+        t:assertEqual(q[4].y, 10)
+    end,
+
+    ["a place at a group member or on a found dot is left out, the name read only when kept"] = function(t)
+        local places, reads = {}, 0
+        local function readName()
+            reads = reads + 1
+            return "Innkeeper Allison"
+        end
+        local group = { { wx = 0, wy = 50 } }
+        t:assertEqual(Presence.addPlace(places, { wx = 3, wy = 50, category = "innkeeper" }, group, 0, 0, readName), "group")
+        t:assertEqual(Presence.addPlace(places, { wx = 100, wy = 0, category = "innkeeper" }, group, 0, 0, readName), nil)
+        t:assertEqual(places[1].text, "Innkeeper Allison")
+        -- Another kind within SAME_DOT is the same dot (a vendor who repairs).
+        t:assertEqual(Presence.addPlace(places, { wx = 105, wy = 0, category = "repair" }, group, 0, 0, readName), "same")
+        -- Its own kind within the match for 100 yards (50) is the same dot too.
+        t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "innkeeper" }, group, 0, 0, readName), "same")
+        t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "repair" }, group, 0, 0, readName), nil)
+        t:assertEqual(reads, 2)
+    end,
+
+    ["known dots that still answer at their place are found again"] = function(t)
+        local places, baseline = {}, {}
+        local known = { { wx = 50, wy = 0 }, { wx = -80, wy = 0 } }
+        local pass = { category = "questGiver", label = "quest giver", baseline = true }
+        local asked, still = Presence.askKnown(places, pass, known, function(k)
+            return k.wx > 0 and { { name = Scan.PRESENT, text = SECRET } } or {}
+        end, {}, 0, 0, function(place)
+            tinsert(baseline, place)
+        end)
+        t:assertEqual(asked, 2)
+        t:assertEqual(still, 1)
+        t:assertEqual(#places, 1)
+        t:assertTrue(places[1].text == SECRET)
+        t:assertEqual(#baseline, 1)
+        t:assertEqual(Presence.nameAt({}), nil)
+        t:assertEqual(Presence.nameAt({ { name = "Mailbox" } }), "Mailbox")
+    end,
 })
