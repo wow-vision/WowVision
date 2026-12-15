@@ -237,6 +237,7 @@ end
 
 function Engine.shrink(cursorX, cursorY)
     Engine.clearWay()
+    current.lastReader = nil
     local scale = Minimap:GetEffectiveScale()
     Minimap:SetAlpha(0)
     Minimap:SetSize(SHRUNK_SIZE, SHRUNK_SIZE)
@@ -297,12 +298,25 @@ function Engine.pointReader(state, cursorX, cursorY, scale)
     Minimap:ClearAllPoints()
     Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
     Engine.wait(2)
-    return function(ox, oy)
+    local read = function(ox, oy)
         Minimap:ClearAllPoints()
         Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx - ox * scale, cy - oy * scale)
         Engine.wait()
         return readMouseover()
     end
+    current.lastReader = { scale = scale, x = cursorX, y = cursorY, width = state.width, read = read }
+    return read
+end
+
+-- Inside a running task: Engine.pointReader, or the last one made while
+-- the minimap still has that size (no new size, no frames to wait).
+function Engine.reader(state, cursorX, cursorY, scale)
+    scale = scale or 1
+    local last = current.lastReader
+    if last ~= nil and last.scale == scale and last.x == cursorX and last.y == cursorY and last.width == state.width then
+        return last.read
+    end
+    return Engine.pointReader(state, cursorX, cursorY, scale)
 end
 
 -- The minimap has an indoor scale besides the outdoor one; the game

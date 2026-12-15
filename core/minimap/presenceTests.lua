@@ -322,12 +322,194 @@ testRunner:addSuite("MinimapPresence", {
         t:assertFalse(m.dots[1].rim)
     end,
 
-    ["the band is the outer ring toward the walk"] = function(t)
-        t:assertTrue(Presence.inBand(0, 90, 100, 0, 1))
-        t:assertFalse(Presence.inBand(0, 40, 100, 0, 1))
-        t:assertFalse(Presence.inBand(0, -90, 100, 0, 1))
-        t:assertTrue(Presence.inBand(90, 0, 100, 0, 1))
-        t:assertTrue(Presence.inBand(0, -90, 100, 0, 0))
+    ["the descent finds every dot, the smallest too, near the rim as well"] = function(t)
+        -- A model minimap of radius 100: a point at scale s hears a dot
+        -- within hear / s units (hear 9, the smallest measured).
+        local worst = 0
+        for x = -100, 100, 7 do
+            for y = -100, 100, 7 do
+                if x * x + y * y <= 100 * 100 then
+                    local spots = Presence.descend(100, nil, function(_, scale, px, py)
+                        return Scan.distance(px, py, x, y) <= Presence.HEAR_MIN / scale
+                    end)
+                    local best = math.huge
+                    for _, s in ipairs(spots) do
+                        best = math.min(best, Scan.distance(s.x, s.y, x, y))
+                    end
+                    worst = math.max(worst, best)
+                end
+            end
+        end
+        -- Every dot has a spot within the last level's reach of it.
+        t:assertTrue(worst <= Presence.HEAR_MIN / 0.8)
+    end,
+
+    ["the descent asks far fewer points than a sweep, and none of a known empty minimap"] = function(t)
+        local function hearsAt(dots)
+            return function(_, scale, px, py)
+                for _, d in ipairs(dots) do
+                    if Scan.distance(px, py, d.x, d.y) <= 11 / scale then
+                        return true
+                    end
+                end
+                return false
+            end
+        end
+        local spots, asked = Presence.descend(100, nil, hearsAt({ { x = 40, y = -30 } }))
+        t:assertTrue(#spots > 0)
+        t:assertTrue(asked < 80)
+        -- Nothing there and no dot to ignore: every square answers empty
+        -- on the first level, nothing more is asked.
+        local empty
+        spots, empty = Presence.descend(100, nil, hearsAt({}))
+        t:assertEqual(#spots, 0)
+        t:assertTrue(empty < 30)
+        -- Remembered empty: nothing asked.
+        local skipped
+        spots, asked, skipped = Presence.descend(100, nil, hearsAt({ { x = 40, y = -30 } }), {
+            knownEmpty = function()
+                return true
+            end,
+        })
+        t:assertEqual(asked, 0)
+        t:assertEqual(#spots, 0)
+        t:assertTrue(skipped > 0)
+    end,
+
+    ["the descent leaves out a dot to ignore and finds one beside it"] = function(t)
+        local dots = { { x = 0, y = 50 }, { x = 0, y = -50 } }
+        local function hears(_, scale, px, py)
+            for _, d in ipairs(dots) do
+                if Scan.distance(px, py, d.x, d.y) <= 11 / scale then
+                    return true
+                end
+            end
+            return false
+        end
+        local spots = Presence.descend(100, { { x = 0, y = 50 } }, hears)
+        t:assertTrue(#spots > 0)
+        for _, s in ipairs(spots) do
+            t:assertTrue(Scan.distance(s.x, s.y, 0, -50) <= 17)
+        end
+        -- Every empty answer is passed on, with its reach.
+        local recorded = 0
+        Presence.descend(100, { { x = 0, y = 50 } }, hears, {
+            onEmpty = function(_, _, reach)
+                t:assertTrue(reach > 0)
+                recorded = recorded + 1
+            end,
+        })
+        t:assertTrue(recorded > 0)
+    end,
+
+    ["a square is covered only when all of it lies in empty answers"] = function(t)
+        local cell = { x = 0, y = 0, size = 20 }
+        t:assertFalse(Presence.squareCovered(cell, {}))
+        t:assertTrue(Presence.squareCovered(cell, { { x = 0, y = 0, r = 15 } }))
+        t:assertFalse(Presence.squareCovered(cell, { { x = 0, y = 0, r = 13 } }))
+        t:assertTrue(Presence.squareCovered(cell, { { x = -10, y = 0, r = 15 }, { x = 10, y = 0, r = 15 } }))
+        local near = Presence.nearSpots({ { x = 10, y = 10 } }, 20)
+        t:assertTrue(near(20, 20))
+        t:assertFalse(near(40, 40))
+    end,
+
+    ["empty answers are trusted for ten seconds, per key"] = function(t)
+        local m = Presence.EmptyMemory.new()
+        m:record("a", 100, 100, 60, 0)
+        t:assertTrue(m:covers("a", { { 120, 100 }, { 100, 150 } }, 5))
+        t:assertFalse(m:covers("a", { { 120, 100 }, { 100, 170 } }, 5))
+        t:assertFalse(m:covers("b", { { 120, 100 } }, 5))
+        t:assertFalse(m:covers("a", { { 120, 100 } }, 11))
+        m:record("a", 220, 100, 70, 4)
+        -- A point in the second disc only, across a grid border.
+        t:assertTrue(m:covers("a", { { 120, 100 }, { 270, 100 } }, 8))
+        m:prune(12)
+        t:assertFalse(m:covers("a", { { 120, 100 } }, 12))
+        t:assertTrue(m:covers("a", { { 270, 100 } }, 12))
+        m:prune(12, { b = true })
+        t:assertFalse(m:covers("a", { { 270, 100 } }, 12))
+    end,
+
+    ["places are sorted by asking at them with half the kinds on"] = function(t)
+        local A, B, C, D = { category = "a" }, { category = "b" }, { category = "c" }, { category = "d" }
+        local on = {}
+        local switches, asks = 0, 0
+        local function switch(group)
+            switches = switches + 1
+            on = {}
+            for _, pass in ipairs(group) do
+                on[pass] = true
+            end
+        end
+        local function ask(cand)
+            asks = asks + 1
+            for _, pass in ipairs(cand.kinds) do
+                if on[pass] then
+                    return { { name = Scan.PRESENT, text = cand.name } }
+                end
+            end
+            return {}
+        end
+        local one = { name = "one", kinds = { B } }
+        local two = { name = "two", kinds = { D } }
+        local both = { name = "both", kinds = { A, C } }
+        local off = { name = "off", kinds = {} }
+        local items = { { cand = one }, { cand = two }, { cand = both }, { cand = off } }
+        local sorted, lost = Presence.sortByKind({ A, B, C, D }, items, switch, ask)
+        local got = {}
+        for _, s in ipairs(sorted) do
+            got[s.cand.name .. ":" .. s.pass.category] = true
+            t:assertTrue(#s.dots > 0)
+        end
+        t:assertTrue(got["one:b"])
+        t:assertTrue(got["two:d"])
+        t:assertTrue(got["both:a"])
+        t:assertTrue(got["both:c"])
+        t:assertEqual(#sorted, 4)
+        t:assertEqual(#lost, 1)
+        t:assertTrue(lost[1].cand == off)
+        t:assertEqual(#lost[1].group, 4)
+        -- Many kinds, a few places: far fewer questions and switches than
+        -- every kind at every place (16 kinds, 3 places: 48 and 16; 19 and
+        -- 12 measured).
+        local many = {}
+        for i = 1, 16 do
+            many[i] = { category = "k" .. i }
+        end
+        asks, switches = 0, 0
+        items = {
+            { cand = { name = "x", kinds = { many[3] } } },
+            { cand = { name = "y", kinds = { many[11] } } },
+            { cand = { name = "z", kinds = { many[11] } } },
+        }
+        sorted, lost = Presence.sortByKind(many, items, switch, ask)
+        t:assertEqual(#sorted, 3)
+        t:assertEqual(#lost, 0)
+        t:assertTrue(asks < 25)
+        t:assertTrue(switches < 16)
+    end,
+
+    ["kinds found near before are split from the rest"] = function(t)
+        local A, B, C = { category = "a" }, { category = "b" }, { category = "c" }
+        local a, b = Presence.splitKinds({ A, B, C }, function(pass)
+            return pass == C
+        end)
+        t:assertEqual(#a, 1)
+        t:assertTrue(a[1] == C)
+        t:assertEqual(#b, 2)
+        a, b = Presence.splitKinds({ A, B, C }, function()
+            return true
+        end)
+        t:assertEqual(#a, 2)
+        t:assertEqual(#b, 1)
+        -- One kind: no questions to sort, the place's own read kept.
+        local asked = 0
+        local sorted = Presence.sortByKind({ A }, { { cand = {}, dots = { { name = Scan.PRESENT } } } }, function() end, function()
+            asked = asked + 1
+            return {}
+        end)
+        t:assertEqual(#sorted, 1)
+        t:assertEqual(asked, 0)
     end,
 
     ["a full round every fourth, after a turn, or without a heading"] = function(t)
@@ -623,6 +805,13 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "innkeeper" }, group, 0, 0, readName), "same")
         t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "repair" }, group, 0, 0, readName), nil)
         t:assertEqual(reads, 2)
+        -- A dot shown whatever tracking is on swallows a place of any kind
+        -- within BASELINE_SAME only (a repairer 55 yards from one is its
+        -- own dot).
+        local base = {}
+        Presence.addPlace(base, { wx = 100, wy = 0, category = "unsorted", baseline = true }, {}, 0, 0)
+        t:assertEqual(Presence.addPlace(base, { wx = 115, wy = 0, category = "repair" }, {}, 0, 0), "same")
+        t:assertEqual(Presence.addPlace(base, { wx = 100, wy = 50, category = "repair" }, {}, 0, 0), nil)
     end,
 
     ["known dots that still answer at their place are found again"] = function(t)

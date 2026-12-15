@@ -34,16 +34,19 @@ local SWEEP = { scale = 0.5, step = 16, halvings = 3 }
 local refineMerged
 
 -- Secret dots cannot be counted, so a patch clearly larger than one dot
--- is asked again closer: the minimap at twice its size (the dots keep
--- their size, so each covers a quarter of the full-size units it did at
--- half size), every REFINE.step units over the patch and a cell beyond.
--- Each patch of that look is one dot, placed at its middle. A merged
--- patch of the half-size sweep (16-unit cells, a dot about 18 units each
--- way) splits into dots more than about 9 units apart; a look of 3 by 3
--- cells asks about 300 points (5 s), and no look asks more: a larger patch
--- is split by its size instead (2026-12-14: a scan ran 30 s and was
--- stopped by hand; a coarser step made 6 dots of one repairer).
-local REFINE = { scale = 2, step = 4, maxQuestions = 300 }
+-- is looked at closer: the dots keep their size when the minimap grows,
+-- so on a larger minimap each answers over fewer full-size units and two
+-- that touched stand apart. The look is a descent (Presence.descend) over
+-- the patch and a cell beyond: squares asked on the full-size minimap,
+-- then only the quarters of those that heard on the double-size one, and
+-- their quarters again there (squares of about 3 units). Each group of
+-- touching squares that heard is one dot, placed at their middle; dots
+-- more than about 9 units apart come out apart.
+-- Until 2026-12-15 the look asked every 4 units over the patch at double
+-- size: about 300 questions (5 s) a look, and a larger patch was not
+-- looked at but split by its size (2026-12-14: a scan ran 30 s; a coarser
+-- step made 6 dots of one repairer). The descent asks a few dozen.
+local REFINE = { scales = { 1, 2, 2 }, maxCells = 60 }
 -- Full-size units within which a dot answers (Scan.Presence.HEAR_MAX, the
 -- largest measured); a patch this far over scale from a dot to ignore is
 -- that dot.
@@ -52,34 +55,49 @@ local IGNORE_REACH = 13
 -- Inside a running scan: offsets (full-size units) of the dots one merged
 -- patch holds, or {} when the closer look found none.
 function refineMerged(task, comp, sweepStep)
+    local Presence = Scan.Presence
     local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
     local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
-    -- A coarser step would fall between dots (2026-12-14: step 8 made 6
-    -- dots of one repairer): too large a patch is split by its size instead.
-    local step = REFINE.step
-    if ((x1 - x0) / step + 1) * ((y1 - y0) / step + 1) > REFINE.maxQuestions then
+    local scales = REFINE.scales
+    local size = Presence.HEAR_MIN / scales[1] * 1.38
+    local cells = {}
+    for y = y0, y1 + size / 2, size do
+        for x = x0, x1 + size / 2, size do
+            tinsert(cells, { x = x, y = y, size = size })
+        end
+    end
+    if #cells > REFINE.maxCells then
         logNote("closer look skipped: patch too large")
         return {}
     end
-    local read = Engine.pointReader(task.state, task.cursorX, task.cursorY, REFINE.scale)
-    local hits = {}
-    for iy = math.floor(y0 / step), math.ceil(y1 / step) do
-        for ix = math.floor(x0 / step), math.ceil(x1 / step) do
-            task.stats.questions = task.stats.questions + 1
-            for _, dot in ipairs(read(ix * step, iy * step)) do
-                if dot.name == Scan.PRESENT then
-                    hits[Scan.cellKey(ix, iy)] = { ix = ix, iy = iy, n = 1 }
-                    break
-                end
+    local function ask(_, scale, x, y)
+        task.stats.questions = task.stats.questions + 1
+        for _, dot in ipairs(Engine.reader(task.state, task.cursorX, task.cursorY, scale)(x, y)) do
+            if dot.name == Scan.PRESENT then
+                return true
             end
         end
+        return false
+    end
+    local heard, asked = Presence.descend(nil, nil, ask, { scales = scales, cells = cells })
+    -- The last level's squares on a grid of their size, grouped.
+    local last = size / 2 ^ (#scales - 1)
+    local baseX, baseY = x0 - size / 2 + last / 2, y0 - size / 2 + last / 2
+    local hits = {}
+    for _, s in ipairs(heard) do
+        local ix, iy = math.floor((s.x - baseX) / last + 0.5), math.floor((s.y - baseY) / last + 0.5)
+        hits[Scan.cellKey(ix, iy)] = { ix = ix, iy = iy, n = 1 }
     end
     local spots = {}
     for _, c in ipairs(Scan.components(hits)) do
-        tinsert(spots, { (c.minX + c.maxX) / 2 * step, (c.minY + c.maxY) / 2 * step })
+        local sx, sy = 0, 0
+        for _, cell in ipairs(c.cells) do
+            sx, sy = sx + cell.ix, sy + cell.iy
+        end
+        tinsert(spots, { baseX + sx / #c.cells * last, baseY + sy / #c.cells * last })
     end
     task.stats.refined = (task.stats.refined or 0) + 1
-    logNote(string.format("closer look at a merged patch: step %d, %d dots", step, #spots))
+    logNote(string.format("closer look at a merged patch: %d questions, %d dots", asked, #spots))
     return spots
 end
 
@@ -92,7 +110,7 @@ local function sweepPositions(task, work, radius, opts)
         expected[item.name] = true
         counts[item.name] = task.allOnCounts ~= nil and task.allOnCounts[item.name] or item.count
     end
-    local read = opts.reader ~= nil and opts.reader() or Engine.pointReader(task.state, task.cursorX, task.cursorY, opts.scale)
+    local read = opts.reader ~= nil and opts.reader() or Engine.reader(task.state, task.cursorX, task.cursorY, opts.scale)
     -- Every question goes through here; each one is a frame.
     local function ask(ox, oy)
         stats.questions = stats.questions + 1
@@ -107,12 +125,20 @@ local function sweepPositions(task, work, radius, opts)
         return false
     end
 
-    -- The pass: a margin of a dot's reach past the rim, for dots there
-    -- (in full-size units the reach grows as the minimap shrinks).
+    -- The pass: a margin of half the smallest dot's reach past the rim
+    -- (in full-size units the reach grows as the minimap shrinks). A dot
+    -- at the rim is heard from the cells inside it, and the edge search
+    -- asks past the grid on its own; a rim place says only where, never
+    -- how far. The margin was a whole reach and more (10 / scale): a
+    -- quarter of every sweep's questions lay outside the minimap.
     local hits, any = {}, false
-    for _, cell in ipairs(Scan.sweepCells(radius + 10 / opts.scale, SWEEP_STEP)) do
+    for _, cell in ipairs(Scan.sweepCells(radius + Scan.Presence.HEAR_MIN / 2 / opts.scale, SWEEP_STEP)) do
         local x, y = cell[1] * SWEEP_STEP, cell[2] * SWEEP_STEP
-        local dots = (opts.cellFilter == nil or opts.cellFilter(x, y)) and ask(x, y) or {}
+        local wanted = opts.cellFilter == nil or opts.cellFilter(x, y)
+        if wanted then
+            stats.sweepCells = (stats.sweepCells or 0) + 1
+        end
+        local dots = wanted and ask(x, y) or {}
         for _, dot in ipairs(dots) do
             if expected[dot.name] then
                 any = true
@@ -354,7 +380,7 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         cellFilter = sweep.cellFilter,
         ignore = sweep.ignore,
         reader = function()
-            local read = Engine.pointReader(state, cursorX, cursorY, sweep.scale)
+            local read = Engine.reader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)
                 local north, west = Scan.offsetToWorld(ox, oy, yardsPerUnit, startFacing)
                 local nowRadius = Engine.viewRadius()

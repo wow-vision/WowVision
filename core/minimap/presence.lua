@@ -138,13 +138,14 @@ Presence.PLACE_SCALE = 1
 Presence.PLACE_RING = 6
 
 -- ask(ox, oy) -> dots there; the dots at (x, y), else at the first of the
--- four points around it that answers ({} when none does).
-function Presence.askAround(ask, x, y)
+-- four points around it that answers ({} when none does). ring: units to
+-- each side (PLACE_RING when nil).
+function Presence.askAround(ask, x, y, ring)
     local dots = ask(x, y)
     if #dots > 0 then
         return dots
     end
-    local r = Presence.PLACE_RING
+    local r = ring or Presence.PLACE_RING
     for _, d in ipairs({ { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
         dots = ask(x + d[1], y + d[2])
         if #dots > 0 then
@@ -558,35 +559,17 @@ function Memory:clear()
     self.dots = {}
 end
 
--- ---- the walking round's band ----
--- Things come into view at the rim, mostly where the player walks. A
--- round sweeps the outer band of the minimap on that side; known dots are
--- asked at their place instead (one question each), and every FULL_EVERY
--- rounds, after a turn or without a walking direction, the whole minimap
--- is swept (a herb respawning inside the view, an NPC walking in).
-Presence.BAND_SHARE = 0.35
+-- ---- the walking round's whole rounds ----
+-- Every round checks the whole minimap and sweeps only where it heard a
+-- dot (Presence.descend, Presence.nearSpots). Missing dots still count
+-- only in whole rounds: every FULL_EVERY rounds, after a turn or without
+-- a walking direction (the city's minimap drops dots now and then; a
+-- shorter count announced them gone and new again, 2026-12-14).
 Presence.FULL_EVERY = 4
 Presence.TURN_DEGREES = 45
--- Cells behind the walking direction down to this cosine still count.
-Presence.FRONT_COS = -0.3
 
--- True when an offset cell (x, y, full-size units) lies in the band:
--- beyond (1 - BAND_SHARE) of the radius and toward dirX, dirY (offset
--- frame, any length).
-function Presence.inBand(x, y, radius, dirX, dirY)
-    local r = math.sqrt(x * x + y * y)
-    if r < radius * (1 - Presence.BAND_SHARE) then
-        return false
-    end
-    local len = math.sqrt(dirX * dirX + dirY * dirY)
-    if len == 0 or r == 0 then
-        return true
-    end
-    return (x * dirX + y * dirY) / (r * len) >= Presence.FRONT_COS
-end
-
--- Whether this round sweeps the whole minimap: round number (1 on),
--- walking heading now and at the last full sweep (degrees, nil unknown).
+-- Whether this round counts missing dots: round number (1 on), walking
+-- heading now and at the last whole round (degrees, nil unknown).
 function Presence.fullRound(round, heading, lastFullHeading)
     if heading == nil or lastFullHeading == nil then
         return true
@@ -614,6 +597,13 @@ Presence.GROUP_RADIUS = 12
 -- Yards: a dot found again by a later pass (an NPC under two types, a
 -- vendor who repairs) is the one already found.
 Presence.SAME_DOT = 8
+-- Yards: a place this close to a dot shown whatever tracking is on is
+-- that dot. It was the match for the distance (25 to 60 yards) while such
+-- dots were placed up to 26 yards off (merged on the half-size sweep);
+-- since the scan sweeps round heard spots at 0.8 size they land within 5
+-- yards, and the wide match hid a repairer 55 yards from one (simulated
+-- Booty Bay, 2026-12-15).
+Presence.BASELINE_SAME = 20
 
 -- The kinds a pass can sort: the sorted filters (Scan.FILTER_CATEGORY,
 -- Scan.QUEST_FILTER_FLAG) without town arrows (POI: they ride the rim at a
@@ -743,6 +733,352 @@ function Presence.quarters(cell)
     return out
 end
 
+-- ---- where the minimap shows a dot: the descent ----
+-- A point asked on a minimap at scale hears every dot within HEAR_MIN /
+-- scale units of it (more for the larger icons, up to HEAR_MAX / scale).
+-- The descent asks squares of the minimap on a small scale and goes down,
+-- at twice the scale each level, only into the quarters of squares that
+-- heard something; the squares that heard on the last level are the
+-- spots where dots are. A square is sized so its farthest corner is still
+-- heard (half its diagonal within HEAR_MIN / scale), so a dot's own square
+-- hears it on every level and is never left out.
+-- What a square near a dot to ignore hears is that dot: such a square is
+-- not asked but split, and on the last level left out (a new dot right
+-- beside a dot every pass shows is not heard; a known one is asked at its
+-- place). A square whose every point lies within an empty answer's reach
+-- (of this descent, or of a fresh one remembered, EmptyMemory) holds no
+-- dot: not asked.
+-- Measured 2026-12-15 (model of the old check, radius 100): asking every
+-- square that was not near a dot to ignore cost 98 questions with 3 such
+-- dots and 126 with 6, even when nothing was there.
+Presence.PROBE_SCALES = { 0.2, 0.4, 0.8 }
+-- Share of HEAR_MIN an empty answer vouches for (a margin for a dot a
+-- little smaller than the ones measured).
+Presence.EMPTY_SHARE = 0.9
+
+-- Units an empty answer at this scale vouches for.
+function Presence.emptyReach(scale)
+    return Presence.HEAR_MIN / scale * Presence.EMPTY_SHARE
+end
+
+-- The nine points of a square ({ x, y, size }) that must lie in empty
+-- reach for the square to hold no dot: middle, corners, edge middles.
+function Presence.squarePoints(cell)
+    local h = cell.size / 2
+    local points = {}
+    for _, dy in ipairs({ -h, 0, h }) do
+        for _, dx in ipairs({ -h, 0, h }) do
+            tinsert(points, { cell.x + dx, cell.y + dy })
+        end
+    end
+    return points
+end
+
+-- True when every point of the square lies within one of the empty discs
+-- ({ x, y, r } list).
+function Presence.squareCovered(cell, empties)
+    if #empties == 0 then
+        return false
+    end
+    for _, p in ipairs(Presence.squarePoints(cell)) do
+        local inside = false
+        for _, e in ipairs(empties) do
+            if distanceSq(p[1], p[2], e.x, e.y) <= e.r * e.r then
+                inside = true
+                break
+            end
+        end
+        if not inside then
+            return false
+        end
+    end
+    return true
+end
+
+-- radius: the minimap's (full-size units); ignore: offsets of dots to
+-- leave out; ask(level, scale, x, y) -> true when that point hears a dot.
+-- opts (optional): knownEmpty(cell, scale) -> true when a remembered
+-- empty answer covers the square; onEmpty(x, y, reach, scale) for each
+-- empty answer; within(cell) -> false for a square outside the part of
+-- the minimap to search (not asked, not split); scales (PROBE_SCALES when
+-- nil: the minimap scale of each level, a scale may repeat for squares
+-- half as large on the same minimap); cells: the first level's squares
+-- (probeCells over the minimap when nil). Returns the spots ({ x, y }, last level's squares that
+-- heard), how many points were asked and how many squares were left
+-- unasked as known empty.
+function Presence.descend(radius, ignore, ask, opts)
+    opts = opts or {}
+    local scales = opts.scales or Presence.PROBE_SCALES
+    local cells = opts.cells or Presence.probeCells(radius, Presence.HEAR_MIN / scales[1] * 1.38)
+    local spots, asked, skipped = {}, 0, 0
+    local empties = {}
+    for level, scale in ipairs(scales) do
+        local last = level == #scales
+        local nextCells = {}
+        local function split(c)
+            if not last then
+                for _, q in ipairs(Presence.quarters(c)) do
+                    tinsert(nextCells, q)
+                end
+            end
+        end
+        for _, c in ipairs(cells) do
+            if opts.within ~= nil and not opts.within(c) then
+                -- outside the part searched
+            elseif Presence.nearAnyOffset(c.x, c.y, ignore, Presence.ignoreRadius(scale)) then
+                split(c)
+            elseif Presence.squareCovered(c, empties) or (opts.knownEmpty ~= nil and opts.knownEmpty(c, scale)) then
+                skipped = skipped + 1
+            else
+                asked = asked + 1
+                if ask(level, scale, c.x, c.y) then
+                    if last then
+                        tinsert(spots, { x = c.x, y = c.y })
+                    else
+                        split(c)
+                    end
+                else
+                    local reach = Presence.emptyReach(scale)
+                    tinsert(empties, { x = c.x, y = c.y, r = reach })
+                    if opts.onEmpty ~= nil then
+                        opts.onEmpty(c.x, c.y, reach, scale)
+                    end
+                end
+            end
+        end
+        cells = nextCells
+        if #cells == 0 then
+            break
+        end
+    end
+    return spots, asked, skipped
+end
+
+-- Full-size units around a heard spot that its dot's patch can cover on a
+-- sweep at this scale and step: the dot lies within HEAR_MAX of the last
+-- probe scale from the spot, its patch within HEAR_MAX / scale of the dot,
+-- and a cell more so the patch has its empty edge.
+function Presence.localRadius(scale, step)
+    local finest = Presence.PROBE_SCALES[#Presence.PROBE_SCALES]
+    return Presence.HEAR_MAX / finest + Presence.HEAR_MAX / scale + step
+end
+
+-- A sweep's cell filter: cells within radius of one of the spots.
+function Presence.nearSpots(spots, radius)
+    return function(x, y)
+        return Presence.nearAnyOffset(x, y, spots, radius)
+    end
+end
+
+-- The descent's within for the part of the minimap within radius of one
+-- of the spots: a square that reaches into it.
+function Presence.squaresNear(spots, radius)
+    return function(cell)
+        return Presence.nearAnyOffset(cell.x, cell.y, spots, radius + cell.size * 0.71)
+    end
+end
+
+-- ---- empty answers remembered while walking ----
+-- A walking round asks the same parts of the minimap round after round.
+-- An empty answer (a world disc where no dot of that tracking showed) is
+-- trusted for MAX_AGE seconds (user 2026-12-15: about 10 seconds is fine
+-- for something new to show), per key (the filters on and the view
+-- radius). Discs sit in a grid of CELL yards for quick lookup.
+local EmptyMemory = {}
+EmptyMemory.__index = EmptyMemory
+Presence.EmptyMemory = EmptyMemory
+EmptyMemory.MAX_AGE = 10
+EmptyMemory.CELL = 50
+
+function EmptyMemory.new()
+    return setmetatable({ byKey = {} }, EmptyMemory)
+end
+
+local function gridKey(gx, gy)
+    return gx .. ":" .. gy
+end
+
+-- An empty answer: no dot within r yards of (wx, wy) at time now.
+function EmptyMemory:record(key, wx, wy, r, now)
+    if r <= 0 then
+        return
+    end
+    local grid = self.byKey[key]
+    if grid == nil then
+        grid = { cells = {}, count = 0 }
+        self.byKey[key] = grid
+    end
+    local disc = { wx = wx, wy = wy, r = r, at = now }
+    local size = EmptyMemory.CELL
+    for gx = math.floor((wx - r) / size), math.floor((wx + r) / size) do
+        for gy = math.floor((wy - r) / size), math.floor((wy + r) / size) do
+            local k = gridKey(gx, gy)
+            local list = grid.cells[k]
+            if list == nil then
+                list = {}
+                grid.cells[k] = list
+            end
+            tinsert(list, disc)
+        end
+    end
+    grid.count = grid.count + 1
+end
+
+-- True when every world point ({ wx, wy } list) lies in a disc of the key
+-- younger than MAX_AGE.
+function EmptyMemory:covers(key, points, now)
+    local grid = self.byKey[key]
+    if grid == nil then
+        return false
+    end
+    local size = EmptyMemory.CELL
+    for _, p in ipairs(points) do
+        local list = grid.cells[gridKey(math.floor(p[1] / size), math.floor(p[2] / size))]
+        local inside = false
+        for _, d in ipairs(list or {}) do
+            if now - d.at <= EmptyMemory.MAX_AGE and distanceSq(p[1], p[2], d.wx, d.wy) <= d.r * d.r then
+                inside = true
+                break
+            end
+        end
+        if not inside then
+            return false
+        end
+    end
+    return true
+end
+
+-- Drops the discs older than MAX_AGE (and every key but the given one,
+-- whose filters or view radius are no longer on).
+function EmptyMemory:prune(now, keep)
+    for key, grid in pairs(self.byKey) do
+        if keep ~= nil and keep[key] == nil then
+            self.byKey[key] = nil
+        else
+            local cells, count = {}, 0
+            for k, list in pairs(grid.cells) do
+                local fresh = {}
+                for _, d in ipairs(list) do
+                    if now - d.at <= EmptyMemory.MAX_AGE then
+                        tinsert(fresh, d)
+                    end
+                end
+                if #fresh > 0 then
+                    cells[k] = fresh
+                    count = count + #fresh
+                end
+            end
+            grid.cells, grid.count = cells, count
+        end
+    end
+end
+
+function EmptyMemory:clear()
+    self.byKey = {}
+end
+
+-- ---- sorting found places by kind, asked at the place ----
+-- With a group of kinds on at once the minimap shows where their dots
+-- are; which kind each is comes from asking at its place with half the
+-- group on, then half of that half, down to single kinds. One question a
+-- place per step instead of a check of the whole minimap per kind
+-- (2026-12-15 Booty Bay: 24 s of a 45 s scan went into such checks).
+
+-- A group in two: the kinds likely here (likely(pass) true: found near
+-- before) apart from the rest when both are there, else in halves.
+function Presence.splitKinds(list, likely)
+    if likely ~= nil then
+        local a, b = {}, {}
+        for _, pass in ipairs(list) do
+            tinsert(likely(pass) and a or b, pass)
+        end
+        if #a > 0 and #b > 0 then
+            return a, b
+        end
+    end
+    return Presence.halves(list)
+end
+
+-- list: the passes of the group; items: { cand, dots? } places that show
+-- with the whole group on (dots: what that question read, kept for a
+-- group of one kind). switch(group) turns that group's filters on; ask(cand)
+-- -> dots at its place now. A place that does not answer with one half on
+-- belongs to the other half and is not asked there; one that answers is
+-- asked with the other half too (two dots merged into one place, an NPC
+-- under two kinds). Returns sorted: { cand, pass, dots } (a place may come
+-- with several kinds), lost: { cand, group } places no single kind
+-- answered for (group: the last group that did).
+function Presence.sortByKind(list, items, switch, ask, likely)
+    local sorted, lost = {}, {}
+    local current = nil
+    local function on(group)
+        if current ~= group then
+            switch(group)
+            current = group
+        end
+    end
+    local function sort(group, its)
+        if #its == 0 then
+            return
+        end
+        if #group == 1 then
+            local pass = group[1]
+            for _, it in ipairs(its) do
+                local dots = it.askedPass == pass and it.dots or nil
+                if dots == nil then
+                    on(group)
+                    dots = ask(it.cand)
+                end
+                if #dots > 0 then
+                    tinsert(sorted, { cand = it.cand, pass = pass, dots = dots })
+                else
+                    tinsert(lost, { cand = it.cand, group = it.group })
+                end
+            end
+            return
+        end
+        local a, b = Presence.splitKinds(group, likely)
+        local inA, inB = {}, {}
+        on(a)
+        for _, it in ipairs(its) do
+            local dots = ask(it.cand)
+            if #dots > 0 then
+                tinsert(inA, { cand = it.cand, group = a, dots = dots, askedPass = #a == 1 and a[1] or nil })
+            else
+                tinsert(inB, { cand = it.cand, group = it.group })
+            end
+        end
+        if #inA > 0 then
+            on(b)
+            for _, it in ipairs(inA) do
+                local dots = ask(it.cand)
+                if #dots > 0 then
+                    tinsert(inB, { cand = it.cand, group = b, dots = dots, askedPass = #b == 1 and b[1] or nil })
+                end
+            end
+        end
+        -- The half whose filters are on now first (one switch fewer).
+        if current == b then
+            sort(b, inB)
+            sort(a, inA)
+        else
+            sort(a, inA)
+            sort(b, inB)
+        end
+    end
+    local start = {}
+    for _, it in ipairs(items) do
+        tinsert(start, {
+            cand = it.cand,
+            group = list,
+            dots = it.dots,
+            askedPass = #list == 1 and it.dots ~= nil and list[1] or nil,
+        })
+    end
+    sort(list, start)
+    return sorted, lost
+end
+
 -- The game's name of the dot at a place: the first dot's text (secret)
 -- or name (plain), nil when the place does not answer.
 function Presence.nameAt(dots)
@@ -756,7 +1092,8 @@ end
 -- Adds a pass's place unless it lies at a group member (group: { wx, wy }
 -- list) or on a dot found already: of any kind within SAME_DOT yards, of
 -- its own kind within the match for its distance from (px, py) (a known
--- dot asked at its place and found again by the sweep). readName
+-- dot asked at its place and found again by the sweep), a dot shown
+-- whatever tracking is on within BASELINE_SAME. readName
 -- (optional) is asked only for a place kept: the game's name there.
 -- Returns why it was left out ("group", "same"), or nil.
 function Presence.addPlace(places, place, group, px, py, readName)
@@ -766,7 +1103,10 @@ function Presence.addPlace(places, place, group, px, py, readName)
     local sameKind = Scan.matchFor(px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0)
     for _, other in ipairs(places) do
         local gap = Scan.distance(place.wx, place.wy, other.wx, other.wy)
-        if gap <= Presence.SAME_DOT or ((other.category == place.category or other.baseline) and gap <= sameKind) then
+        if gap <= Presence.SAME_DOT
+            or (other.category == place.category and gap <= sameKind)
+            or (other.baseline and gap <= Presence.BASELINE_SAME)
+        then
             return "same"
         end
     end

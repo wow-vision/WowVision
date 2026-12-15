@@ -1,0 +1,286 @@
+-- The minimap scanner on a fake minimap, offline: the game's answers
+-- modelled from measured facts (one frame a question, the dots keep their
+-- pixel size when the minimap is resized, a dot answers within its hit
+-- radius, tracking filters), driving presenceScanBody and presenceWalk on
+-- a made-up layout. It counts frames and questions and compares the
+-- places with the truth, so a change to the scanner can be measured
+-- before a walk (2026-12-15: old against new code on the same layout).
+-- Not a stand-in for the game: hit sizes, the rim and timing are models.
+--
+-- usage (from the addon repo): luajit tools/minimap-sim.lua [root] [layout] [mode] [n]
+--   root: folder holding core/minimap (default "."; an export of another
+--         commit to compare); layout: bootybay, city, road;
+--   mode scan (n scans in a row at one spot) or walk (n rounds walking
+--   north at 7 yards a second, mailbox and profession trainer tracked;
+--   SPEED=0 in the environment stands still).
+local root, layoutName, mode = arg[1] or ".", arg[2] or "bootybay", arg[3] or "scan"
+
+tinsert = table.insert
+unpack = unpack or table.unpack
+local SECRET = "<secret name>"
+
+-- ---- the fake game ----
+local frame = 0
+local FPS = 60
+function GetTime() return frame / FPS end
+function debugprofilestop() return os.clock() * 1000 end
+local queue = {}
+C_Timer = { After = function(_, fn) tinsert(queue, fn) end }
+function GetCVar(name) if name == "rotateMinimap" then return "0" end return "0" end
+function GetPlayerFacing() return 0 end
+function GetLocale() return "deDE" end
+function IsIndoors() return false end
+function IsInRaid() return false end
+function UnitExists() return false end
+function UnitIsUnit() return false end
+function GetCursorPosition() return 500, 400 end
+function LibStub() return nil end
+local player = { x = 0, y = 0, speed = 0, heading = 0 }
+function UnitPosition(unit)
+    if unit ~= "player" then return nil end
+    return player.x, player.y, 0, 1
+end
+C_Map = { GetBestMapForUnit = function() return 1 end }
+local VIEW = 233.3
+local WIDTH = 198
+
+UIParent = {}
+local function frameObj(t)
+    t.GetFrameStrata = function() return "LOW" end
+    t.GetFrameLevel = function() return 1 end
+    t.SetFrameStrata = function() end
+    t.SetFrameLevel = function() end
+    t.GetAlpha = function(self) return self.alpha or 1 end
+    t.SetAlpha = function(self, a) self.alpha = a end
+    return t
+end
+MinimapCluster = frameObj({})
+GameTooltip = frameObj({})
+Minimap = frameObj({ w = WIDTH, h = WIDTH, points = { { "TOPRIGHT", UIParent, "TOPRIGHT", -10, -10 } }, zoom = 0 })
+function Minimap:GetNumPoints() return #self.points end
+function Minimap:GetPoint(i) return unpack(self.points[i or 1] or {}) end
+function Minimap:GetSize() return self.w, self.h end
+function Minimap:SetSize(w, h) self.w, self.h = w, h end
+function Minimap:GetZoom() return self.zoom end
+function Minimap:SetZoom(z) self.zoom = z end
+function Minimap:ClearAllPoints() self.points = {} end
+function Minimap:SetPoint(...) tinsert(self.points, { ... }) end
+function Minimap:GetEffectiveScale() return 1 end
+function Minimap:IsMouseClickEnabled() return true end
+function Minimap:SetMouseClickEnabled() end
+function Minimap:GetChildren() return end
+
+-- tracking filters (German names as in the log)
+local FILTERS = {
+    { "Auktionator", "Auctioneer" }, { "Bankier", "Banker" }, { "Bankier", "AccountBanker" },
+    { "Barbier", "Barber" }, { "Kampfmeister", "Battlemaster" }, { "Flugmeister", "TaxiNode" },
+    { "Speis & Trank", "VenderFood" }, { "Gastwirt", "Innkeeper" }, { "Gegenstandsaufwertung", "ItemUpgrade" },
+    { "Briefkasten", "Mailbox" }, { "Lehrer für eine Klasse", "TrainerClass" }, { "Berufsausbilder", "TrainerProfession" },
+    { "Reagenzien", "VendorReagent" }, { "Reparieren", "Repair" }, { "Stallmeister", "Stablemaster" },
+    { "Transmogrifizierer", "Transmogrifier" }, { "Niedrigstufige Quests", "TrivialQuests" },
+    { "Mit Account abgeschlossene Quests", "AccountCompletedQuests" },
+}
+Enum = { MinimapTrackingFilter = {} }
+local active, indexOf = {}, {}
+for i, f in ipairs(FILTERS) do
+    Enum.MinimapTrackingFilter[f[2]] = i
+    indexOf[f[2]] = i
+end
+local switches = 0
+C_Minimap = {
+    GetViewRadius = function() return VIEW end,
+    GetNumTrackingTypes = function() return #FILTERS end,
+    GetTrackingInfo = function(i) return { name = FILTERS[i][1], active = active[i] == true, type = "filter" } end,
+    GetTrackingFilter = function(i) return { filterID = i } end,
+    SetTracking = function(i, on) switches = switches + 1 active[i] = on end,
+}
+
+-- ---- layouts: world places (x north, y west, yards), kind, hit radius (pixels) ----
+local function ne(d) return d * 0.7071, -d * 0.7071 end
+local function sw(d) return -d * 0.7071, d * 0.7071 end
+local function se(d) return -d * 0.7071, -d * 0.7071 end
+local LAYOUTS = {}
+-- Booty Bay 2026-12-15 16:24 (the scan's places), plus a banker and a
+-- flight master: three always-shown dots, an auctioneer and a repairer 11
+-- yards apart, a mailbox far out.
+LAYOUTS.bootybay = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(0, 60, "always")
+    local x, y = ne(55) add(x, y, "always")
+    x, y = se(42) add(x, y, "always")
+    x, y = ne(103) add(x, y, "Auctioneer", 10)
+    x, y = ne(110) add(x + 3, y + 5, "Repair", 12)
+    x, y = sw(200) add(x, y, "Mailbox")
+    add(-90, -60, "Banker", 10)
+    add(150, 80, "TaxiNode", 10)
+    return d
+end
+-- A city street: many kinds spread out, a few touching.
+LAYOUTS.city = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(20, 10, "always") add(-70, 120, "always")
+    add(60, 60, "Mailbox") add(-120, -40, "Mailbox") add(170, -90, "Mailbox")
+    add(90, -20, "Innkeeper", 10) add(95, -32, "VenderFood", 10)
+    add(-40, -150, "Banker", 10) add(-48, -140, "Auctioneer", 10)
+    add(130, 100, "TrainerProfession", 12) add(140, 120, "TrainerProfession", 12)
+    add(-150, 60, "Repair", 12) add(-10, 180, "Stablemaster", 10)
+    add(30, -100, "TrainerClass", 12)
+    return d
+end
+-- The open world on a path: nothing but a mailbox ahead and a trainer.
+LAYOUTS.road = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(400, 20, "Mailbox") add(700, -60, "TrainerProfession", 12) add(250, 150, "always")
+    return d
+end
+local dots = LAYOUTS[layoutName]()
+
+-- ---- the mouseover: computed at the end of each frame ----
+local mouseover = { lines = {} }
+local function shown(dot)
+    if dot.kind == "always" then return true end
+    return active[indexOf[dot.kind]] == true
+end
+local function computeMouseover()
+    local p = Minimap.points[1]
+    if p == nil or p[1] ~= "CENTER" then
+        mouseover = { lines = {} }
+        return
+    end
+    local cx, cy = p[4], p[5]
+    local scale = Minimap.w / WIDTH
+    local ypu = VIEW / (WIDTH / 2)
+    local hit = false
+    for _, dot in ipairs(dots) do
+        if shown(dot) then
+            local north, west = dot.x - player.x, dot.y - player.y
+            -- Scan.worldToOffset with facing 0
+            local ox, oy = -west / ypu, north / ypu
+            if ox * ox + oy * oy <= (WIDTH / 2) ^ 2 then
+                local sx, sy = cx + ox * scale, cy + oy * scale
+                if (sx - 500) ^ 2 + (sy - 400) ^ 2 <= dot.hear ^ 2 then
+                    hit = true
+                end
+            end
+        end
+    end
+    mouseover = hit and { lines = { { leftText = SECRET } } } or { lines = {} }
+end
+C_TooltipInfo = { GetMinimapMouseover = function() return mouseover end }
+
+-- ---- the addon files ----
+local logLines = {}
+local L = setmetatable({}, { __index = function(_, k) return k end })
+local M = {
+    L = L,
+    spellLabels = {},
+    outdoorRadius = VIEW,
+}
+WowVision = { base = { minimap = M }, minimapScan = {} }
+function WowVision.isSecret(v) return v == SECRET end
+function M:categoryLabel(c) return c end
+M._logNote = function(text) tinsert(logLines, string.format("%6.1f %s", GetTime(), text)) end
+M._dotAlert = { fire = function(_, a) tinsert(logLines, "SPOKEN: " .. tostring(a.logText or a.text)) end }
+-- As the module: the tracking comes back however the task ends.
+M._guardTracking = function(state)
+    local Engine = WowVision.minimapScan.engine
+    Engine.onCleanup(function()
+        Engine.restoreTracking(state)
+    end)
+end
+M._newTally = function()
+    local tally = { counts = {}, order = {}, total = 0 }
+    function tally.add(c) tally.total = tally.total + 1 end
+    return tally
+end
+M._summary = function(tally, dropped) return tally.total .. " new, " .. dropped .. " gone" end
+for _, f in ipairs({ "logic", "presence", "gatheringNames", "engine" }) do
+    dofile(root .. "/core/minimap/" .. f .. ".lua")
+end
+local Scan = WowVision.minimapScan
+M.store = Scan.Store.new()
+M._storeEntry = function(fields, match) return M.store:upsert(fields, match) end
+dofile(root .. "/core/minimap/sweep.lua")
+dofile(root .. "/core/minimap/presenceScan.lua")
+local Engine = Scan.engine
+
+local function runTask(body)
+    local task = { stats = { started = 0, method = "", questions = 0, dots = 0, merged = 0 }, cursorX = 500, cursorY = 400, rotating = false, facing = 0 }
+    local result
+    task.body = function() body(task) end
+    task.check = function() return nil end
+    task.finish = function(ok, reason, err) result = { ok = ok, reason = reason, err = err } end
+    local startFrame = frame
+    Engine.run(task)
+    while #queue > 0 do
+        frame = frame + 1
+        player.x = player.x + player.speed / FPS * math.cos(player.heading)
+        player.y = player.y + player.speed / FPS * math.sin(player.heading)
+        computeMouseover()
+        local q = queue
+        queue = {}
+        for _, fn in ipairs(q) do fn() end
+    end
+    if not result.ok then
+        print("TASK FAILED", result.reason, result.err)
+    end
+    return frame - startFrame, task
+end
+
+if mode == "scan" then
+  for n = 1, tonumber(arg[4] or "1") do
+    logLines = {}
+    switches = 0
+    local frames, task = runTask(function(task)
+        task.state = Engine.capture()
+        Engine.guardFrame(task.state)
+        Minimap:SetZoom(0)
+        Engine.shrink(500, 400)
+        Engine.wait()
+        Engine.readFirst(6)
+        M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+    end)
+    for _, l in ipairs(logLines) do print(l) end
+    print(string.format("SCAN: %d frames = %.1f s at 60 fps, %d questions, %d tracking switches, result: %s",
+        frames, frames / FPS, task.stats.questions, switches, tostring(task.result)))
+    -- what was placed vs the truth
+    for _, e in ipairs(M.store.entries) do
+        local best, bestD = nil, math.huge
+        for _, dot in ipairs(dots) do
+            local d = math.sqrt((dot.x - e.wx) ^ 2 + (dot.y - e.wy) ^ 2)
+            if d < bestD then best, bestD = dot, d end
+        end
+        print(string.format("  entry %-14s nearest truth %-18s %.1f yd off", e.category, best.kind, bestD))
+    end
+  end
+else
+    -- walking: the player's tracking (mailbox, profession trainer) on,
+    -- walking north at 7 yd/s for rounds rounds.
+    active[indexOf.Mailbox] = true
+    active[indexOf.TrainerProfession] = true
+    player.speed, player.heading = tonumber(os.getenv("SPEED") or "7"), 0
+    local rounds = tonumber(arg[4] or "12")
+    local total = 0
+    for r = 1, rounds do
+        local frames = runTask(function(task)
+            local state = Engine.capture(false)
+            task.state = state
+            Engine.guardFrame(state)
+            M:presenceWalk(task, state, 500, 400)
+        end)
+        total = total + frames
+        -- the pause between rounds (2 s), walking on
+        for _ = 1, 120 do
+            frame = frame + 1
+            player.x = player.x + player.speed / FPS
+        end
+        print(string.format("ROUND %d: %d frames (%.2f s), player at %.0f yd", r, frames, frames / FPS, player.x))
+    end
+    for _, l in ipairs(logLines) do
+        if l:find("presence round") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") then print(l) end
+    end
+    print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
+end
