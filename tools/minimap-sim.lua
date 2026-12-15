@@ -35,7 +35,7 @@ function UnitExists() return false end
 function UnitIsUnit() return false end
 function GetCursorPosition() return 500, 400 end
 function LibStub() return nil end
-local player = { x = 0, y = 0, speed = 0, heading = 0 }
+local player = { x = tonumber(os.getenv("START_X") or "0"), y = tonumber(os.getenv("START_Y") or "0"), speed = 0, heading = 0 }
 function UnitPosition(unit)
     if unit ~= "player" then return nil end
     return player.x, player.y, 0, 1
@@ -145,6 +145,25 @@ LAYOUTS.bootybank = function()
     add(76, 79, "Mailbox")
     add(83, -60, "Auctioneer", 10)
     add(94, -57, "Repair", 12)
+    return d
+end
+-- Booty Bay from the 2026-12-15 20:56-20:58 test (same origin, the
+-- testing spot): the auctioneer right by the banker (the user: mailbox,
+-- auctioneer and banker very close), the mailbox where the walk placed it,
+-- the flight master, the auctioneer north-east and a repairer 11 yards
+-- from it (not confirmed), dots shown whatever tracking is on where the
+-- scans placed them. START_X/START_Y: 51 54 = the spot by the mailbox,
+-- -12 0 = by the flight master.
+LAYOUTS.bootymail = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(15, 34, "always") add(18, -18, "always") add(-21, -45, "always") add(5, -55, "always")
+    add(44, 64, "Banker", 10)
+    add(51, 61, "Auctioneer", 10)
+    add(61, 51, "Mailbox")
+    add(70, -60, "Auctioneer", 10)
+    add(81, -57, "Repair", 12)
+    add(-8, 0, "TaxiNode", 10)
     return d
 end
 -- A city street: many kinds spread out, a few touching.

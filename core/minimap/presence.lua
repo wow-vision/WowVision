@@ -595,8 +595,11 @@ end
 -- Yards around a group member whose own dot answers like any other.
 Presence.GROUP_RADIUS = 12
 -- Yards: a dot found again by a later pass (an NPC under two types, a
--- vendor who repairs) is the one already found.
-Presence.SAME_DOT = 8
+-- vendor who repairs) is the one already found. A sweep places most dots
+-- within about 3 yards; at 8 an auctioneer 7.6 yards from a banker was
+-- taken for the banker and the banker never kept (simulated from the
+-- 2026-12-15 20:56 Booty Bay test, where the two stood 8.1 yards apart).
+Presence.SAME_DOT = 5
 -- Yards: a place this close to a dot shown whatever tracking is on is
 -- that dot. It was the match for the distance (25 to 60 yards) while such
 -- dots were placed up to 26 yards off (merged on the half-size sweep);

@@ -339,20 +339,28 @@ local function findGroup(ctx, list, known)
 
     -- Swept again around places with one kind on: its dots of that kind
     -- there (one sweep for all of that kind's places).
+    -- Each place is asked first with this kind alone, as the sorting asked
+    -- it: the sorting can name a kind it never asked alone (the other half
+    -- was quiet), and a place that heard a neighbour of another kind gets
+    -- a kind it does not have. Quiet there, no dot of it answered the
+    -- sorting and its sweep is left out (2026-12-15 20:57 Booty Bay: a
+    -- stable master, a repairer and a trainer swept by the flight master
+    -- for nothing, about 1 s each).
     local function closer(pass, cands)
         switchTo(ctx.filters, { pass })
         local at = {}
         for _, cand in ipairs(cands) do
             local ox, oy = ctx.offsetOf(cand)
-            if ox ~= nil then
+            if ox ~= nil and #ctx.askAt(cand, SORT_SCALE, SORT_RING) > 0 then
                 tinsert(at, { x = ox, y = oy })
             end
         end
         local found = #at > 0 and ctx.sweepNear(at, ctx.ignoreNow()) or {}
         logNote(string.format(
-            "presence places of two kinds: %s alone round %d of them, %d places swept",
+            "presence places of two kinds: %s alone round %d of them, %d answered alone, %d places swept",
             pass.log or pass.label,
             #cands,
+            #at,
             #found
         ))
         if #found == 0 then
