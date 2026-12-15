@@ -382,6 +382,33 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#Presence.withoutIgnored({ { 0, 0 }, { 40, 0 } }, { { x = 200, y = 0 } }, 13), 2)
     end,
 
+    ["the margin round a dot to ignore grows with the scale"] = function(t)
+        -- More than the dot answers at every scale, and a tenth of the
+        -- minimap more at a tenth of its size than at full size.
+        for _, scale in ipairs({ 0.1, 0.2, 0.4, 0.8, 1 }) do
+            t:assertTrue(Presence.ignoreRadius(scale) > Presence.HEAR_MAX / scale + 2)
+        end
+        t:assertEqual(Presence.ignoreRadius(0.1), Presence.ignoreRadius(1) * 10)
+    end,
+
+    ["a place is asked at its point, then round it"] = function(t)
+        -- One dot 5 units east of the point, answering 4 units round.
+        local asked = {}
+        local function ask(x, y)
+            tinsert(asked, x .. " " .. y)
+            return (x - 5) ^ 2 + y ^ 2 <= 16 and { { name = Scan.PRESENT } } or {}
+        end
+        t:assertEqual(#Presence.askAround(ask, 0, 0), 1)
+        t:assertEqual(#asked, 2)
+        t:assertEqual(asked[2], Presence.PLACE_RING .. " 0")
+        asked = {}
+        t:assertEqual(#Presence.askAround(ask, 5, 0), 1)
+        t:assertEqual(#asked, 1)
+        asked = {}
+        t:assertEqual(#Presence.askAround(ask, -40, 0), 0)
+        t:assertEqual(#asked, 5)
+    end,
+
     ["a scan's gone entry leaves the walking memory too"] = function(t)
         local m = Memory.new()
         m:add(place(50, 0), 1, 233, { category = "mailboxes", entryId = 7 })

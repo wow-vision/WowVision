@@ -12,7 +12,8 @@
 -- - At zoom 0 the view radius is 150 yards indoors and 233 outdoors (the
 --   game switches; read it live) across the 198 unit wide minimap; a
 --   dot's hit area is about 9 units around it (see the sweep below).
--- - Indoors the minimap shows only the building the player is in. From
+-- - Indoors the minimap's map shows only the building the player is in;
+--   dots outside it still show, greyed (Warcraft Wiki, Mini Map). From
 --   outside, dots inside a building (another level) read grey.
 -- - Quest givers show whatever tracking is switched on; every other kind
 --   of NPC belongs to one tracking type.
@@ -827,8 +828,10 @@ end
 
 -- Drop entries within radius whose name no sorting pass found any more
 -- (a herb picked, a quest taken). present: category -> name -> count.
--- indoorsOnly: the scan ran indoors, where the minimap shows only the
--- building the player is in, so only indoor entries can be judged.
+-- indoorsOnly: the scan ran indoors, so only indoor entries are judged.
+-- Dots outside do show indoors (Warcraft Wiki, Mini Map: greyed), but
+-- the 2026-11-10 walks lost dots outside while indoors (not explained):
+-- kept on the safe side.
 -- Returns the number dropped.
 function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
     local kept, dropped = {}, 0
@@ -953,8 +956,8 @@ end
 --   and as out of range once the player is MARGIN yards beyond the
 --   radius from it; between the two it may or may not show. So what is
 --   said again depends on the distance walked, not on what one read
---   shows: a flicker at the rim, a building (the minimap indoors shows
---   only the building, with a shorter range) and standing change nothing.
+--   shows: a flicker at the rim, a building (the minimap indoors has a
+--   shorter range) and standing change nothing.
 -- - A dot without a place (not found, locating stopped, or a name that
 --   stays in view past its range, such as a town's arrow) falls back to
 --   the name rule: it counts as gone after GONE_AFTER seconds of walking
@@ -1140,8 +1143,8 @@ function Walk:update(read)
             -- one of the name coming into view (2026-11-10 Stormwind: a
             -- new mailbox counted as one back and was never said). Not
             -- when it went missing indoors, nor while indoors now: the
-            -- minimap shows only the building, the dots outside are
-            -- hidden, not gone.
+            -- indoor scale's shorter range hides dots outside, they are
+            -- not gone.
             if read.px ~= nil and not self.nameOnly[name] and not rec.hiddenIndoors and not read.indoors then
                 verify[name] = true
                 tinsert(locate, name)

@@ -77,8 +77,10 @@ end
 -- Points are spaced for the smallest dot (HEAR_MIN) and kept away from a
 -- dot to ignore by the largest (HEAR_MAX): a probe at 19:38 swept every
 -- kind because a trainer-sized dot to ignore reached further than 9.
+-- The margin round a dot to ignore grows with the scale
+-- (Presence.ignoreRadius). A yes is logged with where it was heard, so a
+-- walk tells a new dot from the dot to ignore heard after all.
 local DOT_REACH = Presence.HEAR_MIN
-local IGNORE_HEAR = Presence.HEAR_MAX
 local PRESENCE_SCALES = { 0.1, 0.2, 0.4, 0.8 }
 local function anyBeyond(task, state, cursorX, cursorY, ignore)
     if ignore == nil or #ignore == 0 then
@@ -89,7 +91,7 @@ local function anyBeyond(task, state, cursorX, cursorY, ignore)
         local read = Engine.pointReader(state, cursorX, cursorY, scale)
         local nextCells = {}
         for _, c in ipairs(cells) do
-            if Presence.nearAnyOffset(c.x, c.y, ignore, IGNORE_HEAR / scale + 2) then
+            if Presence.nearAnyOffset(c.x, c.y, ignore, Presence.ignoreRadius(scale)) then
                 if level < #PRESENCE_SCALES then
                     for _, q in ipairs(Presence.quarters(c)) do
                         tinsert(nextCells, q)
@@ -98,6 +100,19 @@ local function anyBeyond(task, state, cursorX, cursorY, ignore)
             else
                 task.stats.questions = task.stats.questions + 1
                 if #read(c.x, c.y) > 0 then
+                    local nearest = nil
+                    for _, p in ipairs(ignore) do
+                        local d = Scan.distance(c.x, c.y, p.x, p.y)
+                        nearest = (nearest == nil or d < nearest) and d or nearest
+                    end
+                    logNote(string.format(
+                        "presence check heard a dot: at %.0f %.0f, scale %.1f (hears %.0f units round), nearest dot to ignore %.0f units away",
+                        c.x,
+                        c.y,
+                        scale,
+                        Presence.HEAR_MAX / scale,
+                        nearest
+                    ))
                     return true
                 end
             end
@@ -262,6 +277,17 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local started = GetTime()
     -- Offsets of the baseline's dots, left out of every later pass.
     local ignore = {}
+    -- A place's dots, asked on the full-size minimap (Presence.askAround).
+    local function placeAsker()
+        local read = Engine.pointReader(state, task.cursorX, task.cursorY, Presence.PLACE_SCALE)
+        local function counted(ox, oy)
+            task.stats.questions = task.stats.questions + 1
+            return read(ox, oy)
+        end
+        return function(ox, oy)
+            return Presence.askAround(counted, ox, oy)
+        end
+    end
     -- The list's entries of the pass's kind in range, asked at their place.
     local function askKnownOf(pass)
         local known = {}
@@ -273,10 +299,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         if #known == 0 then
             return 0, 0
         end
-        local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+        local ask = placeAsker()
         return askKnown(places, pass, known, function(k)
-            task.stats.questions = task.stats.questions + 1
-            return read(k.ox, k.oy)
+            return ask(k.ox, k.oy)
         end, group, px, py, function(place)
             tinsert(ignore, { x = place.ox, y = place.oy })
         end)
@@ -302,11 +327,10 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         else
             local passStart, passQuestions = GetTime(), task.stats.questions
             local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
-            local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+            local ask = placeAsker()
             local added, skipped = 0, 0
             for _, offset in ipairs(found[Scan.PRESENT] or {}) do
                 local north, west = Scan.offsetToWorld(offset[1], offset[2], yardsPerUnit, facing)
-                task.stats.questions = task.stats.questions + 1
                 local why = addPlace(places, {
                     wx = px + north,
                     wy = py + west,
@@ -318,7 +342,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     ox = offset[1],
                     oy = offset[2],
                 }, group, px, py, function()
-                    return nameAt(read(offset[1], offset[2]))
+                    return nameAt(ask(offset[1], offset[2]))
                 end)
                 if pass.baseline then
                     tinsert(ignore, { x = offset[1], y = offset[2] })
@@ -351,10 +375,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             ))
         end
     end
-    local confirmRead = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+    local confirmAsk = placeAsker()
     local changed = confirmKinds(places, filters, passes[1], function(place)
-        task.stats.questions = task.stats.questions + 1
-        return confirmRead(place.ox, place.oy)
+        return confirmAsk(place.ox, place.oy)
     end)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
@@ -528,20 +551,22 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         end
         return out
     end
-    -- A world point asked where it lies now, the player walking on (read:
-    -- a reader at the walking sweep's size, made after the minimap last
-    -- changed size).
-    local read = nil
-    local function askWorld(wx, wy, reader)
-        task.stats.questions = task.stats.questions + 1
-        local x, y = offsetNow(wx, wy, size, viewRadius, rotating)
-        if x == nil then
-            return {}
+    -- A world place's dots, asked where it lies now, the player walking
+    -- on, on the full-size minimap (Presence.askAround). Each asker is made
+    -- after the minimap last changed size.
+    local function placeAsker()
+        local read = Engine.pointReader(state, cursorX, cursorY, Presence.PLACE_SCALE)
+        local function counted(ox, oy)
+            task.stats.questions = task.stats.questions + 1
+            return read(ox, oy)
         end
-        return (reader or read)(x, y)
-    end
-    local function readName(place)
-        return nameAt(askWorld(place.wx, place.wy))
+        return function(wx, wy)
+            local x, y = offsetNow(wx, wy, size, viewRadius, rotating)
+            if x == nil then
+                return {}
+            end
+            return Presence.askAround(counted, x, y)
+        end
     end
     -- Known dots of the pass's kind in view, asked at their place.
     local function askKnownOf(pass)
@@ -549,9 +574,9 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         if #known == 0 then
             return 0, 0
         end
-        read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
+        local ask = placeAsker()
         return askKnown(places, pass, known, function(dot)
-            return askWorld(dot.wx, dot.wy)
+            return ask(dot.wx, dot.wy)
         end, group, px, py, function(place)
             tinsert(baselineDots, place)
         end)
@@ -574,12 +599,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         if not anyBeyond(task, state, cursorX, cursorY, sweep.ignore) then
             tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
         else
-            read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
             local added = 0
             -- New ones: the band ahead, or the whole minimap.
             local byName, passContinent = self:walkPositions(task, state, cursorX, cursorY, { { name = Scan.PRESENT } }, sweep)
             continent = passContinent or continent
             viewRadius = task.stats.viewRadius or viewRadius
+            local ask = placeAsker()
+            local function readName(place)
+                return nameAt(ask(place.wx, place.wy))
+            end
             for _, place in ipairs(byName[Scan.PRESENT] or {}) do
                 place.category, place.label, place.flag, place.baseline = pass.category, pass.label, pass.flag, pass.baseline
                 if addPlace(places, place, group, px, py, readName) == nil then
@@ -597,9 +625,9 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         logNote("presence: lost the player position")
         return
     end
-    local confirmRead = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
+    local confirmAsk = placeAsker()
     local changed = confirmKinds(places, filters, passes[1], function(place)
-        return askWorld(place.wx, place.wy, confirmRead)
+        return confirmAsk(place.wx, place.wy)
     end)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))

@@ -307,7 +307,9 @@ end
 
 -- The minimap has an indoor scale besides the outdoor one; the game
 -- switches between them going in and out of buildings (MINIMAP_UPDATE_ZOOM;
--- Warcraft Wiki), and indoors it shows only that building. IsIndoors()
+-- Warcraft Wiki). Indoors its map shows only that building, but dots
+-- outside still show, greyed (Warcraft Wiki, Mini Map; 2026-12-15 a scan
+-- inside Stormwind's inn placed the bank 91 yards out). IsIndoors()
 -- does not tell (it is about mounting): large parts of Stormwind read
 -- outdoors there while the minimap is in its indoor scale (2026-11-10: at
 -- zoom 0 the view radius is 233.3 yards outdoors, 150 in that scale).

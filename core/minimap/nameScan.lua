@@ -99,9 +99,9 @@ function module:nameScanBody(task, px, py, continent, mapId, viewRadius)
         return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     local classified, places = Scan.splitCategory(sorted, "poi")
-    -- Indoors the minimap shows only this building: what it cannot see
-    -- outside is not gone, and everything it does see is indoors. Its
-    -- indoor scale counts too (Engine.minimapIndoors).
+    -- Indoors (the game's, or the minimap's indoor scale, see
+    -- Engine.minimapIndoors) the range is shorter: what it cannot see
+    -- outside is not gone, and what it finds counts as indoors.
     local indoors = (IsIndoors ~= nil and IsIndoors()) or Engine.minimapIndoors()
     classified = self:withoutQuestTitles(classified)
 
@@ -109,7 +109,7 @@ function module:nameScanBody(task, px, py, continent, mapId, viewRadius)
     local dropped = store:dropMissing(Scan.presentByCategory(classified), px, py, continent, viewRadius * 0.9, indoors)
     local work = Scan.missingWork(classified, store, px, py, continent, viewRadius)
     local tally = newTally()
-    -- Indoors the minimap shows only this building; keep the last list.
+    -- Indoors the town arrows are not read; keep the last list.
     if not indoors then
         local known = {}
         for _, name in ipairs(self.places) do

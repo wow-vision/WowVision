@@ -91,6 +91,47 @@ function Presence.nearAnyOffset(x, y, points, radius)
     return false
 end
 
+-- Full-size units around a dot to ignore that the presence check
+-- (anyBeyond) leaves unasked on a minimap at scale. The dot answers
+-- within HEAR_MAX / scale there; IGNORE_SLACK more covers a place a few
+-- units off and an icon larger than the ones measured, both grown with
+-- the scale like the dot. The margin was a fixed 2 units, a fraction of
+-- a pixel on the small scales: 2026-12-15 the check heard the dot to
+-- ignore in nearly every pass (Booty Bay, a quest giver 15 yards away;
+-- a 73 s scan, every kind swept).
+Presence.IGNORE_SLACK = 4
+
+function Presence.ignoreRadius(scale)
+    return (Presence.HEAR_MAX + Presence.IGNORE_SLACK) / scale
+end
+
+-- A known place asked on the full-size minimap (PLACE_SCALE): a dot
+-- answers within HEAR_MIN to HEAR_MAX units there, so a neighbour 20 units
+-- away stays quiet (2026-12-15 Booty Bay: asked on the half-size minimap,
+-- where a dot answers twice as far, a banker and an auctioneer heard the
+-- quest giver beside them and were taken for quest givers). A place a few
+-- units off is asked again PLACE_RING units to each side when the point
+-- itself is empty.
+Presence.PLACE_SCALE = 1
+Presence.PLACE_RING = 6
+
+-- ask(ox, oy) -> dots there; the dots at (x, y), else at the first of the
+-- four points around it that answers ({} when none does).
+function Presence.askAround(ask, x, y)
+    local dots = ask(x, y)
+    if #dots > 0 then
+        return dots
+    end
+    local r = Presence.PLACE_RING
+    for _, d in ipairs({ { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
+        dots = ask(x + d[1], y + d[2])
+        if #dots > 0 then
+            return dots
+        end
+    end
+    return dots
+end
+
 -- A patch of a sweep (cells every step units) beside the dots to ignore
 -- (offsets { x, y }, the ones every pass shows): the ignore points that
 -- lie in it (a cell within one step), and whether it also answers further
