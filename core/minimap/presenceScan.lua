@@ -48,6 +48,8 @@ local SWITCH_FRAMES = 3
 local PRESENCE_WALK = { scale = 1 / 3, step = 24, halvings = 2 }
 
 local presenceFilters = Presence.kindFilters
+-- (defined with the guidance helpers below)
+local isGoal
 
 -- The passes for the tracking now (Presence.kindPasses); the tracking
 -- spells' names label their categories.
@@ -689,10 +691,14 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         frozen = frozen,
         -- The walking rounds skip while the game says indoors.
         indoors = false,
+        watch = function(dot)
+            return isGoal(dot)
+        end,
     })
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
+        self:goalGone(dot, px, py)
     end
     for _, dot in ipairs(result.left) do
         logNote(string.format("presence left range: %s%s", dot.name or "?", dot.rim and " (at the rim)" or ""))
@@ -773,6 +779,45 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         between ~= nil and string.format("%+.0f KB/s", between) or "not known"
     ))
     self.presenceLastEnd = { at = GetTime(), memory = memoryAfter }
+end
+
+-- ---- the dot the player is led to ----
+
+-- Yards between a guidance's last waypoint and a remembered dot for that
+-- dot to be where the player is led (an entry of the scanner's lists,
+-- routed to from F9: the route ends on the entry's place).
+local GOAL_YARDS = 15
+-- Yards from the dot within which its going is the player's own doing
+-- (gathered or looted there): nothing is said.
+local AT_GOAL_YARDS = 10
+
+-- The guidance's goal now, or nil (no guidance, no waypoints).
+local function guidanceGoal()
+    local maps = WowVision.base.navigation and WowVision.base.navigation.maps
+    if maps == nil or maps.isGuiding == nil or not maps:isGuiding() then
+        return nil
+    end
+    return Presence.pathGoal(maps.path ~= nil and maps.path.waypoints or nil)
+end
+
+-- True when the player is led to this remembered dot.
+function isGoal(dot)
+    local gx, gy = guidanceGoal()
+    return gx ~= nil and Scan.distance(gx, gy, dot.wx, dot.wy) <= GOAL_YARDS
+end
+
+-- A dot gone from the minimap while the player was led to it and is not
+-- there: someone else most likely gathered it. Its name and "gone" are
+-- said (the game's name where known), and the guidance stops, so no one
+-- walks on to an empty spot (user 2026-12-15).
+function module:goalGone(dot, px, py)
+    if not isGoal(dot) or Scan.distance(px, py, dot.wx, dot.wy) <= AT_GOAL_YARDS then
+        return
+    end
+    logNote(string.format("presence gone: the guidance's goal, %s; guidance stopped", dot.name or "?"))
+    local name = dot.text or dot.name or ""
+    dotAlert:fire({ text = name .. ", " .. L["gone"], logText = (dot.name or "?") .. ", " .. L["gone"] })
+    WowVision.base.navigation.maps:cancelNavigation()
 end
 
 -- /wv mscan clear: the dots known by place and the walking rounds' state.

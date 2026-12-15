@@ -126,6 +126,32 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#m.dots, 0)
     end,
 
+    ["the dot the player is led to goes gone in band rounds too"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233, { category = "spell:2383" })
+        m:add(place(-100, 0), 1, 233, { category = "spell:2383" })
+        local led = m.dots[1]
+        local function watch(dot)
+            return dot == led
+        end
+        t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true, watch = watch }).gone, 0)
+        t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true, watch = watch }).gone, 0)
+        local r = m:update({}, 0, 0, 1, 233, { partial = true, watch = watch })
+        t:assertEqual(#r.gone, 1)
+        t:assertTrue(r.gone[1] == led)
+        -- The other one, not watched, is not judged in band rounds.
+        t:assertEqual(#m.dots, 1)
+        t:assertEqual(m.dots[1].missing, 0)
+    end,
+
+    ["a guidance's goal is its last waypoint"] = function(t)
+        t:assertEqual(Presence.pathGoal(nil), nil)
+        t:assertEqual(Presence.pathGoal({}), nil)
+        local x, y = Presence.pathGoal({ { x = 1, y = 2 }, { x = 30, y = 40 } })
+        t:assertEqual(x, 30)
+        t:assertEqual(y, 40)
+    end,
+
     ["a dot found indoors is not judged by rounds outdoors"] = function(t)
         local m = Memory.new()
         m:add(place(100, 0), 1, 233, { indoors = true })

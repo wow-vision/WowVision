@@ -302,6 +302,10 @@ end
 --   the other way (dot.indoors) is not judged: the minimap shows a dot
 --   only while the player is indoors or outdoors as the dot is (2026-12-15
 --   Stormwind, see Store:dropExcept);
+-- - watch(dot): true for a dot asked at its place this round whatever
+--   the round swept (the one the player is led to): it counts as missing
+--   in a band round too, so a node someone else gathered goes gone in
+--   GONE_SWEEPS rounds, not GONE_SWEEPS whole ones;
 -- - frozen: nothing counts as missing this round (the minimap's small
 --   scale hides parts of a city: a trainer went "gone" in Stormwind and
 --   came back "new" at the same place two minutes later).
@@ -415,7 +419,9 @@ function Memory:update(found, px, py, continent, radius, opts)
                 elseif d > dot.reach + Memory.MARGIN then
                     -- Out of range: kept, not judged.
                     dot.missing = 0
-                elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen and not partial then
+                elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen
+                    and (not partial or (opts.watch ~= nil and opts.watch(dot)))
+                then
                     dot.missing = (dot.missing or 0) + 1
                     if dot.missing >= Memory.GONE_SWEEPS then
                         keep = false
@@ -589,6 +595,16 @@ function Presence.fullRound(round, heading, lastFullHeading)
         return true
     end
     return angleBetween(heading, lastFullHeading) > Presence.TURN_DEGREES
+end
+
+-- The world place a guidance leads to: the last of its waypoints ({ x, y }
+-- list, the navigation's path), nil without any.
+function Presence.pathGoal(waypoints)
+    local last = waypoints ~= nil and waypoints[#waypoints] or nil
+    if last == nil or last.x == nil or last.y == nil then
+        return nil
+    end
+    return last.x, last.y
 end
 
 -- ---- the passes and their places ----
