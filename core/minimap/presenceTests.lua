@@ -44,6 +44,13 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(Presence.dotsInPatch({ size = 9 }, 0.5, 16), 1)
         t:assertEqual(Presence.dotsInPatch({ size = 10 }, 0.5, 16), 1)
         t:assertEqual(Presence.dotsInPatch({ size = 36 }, 0.5, 16), 3)
+        -- By length on the half-size sweep (cells of 16): one dot spans at
+        -- most two cells' distance, three in a row (Booty Bay) four.
+        t:assertEqual(Presence.dotsInPatch({ size = 6, minX = 0, maxX = 2, minY = 0, maxY = 1 }, 0.5, 16), 1)
+        t:assertEqual(Presence.dotsInPatch({ size = 8, minX = 0, maxX = 3, minY = 0, maxY = 1 }, 0.5, 16), 2)
+        t:assertEqual(Presence.dotsInPatch({ size = 9, minX = 0, maxX = 4, minY = 0, maxY = 1 }, 0.5, 16), 3)
+        -- The walking sweep (third size, cells of 24): a lone dot spans two.
+        t:assertEqual(Presence.dotsInPatch({ size = 5, minX = 0, maxX = 2, minY = 0, maxY = 2 }, 1 / 3, 24), 1)
         -- The same dot lights about as many cells of the third-size sweep.
         local third = Presence.expectedCells(1 / 3, 24)
         t:assertTrue(math.abs(third - one) < 1)
@@ -117,6 +124,19 @@ testRunner:addSuite("MinimapPresence", {
         local r = m:update({}, 0, 0, 1, 233)
         t:assertEqual(#r.gone, 1)
         t:assertEqual(#m.dots, 0)
+    end,
+
+    ["a dot found indoors is not judged by rounds outdoors"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233, { indoors = true })
+        for _ = 1, 4 do
+            t:assertEqual(#m:update({}, 0, 0, 1, 233, { indoors = false }).gone, 0)
+        end
+        t:assertEqual(#m:placedWithin(0, 0, 1, 233, nil, false), 0)
+        m.dots[1].category = "bank"
+        t:assertEqual(#m:placedWithin(0, 0, 1, 233, "bank", true), 1)
+        t:assertEqual(#m:placedWithin(0, 0, 1, 233, "bank", false), 0)
+        t:assertEqual(#m.dots, 1)
     end,
 
     ["found again in between resets the count"] = function(t)
@@ -446,6 +466,19 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#store.entries, 3)
     end,
 
+    ["a scan by place judges only entries found indoors or outdoors as it runs"] = function(t)
+        local store = Scan.Store.new()
+        store:upsert({ name = "Innkeeper", category = "innkeeper", wx = 50, wy = 0, continent = 1, indoors = true }, 15)
+        store:upsert({ name = "Mailbox", category = "mailboxes", wx = 90, wy = 0, continent = 1 }, 15)
+        local dropped = store:dropExcept({}, 0, 0, 1, 200, false)
+        t:assertEqual(#dropped, 1)
+        t:assertEqual(dropped[1].name, "Mailbox")
+        dropped = store:dropExcept({}, 0, 0, 1, 200, true)
+        t:assertEqual(#dropped, 1)
+        t:assertEqual(dropped[1].name, "Innkeeper")
+        t:assertEqual(#store.entries, 0)
+    end,
+
     ["on arrival the soft target names an entry known by place"] = function(t)
         local candidates = {
             { name = "Guard", unit = "nameplate1", minRange = 5, maxRange = 8 },
@@ -484,14 +517,15 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#Presence.kindFilters(filters, true), 1)
     end,
 
-    ["without a tracking spell the first pass is quest givers, quest filters find flagged ones"] = function(t)
+    ["without a tracking spell the first pass is unsorted, quest filters find flagged quest givers"] = function(t)
         local sortable = {
             { index = 1, filter = "Mailbox", name = "Mailbox" },
             { index = 4, filter = "TrivialQuests", name = "Low Level Quests" },
         }
-        local passes, labels = Presence.kindPasses(sortable, {}, {}, "enUS", "quest giver")
+        local passes, labels = Presence.kindPasses(sortable, {}, {}, "enUS", "quest giver", "Unsorted")
         t:assertEqual(#passes, 3)
-        t:assertEqual(passes[1].category, "questGiver")
+        t:assertEqual(passes[1].category, "unsorted")
+        t:assertEqual(passes[1].label, "Unsorted")
         t:assertTrue(passes[1].baseline)
         t:assertEqual(passes[2].category, "mailboxes")
         t:assertTrue(passes[2].on[1])
@@ -505,14 +539,14 @@ testRunner:addSuite("MinimapPresence", {
     ["a tracking spell names the first pass, a gathering one first"] = function(t)
         local names = { herbs = { spells = { 2383 }, enUS = { "Peacebloom" } } }
         local herbs = { spellID = 2383, name = "Find Herbs", active = true }
-        local leyLines = { spellID = 999, name = "Ley Lines", active = true }
-        local passes, labels = Presence.kindPasses({}, { leyLines, herbs }, names, "enUS", "quest giver")
+        local tracking = { spellID = 999, name = "Track Beasts", active = true }
+        local passes, labels = Presence.kindPasses({}, { tracking, herbs }, names, "enUS", "quest giver")
         t:assertEqual(passes[1].category, "spell:2383")
         t:assertEqual(passes[1].label, "Find Herbs")
         t:assertEqual(labels["spell:2383"], "Find Herbs")
-        passes, labels = Presence.kindPasses({}, { leyLines }, names, "enUS", "quest giver")
+        passes, labels = Presence.kindPasses({}, { tracking }, names, "enUS", "quest giver")
         t:assertEqual(passes[1].category, "spell:999")
-        t:assertEqual(labels["spell:999"], "Ley Lines")
+        t:assertEqual(labels["spell:999"], "Track Beasts")
     end,
 
     ["the probe squares cover the minimap, each splits into four quarters"] = function(t)

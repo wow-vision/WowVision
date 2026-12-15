@@ -5,9 +5,12 @@ local L = module.L
 -- The scanner's Gathering category: nodes the minimap scanner placed this
 -- session, one subcategory per tracking spell ("Find Herbs", "Find
 -- Minerals", named by the game). On the name path nodes are known by name
--- (gatheringNames.lua), and Unsorted holds the names no list sorts while
+-- (gatheringNames.lua); where names are secret every dot the spell shows
+-- is its kind. Hidden while there is nothing. The Unsorted category holds
+-- the dots of no kind: on the name path the names no list sorts while
 -- another tracking spell (hunter tracking) is on; where names are secret
--- every dot the spell shows is its kind. Hidden while there is nothing.
+-- the dots shown whatever tracking is on (quest givers, a Skyborne
+-- character's ley lines), each spoken with the game's own name.
 -- The Points of Interest category below holds the town markers.
 -- Quest givers and other NPCs feed the Quests and NPCs categories instead
 -- (see module.lua).
@@ -43,7 +46,7 @@ scanner:registerProvider({
         local out, seen = {}, {}
         for _, entry in ipairs(module.store.entries) do
             local category = entry.category
-            if not seen[category] and (category == "unsorted" or category:sub(1, 6) == "spell:") then
+            if not seen[category] and category:sub(1, 6) == "spell:" then
                 seen[category] = true
                 if #entryNodes(category, ctx) > 0 then
                     tinsert(out, {
@@ -57,6 +60,15 @@ scanner:registerProvider({
             end
         end
         return out
+    end,
+})
+
+scanner:registerProvider({
+    key = "unsorted",
+    label = L["Unsorted"],
+    order = 31,
+    build = function(ctx)
+        return entryNodes("unsorted", ctx)
     end,
 })
 

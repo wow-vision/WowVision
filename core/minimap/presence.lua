@@ -70,12 +70,34 @@ end
 -- (repair, 2026-12-14) is several dots: no answer at its middle.
 Presence.SPLIT_FACTOR = 1.8
 
-function Presence.dotsInPatch(comp, scale, step)
-    local one = Presence.expectedCells(scale, step)
-    if comp.size < Presence.SPLIT_FACTOR * one then
+-- A patch is also counted by its length: one dot lights cells over at
+-- most DOT_ALONE / scale units (the largest single dot measured, a
+-- trainer 22.6 units, 2026-12-15), and each dot more in a row adds about
+-- DOT_SMALL (18.8, quest giver, mailbox and most kinds): 2026-12-15
+-- Booty Bay, three quest givers in a row made one patch 55 by 19 units at
+-- full size, counted one dot by its area.
+Presence.DOT_ALONE = 22.6
+Presence.DOT_SMALL = 18.8
+
+function Presence.dotsInLength(comp, scale, step)
+    if comp.minX == nil then
         return 1
     end
-    return math.max(2, math.floor(comp.size / one + 0.5))
+    local span = math.max(comp.maxX - comp.minX, comp.maxY - comp.minY) * step
+    local one = math.floor(Presence.DOT_ALONE / scale / step) * step
+    if span <= one then
+        return 1
+    end
+    return 1 + math.ceil((span - one) / Presence.DOT_SMALL)
+end
+
+function Presence.dotsInPatch(comp, scale, step)
+    local byLength = Presence.dotsInLength(comp, scale, step)
+    local one = Presence.expectedCells(scale, step)
+    if comp.size < Presence.SPLIT_FACTOR * one then
+        return byLength
+    end
+    return math.max(2, math.floor(comp.size / one + 0.5), byLength)
 end
 
 local distanceSq = Scan.distanceSq
@@ -276,6 +298,10 @@ end
 --   player's own tracking) is neither missing nor left by distance: 2026-
 --   12-14 a repairer the scan found was "gone" while repair tracking was
 --   off;
+-- - indoors: the round ran indoors (the game's IsIndoors); a dot found
+--   the other way (dot.indoors) is not judged: the minimap shows a dot
+--   only while the player is indoors or outdoors as the dot is (2026-12-15
+--   Stormwind, see Store:dropExcept);
 -- - frozen: nothing counts as missing this round (the minimap's small
 --   scale hides parts of a city: a trainer went "gone" in Stormwind and
 --   came back "new" at the same place two minutes later).
@@ -368,7 +394,8 @@ function Memory:update(found, px, py, continent, radius, opts)
     local kept = {}
     for di, dot in ipairs(self.dots) do
         local keep = true
-        local asked = judged == nil or judged[dot.category] == true
+        local asked = (judged == nil or judged[dot.category] == true)
+            and (dot.indoors == true) == (opts.indoors == true)
         if not dotTaken[di] then
             if dot.continent ~= continent then
                 keep = false
@@ -427,11 +454,13 @@ function Memory:add(place, continent, radius, fields)
 end
 
 -- The remembered dots of one kind with a real place (not at the rim) on
--- the continent within radius yards of (px, py).
-function Memory:placedWithin(px, py, continent, radius, category)
+-- the continent within radius yards of (px, py); with indoors given, only
+-- the ones found that way (the others do not show now).
+function Memory:placedWithin(px, py, continent, radius, category, indoors)
     local out = {}
     for _, dot in ipairs(self.dots) do
         if dot.continent == continent and not dot.rim and dot.category == category
+            and (indoors == nil or (dot.indoors == true) == indoors)
             and distanceSq(dot.wx, dot.wy, px, py) <= radius * radius
         then
             tinsert(out, dot)
@@ -590,23 +619,24 @@ end
 -- The passes, one kind each: every filter off first, then each filter
 -- alone. Some dots show whatever tracking is on (2026-12-14 Stormwind: one
 -- answered in all 18 passes of a scan, and the walking check called it an
--- innkeeper), quest givers among them; with a tracking spell on, its dots
--- too. The first pass finds them (baseline): the active tracking spell's
--- kind (quest givers then stand among its dots; no name can split them),
--- else quest givers (the name path's own rule, Scan.classify's baseline);
--- the game's own name, spoken, says what each is. The filter passes leave
--- them out. A pass: { category, label (what lists and speech call its
--- dots), log? (the filter's name), flag?, baseline?, on? (filter index ->
--- true) }. Second result: category -> label of the tracking spells.
-function Presence.kindPasses(sortable, spells, gatheringNames, locale, questGiverLabel)
+-- innkeeper): quest givers, and others such as the ley lines a Skyborne
+-- character always sees (2026-12-15: called quest givers on a flight);
+-- with a tracking spell on, its dots too. The first pass finds them
+-- (baseline): the active tracking spell's kind (the others then stand
+-- among its dots; no name can split them), else unsorted: presence cannot
+-- tell a quest giver from a ley line, the game's own name, spoken, says
+-- what each is (user 2026-12-15). The filter passes leave them out. A
+-- pass: { category, label (what lists and speech call its dots), log?
+-- (the filter's name), flag?, baseline?, on? (filter index -> true) }.
+-- Second result: category -> label of the tracking spells.
+function Presence.kindPasses(sortable, spells, gatheringNames, locale, questGiverLabel, unsortedLabel)
     local kinds = Scan.gatheringKinds(spells, gatheringNames, locale)
     local labels = {}
     for _, kind in ipairs(kinds) do
         labels[kind.category] = kind.label
     end
-    -- Another tracking spell on (a race's own tracking, such as ley lines,
-    -- 2026-12-14; hunter tracking): its dots show in the first pass too,
-    -- so they are that spell's kind, named by the game.
+    -- Another tracking spell on (hunter tracking): its dots show in the
+    -- first pass too, so they are that spell's kind, named by the game.
     local other = nil
     for _, t in ipairs(spells) do
         if t.active and t.spellID ~= nil then
@@ -622,7 +652,7 @@ function Presence.kindPasses(sortable, spells, gatheringNames, locale, questGive
         labels[category] = other.name
         tinsert(passes, { category = category, label = other.name, baseline = true })
     else
-        tinsert(passes, { category = "questGiver", label = questGiverLabel, baseline = true })
+        tinsert(passes, { category = "unsorted", label = unsortedLabel, baseline = true })
     end
     for _, t in ipairs(sortable) do
         local category = Scan.FILTER_CATEGORY[t.filter] or "questGiver"
@@ -702,9 +732,11 @@ end
 -- whatever the presence check said: that check cannot hear right beside a
 -- dot every pass shows (anyBeyond), and a known dot there would count as
 -- missing and drop out of the lists. known: { wx, wy, ox?, oy?, match? }
--- list; ask(k) -> dots there now. A kept place of the first pass goes to
--- onBaseline. Returns how many were asked and how many still answered.
-function Presence.askKnown(places, pass, known, ask, group, px, py, onBaseline)
+-- list; ask(k) -> dots there now. Each known dot that answered goes to
+-- onAnswer(place, added) (added: kept as a new place of this scan), so
+-- the presence check and the sweep of this pass can leave it out. Returns
+-- how many were asked and how many still answered.
+function Presence.askKnown(places, pass, known, ask, group, px, py, onAnswer)
     local still = 0
     for _, k in ipairs(known) do
         local dots = ask(k)
@@ -722,8 +754,9 @@ function Presence.askKnown(places, pass, known, ask, group, px, py, onBaseline)
                 baseline = pass.baseline,
                 text = Presence.nameAt(dots),
             }
-            if Presence.addPlace(places, place, group, px, py) == nil and pass.baseline and onBaseline ~= nil then
-                onBaseline(place)
+            local added = Presence.addPlace(places, place, group, px, py) == nil
+            if onAnswer ~= nil then
+                onAnswer(place, added)
             end
         end
     end

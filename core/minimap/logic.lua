@@ -851,14 +851,19 @@ function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
 end
 
 -- Drop entries within radius that a scan by place did not find again
--- (kept: id -> true). indoorsOnly as in dropMissing. Returns the dropped
+-- (kept: id -> true). Only entries found the way the scan ran (indoors:
+-- the game's IsIndoors) are judged: on Forever the minimap shows a dot
+-- only while the player is indoors or outdoors the way the dot is
+-- (2026-12-15 Stormwind: from the street the innkeeper, bank and
+-- auctioneer did not show; from inside the inn the bank and auctioneer in
+-- other buildings did, the street's mailboxes not). Returns the dropped
 -- entries.
-function Store:dropExcept(kept, wx, wy, continent, radius, indoorsOnly)
+function Store:dropExcept(kept, wx, wy, continent, radius, indoors)
     local entries, dropped = {}, {}
     for _, entry in ipairs(self.entries) do
         local inRange = entry.continent == continent
             and distanceSq(entry.wx, entry.wy, wx, wy) <= radius * radius
-            and (not indoorsOnly or entry.indoors == true)
+            and (entry.indoors == true) == (indoors == true)
         if inRange and not kept[entry.id] then
             tinsert(dropped, entry)
         else

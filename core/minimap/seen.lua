@@ -3,6 +3,7 @@ local Engine = Scan.engine
 local module = WowVision.base.minimap
 local L = module.L
 local speak = module._speak
+local logNote = module._logNote
 
 -- The minimap scanner's found NPCs for the quest system (Quests > Nearby,
 -- the NPC categories), and their real names learned on arrival.
@@ -31,15 +32,28 @@ function module:learnName(entryId)
         return
     end
     if entry.realName ~= nil then
+        logNote(string.format("arrival at %s: name known already", entry.name))
         WowVision:speak(entry.realName .. ", " .. entry.name)
         return
     end
     local name, reason
+    local candidates = Engine.nearbyNpcs()
     if entry.byPlace then
-        name, reason = Scan.pickArrivalName(entry.name, Engine.nearbyNpcs(), ARRIVAL_YARDS)
+        name, reason = Scan.pickArrivalName(entry.name, candidates, ARRIVAL_YARDS)
     else
-        name, reason = Scan.pickName(entry.name, Engine.nearbyNpcs())
+        name, reason = Scan.pickName(entry.name, candidates)
     end
+    local soft = false
+    for _, candidate in ipairs(candidates) do
+        soft = soft or candidate.unit == "softinteract"
+    end
+    logNote(string.format(
+        "arrival at %s: %s (%d NPCs around, soft target %s)",
+        entry.name,
+        name ~= nil and ("name " .. (WowVision.isSecret(name) and "(secret)" or name)) or ("no name: " .. tostring(reason)),
+        #candidates,
+        soft and "yes" or "no"
+    ))
     if name ~= nil then
         entry.realName = name
         WowVision:speak(name .. ", " .. entry.name)
