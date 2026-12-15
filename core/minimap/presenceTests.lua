@@ -351,4 +351,95 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#store.entries, 1)
         t:assertEqual(store.entries[1].wx, 100)
     end,
+
+    ["a patch that is only a dot to ignore is that dot, one reaching further holds another"] = function(t)
+        local function patch(x0, x1)
+            local cells = {}
+            for ix = x0, x1 do
+                for iy = -1, 1 do
+                    tinsert(cells, { ix = ix, iy = iy, n = 1 })
+                end
+            end
+            return { cells = cells }
+        end
+        local ignore = { { x = 2, y = 0 } }
+        -- Half size, every 16 units: one dot answers within 26 units.
+        local inside, more = Presence.ignoredIn(patch(-1, 1), 16, ignore, 26)
+        t:assertEqual(#inside, 1)
+        t:assertFalse(more)
+        inside, more = Presence.ignoredIn(patch(-1, 4), 16, ignore, 26)
+        t:assertEqual(#inside, 1)
+        t:assertTrue(more)
+        inside, more = Presence.ignoredIn(patch(6, 8), 16, ignore, 26)
+        t:assertEqual(#inside, 0)
+        t:assertFalse(more)
+    end,
+
+    ["the spot at a dot to ignore is dropped, the other dot stays"] = function(t)
+        local spots = Presence.withoutIgnored({ { 0, 0 }, { 40, 0 } }, { { x = 3, y = 0 } }, 13)
+        t:assertEqual(#spots, 1)
+        t:assertEqual(spots[1][1], 40)
+        t:assertEqual(#Presence.withoutIgnored({ { 0, 0 }, { 40, 0 } }, { { x = 200, y = 0 } }, 13), 2)
+    end,
+
+    ["a scan's gone entry leaves the walking memory too"] = function(t)
+        local m = Memory.new()
+        m:add(place(50, 0), 1, 233, { category = "mailboxes", entryId = 7 })
+        m:add(place(90, 0), 1, 233, { category = "mailboxes", entryId = 8 })
+        m:forgetEntry(7)
+        m:forgetEntry(nil)
+        t:assertEqual(#m.dots, 1)
+        t:assertEqual(m.dots[1].entryId, 8)
+    end,
+
+    ["the walking memory describes each dot, nearest first"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233, { category = "mailboxes", name = "Mailbox", entryId = 1 })
+        local rim = place(0, 220)
+        rim.rim = true
+        m:add(rim, 1, 233, { category = "repair", name = "Repair" })
+        m:add(place(30, 0), 2, 233, { category = "repair", name = "Far away" })
+        local lines = m:describe(0, 0, 1)
+        t:assertEqual(#lines, 3)
+        t:assertTrue(lines[1]:find("Mailbox: 100 yd north", 1, true) ~= nil)
+        t:assertTrue(lines[2]:find("at the rim, west", 1, true) ~= nil)
+        t:assertTrue(lines[2]:find("no list entry", 1, true) ~= nil)
+        t:assertTrue(lines[3]:find("elsewhere", 1, true) ~= nil)
+    end,
+
+    ["a scan by place drops what it did not find in range, not elsewhere"] = function(t)
+        local store = Scan.Store.new()
+        local a = store:upsert({ name = "Mailbox", category = "mailboxes", wx = 50, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Mailbox", category = "mailboxes", wx = 90, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Mailbox", category = "mailboxes", wx = 500, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Mailbox", category = "mailboxes", wx = 50, wy = 0, continent = 2 }, 15)
+        local dropped = store:dropExcept({ [a.id] = true }, 0, 0, 1, 200)
+        t:assertEqual(#dropped, 1)
+        t:assertEqual(dropped[1].wx, 90)
+        t:assertEqual(#store.entries, 3)
+    end,
+
+    ["on arrival the soft target names an entry known by place"] = function(t)
+        local candidates = {
+            { name = "Guard", unit = "nameplate1", minRange = 5, maxRange = 8 },
+            { name = "Innkeeper Allison", unit = "softinteract" },
+        }
+        t:assertEqual(Scan.pickArrivalName("Innkeeper", candidates, 10), "Innkeeper Allison")
+    end,
+
+    ["without a soft target only one clearly closest NPC names it"] = function(t)
+        local close = { name = "Allison", unit = "nameplate1", minRange = 0, maxRange = 5 }
+        local farther = { name = "Guard", unit = "nameplate2", minRange = 8, maxRange = 10 }
+        local alsoClose = { name = "Child", unit = "nameplate3", minRange = 0, maxRange = 5 }
+        local far = { name = "Banker", unit = "nameplate4", minRange = 20, maxRange = 25 }
+        t:assertEqual(Scan.pickArrivalName("Innkeeper", { farther, close, far }, 10), "Allison")
+        local name, reason = Scan.pickArrivalName("Innkeeper", { close, alsoClose }, 10)
+        t:assertEqual(name, nil)
+        t:assertEqual(reason, "ambiguous")
+        name, reason = Scan.pickArrivalName("Innkeeper", { far }, 10)
+        t:assertEqual(reason, "none")
+        -- An object called like the kind (a mailbox) tells nothing.
+        name, reason = Scan.pickArrivalName("Mailbox", { { name = "Mailbox", unit = "softinteract" } }, 10)
+        t:assertEqual(reason, "none")
+    end,
 })

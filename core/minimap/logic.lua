@@ -263,6 +263,16 @@ function Scan.offsetToWorld(ox, oy, yardsPerUnit, facing)
     return north, west
 end
 
+-- "231 yd north-west": a world point seen from the player (for the log).
+local COMPASS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
+
+function Scan.fromPlayer(px, py, wx, wy)
+    local north, east = wx - px, -(wy - py)
+    local angle = math.deg(math.atan2(east, north)) % 360
+    local word = COMPASS[math.floor(angle / 45 + 0.5) % 8 + 1]
+    return string.format("%.0f yd %s", math.sqrt(north * north + east * east), word)
+end
+
 -- The other way: yards north and west of the player -> minimap offset.
 function Scan.worldToOffset(north, west, yardsPerUnit, facing)
     local a = facing or 0
@@ -758,6 +768,25 @@ function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
         end
     end
     self.entries = kept
+    return dropped
+end
+
+-- Drop entries within radius that a scan by place did not find again
+-- (kept: id -> true). indoorsOnly as in dropMissing. Returns the dropped
+-- entries.
+function Store:dropExcept(kept, wx, wy, continent, radius, indoorsOnly)
+    local entries, dropped = {}, {}
+    for _, entry in ipairs(self.entries) do
+        local inRange = entry.continent == continent
+            and distanceSq(entry.wx, entry.wy, wx, wy) <= radius * radius
+            and (not indoorsOnly or entry.indoors == true)
+        if inRange and not kept[entry.id] then
+            tinsert(dropped, entry)
+        else
+            tinsert(entries, entry)
+        end
+    end
+    self.entries = entries
     return dropped
 end
 
@@ -1268,6 +1297,38 @@ function Scan.pickName(dotName, candidates)
         end
     end
     return best.name
+end
+
+-- Where the dot names are secret, an entry carries only its kind
+-- ("Innkeeper"), so no title can be matched. On arrival the NPC the player
+-- stands at is the one: the soft interact target, else the one candidate
+-- within maxYards that is clearly closer than every other (range from
+-- LibRangeCheck). A candidate called like the entry's kind tells nothing.
+-- Returns the name, or nil and "none" / "ambiguous".
+function Scan.pickArrivalName(kindName, candidates, maxYards)
+    local close = {}
+    for _, candidate in ipairs(candidates or {}) do
+        if candidate.name ~= kindName then
+            if candidate.unit == "softinteract" then
+                return candidate.name
+            end
+            if candidate.maxRange ~= nil and candidate.maxRange <= maxYards then
+                tinsert(close, candidate)
+            end
+        end
+    end
+    if #close == 0 then
+        return nil, "none"
+    end
+    table.sort(close, function(a, b)
+        return a.maxRange < b.maxRange
+    end)
+    for i = 2, #close do
+        if (close[i].minRange or 0) < close[1].maxRange then
+            return nil, "ambiguous"
+        end
+    end
+    return close[1].name
 end
 
 return Scan

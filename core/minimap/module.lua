@@ -493,17 +493,21 @@ local function sweepPositions(task, work, radius, opts)
         end
     end
     -- Dots that show whatever tracking is on (the every-filter-off pass)
-    -- answer in every kind's sweep: their patches are left out.
+    -- answer in every kind's sweep: a patch that is only such a dot is left
+    -- out. One that answers further out than that dot could holds another
+    -- dot as well: it is split like any merged patch, and the spot at the
+    -- dot to ignore dropped (comp.ignored).
+    local ignoreReach = IGNORE_REACH / opts.scale
     if opts.ignore ~= nil and #opts.ignore > 0 then
-        local reach = IGNORE_REACH / opts.scale
         all = {}
         for name, list in pairs(components) do
             local kept = {}
             for _, comp in ipairs(list) do
-                local mx, my = (comp.minX + comp.maxX) / 2 * SWEEP_STEP, (comp.minY + comp.maxY) / 2 * SWEEP_STEP
-                if Scan.Presence.nearAnyOffset(mx, my, opts.ignore, reach) then
+                local inside, more = Scan.Presence.ignoredIn(comp, SWEEP_STEP, opts.ignore, ignoreReach)
+                if #inside > 0 and not more then
                     stats.ignored = (stats.ignored or 0) + 1
                 else
+                    comp.ignored = #inside > 0 and inside or nil
                     tinsert(kept, comp)
                     tinsert(all, comp)
                 end
@@ -563,10 +567,14 @@ local function sweepPositions(task, work, radius, opts)
         found[name] = {}
         local ks
         if name == Scan.PRESENT then
-            -- No read counts secret dots: one per patch unless clearly larger.
+            -- No read counts secret dots: one per patch unless clearly larger
+            -- or holding a dot to ignore besides.
             ks = {}
             for index, comp in ipairs(list) do
                 ks[index] = Scan.Presence.dotsInPatch(comp, opts.scale, SWEEP_STEP)
+                if comp.ignored ~= nil then
+                    ks[index] = math.max(ks[index], #comp.ignored + 1)
+                end
             end
         else
             ks = Scan.dotsByCount(list, counts[name], singleSize)
@@ -595,8 +603,13 @@ local function sweepPositions(task, work, radius, opts)
                 -- Looked at closer once every other question is asked.
                 tinsert(toRefine, { name = name, comp = comp, k = k, grey = grey })
             elseif k > 1 then
+                local spots = Scan.splitComponent(comp, k, SWEEP_STEP)
+                if comp.ignored ~= nil then
+                    spots = Scan.Presence.withoutIgnored(spots, comp.ignored, ignoreReach + SWEEP_STEP)
+                end
+                k = #spots
                 stats.merged = stats.merged + k
-                for _, centre in ipairs(Scan.splitComponent(comp, k, SWEEP_STEP)) do
+                for _, centre in ipairs(spots) do
                     tinsert(found[name], { centre[1], centre[2], otherLevel = grey })
                 end
             end
@@ -613,8 +626,14 @@ local function sweepPositions(task, work, radius, opts)
     end
     for _, r in ipairs(toRefine) do
         local spots = refineMerged(task, r.comp, SWEEP_STEP)
-        if #spots == 0 then
+        if #spots > 0 and r.comp.ignored ~= nil then
+            -- The closer look places each dot to a few units.
+            spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)
+        elseif #spots == 0 then
             spots = Scan.splitComponent(r.comp, r.k, SWEEP_STEP)
+            if r.comp.ignored ~= nil then
+                spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, ignoreReach + SWEEP_STEP)
+            end
         end
         stats.merged = stats.merged + #spots
         stats.dots = stats.dots - r.k + #spots
@@ -1072,16 +1091,6 @@ function module:walkJudge(dots, indoors)
     return locate, verify
 end
 
--- "231 yd north-west": a world point seen from the player (walk log).
-local COMPASS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
-
-local function fromPlayer(px, py, wx, wy)
-    local north, east = wx - px, -(wy - py)
-    local angle = math.deg(math.atan2(east, north)) % 360
-    local word = COMPASS[math.floor(angle / 45 + 0.5) % 8 + 1]
-    return string.format("%.0f yd %s", math.sqrt(north * north + east * east), word)
-end
-
 -- The walking check's sweep: the scan's own (sweepPositions) on a
 -- half-size minimap every 16 units with two halvings. Without halvings
 -- each dot answered in one cell only (third size: up to 18 yards off in
@@ -1211,7 +1220,7 @@ function module:walkLocate(task, state, cursorX, cursorY, names, dots, verify)
         -- 233-yard mode matched none from the 150-yard mode).
         local parts, world = {}, {}
         for _, dot in ipairs(result.placed) do
-            tinsert(parts, fromPlayer(px, py, dot.wx, dot.wy))
+            tinsert(parts, Scan.fromPlayer(px, py, dot.wx, dot.wy))
         end
         for _, place in ipairs(found[name] or {}) do
             tinsert(world, string.format("%.1f %.1f", place.wx, place.wy))
@@ -1261,8 +1270,8 @@ module.presenceMemory = Scan.Presence.Memory.new()
 
 -- Pause after a presence walking round before the next (seconds walking).
 local PRESENCE_PAUSE = 2
--- Yards around a party member whose own dot answers like any other.
-local PARTY_RADIUS = 12
+-- Yards around a group member whose own dot answers like any other.
+local GROUP_RADIUS = 12
 -- Frames after a tracking switch before its dots answer (the probe's
 -- passes answered on the first frame; two to spare).
 local SWITCH_FRAMES = 3
@@ -1302,9 +1311,10 @@ end
 -- alone. Some dots show whatever tracking is on (2026-12-14 Stormwind: one
 -- answered in all 18 passes of a scan, and the walking check called it an
 -- innkeeper), quest givers among them; with a tracking spell on, its dots
--- too. The first pass finds them (baseline): the active gathering spell's
--- kind, else unsorted; the game's own name, spoken, says what each is.
--- The filter passes leave them out.
+-- too. The first pass finds them (baseline): the active tracking spell's
+-- kind (quest givers then stand among its dots; no name can split them),
+-- else quest givers; the game's own name, spoken, says what each is. The
+-- filter passes leave them out.
 local function kindPasses(sortable, spells)
     local kinds = Scan.gatheringKinds(spells, Scan.gatheringNames, GetLocale())
     for _, kind in ipairs(kinds) do
@@ -1328,12 +1338,19 @@ local function kindPasses(sortable, spells)
         module.spellLabels[category] = other.name
         tinsert(passes, { category = category, label = other.name, baseline = true })
     else
-        tinsert(passes, { category = "unsorted", label = L["Unsorted"], baseline = true })
+        -- No tracking spell on: what shows with every filter off is the
+        -- quest givers (they show whatever tracking is on, logic.lua), the
+        -- name path's own rule (Scan.classify's baseline).
+        tinsert(passes, { category = "questGiver", label = L["quest giver"], baseline = true })
     end
     for _, t in ipairs(sortable) do
+        local category = FILTER_CATEGORY[t.filter] or "questGiver"
+        -- label: what lists and speech call its dots; log: the filter.
+        -- Quest filters (low level quests) find quest givers, flagged.
         tinsert(passes, {
-            category = FILTER_CATEGORY[t.filter] or "questGiver",
-            label = t.name,
+            category = category,
+            label = category == "questGiver" and L["quest giver"] or t.name,
+            log = t.name,
             flag = QUEST_FILTER_FLAG[t.filter],
             on = { [t.index] = true },
         })
@@ -1450,12 +1467,14 @@ local function anyKind(task, state, cursorX, cursorY, filters, passes, ignore)
     return anyBeyond(task, state, cursorX, cursorY, ignore)
 end
 
--- World places of the party members, where the game gives them.
-local function partyPoints()
+-- World places of the group members (raid or party), where the game gives
+-- them.
+local function groupPoints()
     local points = {}
-    for i = 1, 4 do
-        local unit = "party" .. i
-        if UnitExists(unit) then
+    local inRaid = IsInRaid ~= nil and IsInRaid()
+    for i = 1, inRaid and 40 or 4 do
+        local unit = (inRaid and "raid" or "party") .. i
+        if UnitExists(unit) and not UnitIsUnit(unit, "player") then
             local ok, x, y = pcall(UnitPosition, unit)
             if ok and x ~= nil and not WowVision.isSecret(x) and not WowVision.isSecret(y) then
                 tinsert(points, { wx = x, wy = y })
@@ -1533,14 +1552,14 @@ local function placeSpeech(place)
     return place.text
 end
 
--- Adds a pass's place unless it lies at a party member or on a dot found
+-- Adds a pass's place unless it lies at a group member or on a dot found
 -- already: of any kind within SAME_DOT yards, of its own kind within the
 -- walking match for its distance from (px, py) (a known dot asked at its
 -- place and found again by the sweep). readName (optional) is asked only
 -- for a place kept: the game's name there. Returns why it was left out,
 -- or nil.
 local function addPlace(places, place, party, px, py, readName)
-    if Scan.Presence.nearAny(place.wx, place.wy, party, PARTY_RADIUS) then
+    if Scan.Presence.nearAny(place.wx, place.wy, party, GROUP_RADIUS) then
         return "party"
     end
     local d = px ~= nil and math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2) or 0
@@ -1556,6 +1575,38 @@ local function addPlace(places, place, party, px, py, readName)
     end
     tinsert(places, place)
     return nil
+end
+
+-- Known dots of a pass's kind, each asked at its place (one question),
+-- whatever the presence check said: that check cannot hear right beside a
+-- dot every pass shows (anyBeyond), and a known dot there would count as
+-- missing and drop out of the lists. known: { wx, wy, ox?, oy?, match? }
+-- list; ask(k) -> dots there now. A kept place of the first pass goes to
+-- onBaseline. Returns how many were asked and how many still answered.
+local function askKnown(places, pass, known, ask, party, px, py, onBaseline)
+    local still = 0
+    for _, k in ipairs(known) do
+        local dots = ask(k)
+        if #dots > 0 then
+            still = still + 1
+            local place = {
+                wx = k.wx,
+                wy = k.wy,
+                ox = k.ox,
+                oy = k.oy,
+                match = k.match,
+                category = pass.category,
+                label = pass.label,
+                flag = pass.flag,
+                baseline = pass.baseline,
+                text = nameAt(dots),
+            }
+            if addPlace(places, place, party, px, py) == nil and pass.baseline and onBaseline ~= nil then
+                onBaseline(place)
+            end
+        end
+    end
+    return #known, still
 end
 
 function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
@@ -1576,22 +1627,49 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         REFINE.scale
     )
     local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings, refine = true }
-    local party = partyPoints()
+    local party = groupPoints()
+    local store = self.store
     local places, passLog = {}, {}
     local started = GetTime()
     -- Offsets of the baseline's dots, left out of every later pass.
     local ignore = {}
+    -- The list's entries of the pass's kind in range, asked at their place.
+    local function askKnownOf(pass)
+        local known = {}
+        for _, near in ipairs(store:around(px, py, continent, viewRadius * 0.9, pass.category)) do
+            local e = near.entry
+            local ox, oy = Scan.worldToOffset(e.wx - px, e.wy - py, yardsPerUnit, facing)
+            tinsert(known, { wx = e.wx, wy = e.wy, ox = ox, oy = oy })
+        end
+        if #known == 0 then
+            return 0, 0
+        end
+        local read = Engine.pointReader(state, task.cursorX, task.cursorY, SWEEP.scale)
+        return askKnown(places, pass, known, function(k)
+            task.stats.questions = task.stats.questions + 1
+            return read(k.ox, k.oy)
+        end, party, px, py, function(place)
+            tinsert(ignore, { x = place.ox, y = place.oy })
+        end)
+    end
     walkNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
     for i, pass in ipairs(passes) do
         if i == 2 and #passes > 2 and not anyKind(task, state, task.cursorX, task.cursorY, filters, passes, ignore) then
-            tinsert(passLog, "every other kind at once none")
+            -- Every later kind on at once: their known dots are still asked.
+            local still = 0
+            for j = 2, #passes do
+                local _, s = askKnownOf(passes[j])
+                still = still + s
+            end
+            tinsert(passLog, string.format("every other kind at once none, %d known still there", still))
             break
         end
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
+        local known, still = askKnownOf(pass)
         opts.ignore = not pass.baseline and ignore or nil
         if not anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
-            tinsert(passLog, pass.label .. " none")
+            tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
         else
             local passStart, passQuestions = GetTime(), task.stats.questions
             local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
@@ -1625,11 +1703,18 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     end
                 end
             end
-            tinsert(passLog, string.format("%s %d%s", pass.label, added, skipped > 0 and (" (" .. skipped .. " skipped)") or ""))
+            tinsert(passLog, string.format(
+                "%s %d of %d known, %d more%s",
+                pass.log or pass.label,
+                still,
+                known,
+                added,
+                skipped > 0 and (" (" .. skipped .. " skipped)") or ""
+            ))
             -- As it goes, so a scan stopped by hand still tells where the time went.
             walkNote(string.format(
                 "presence scan pass %s: %d places, %d questions, %.1f s; scan %.1f s so far",
-                pass.label,
+                pass.log or pass.label,
                 added,
                 task.stats.questions - passQuestions,
                 GetTime() - passStart,
@@ -1647,7 +1732,6 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     task.stats.passes = passLog
 
-    local store = self.store
     local counts, order, kept, newCount, far = {}, {}, {}, 0, {}
     for _, place in ipairs(places) do
         local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
@@ -1667,6 +1751,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             local x, y = mapPosition(mapId, continent, place.wx, place.wy)
             local entry, isNew = store:upsert({
                 name = placeName(place),
+                byPlace = true,
                 category = place.category,
                 flag = place.flag,
                 indoors = indoors or place.otherLevel == true,
@@ -1696,24 +1781,19 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     text = place.text,
                     entryId = entry.id,
                 })
+            else
+                -- The remembered dot stands for this entry from now on.
+                near.entryId = entry.id
             end
         end
     end
-    -- What the minimap shows in range and the scan did not find is gone.
-    local dropped = 0
-    local entries = {}
-    for _, entry in ipairs(store.entries) do
-        local inRange = entry.continent == continent
-            and (entry.wx - px) ^ 2 + (entry.wy - py) ^ 2 <= (viewRadius * 0.9) ^ 2
-            and (not indoors or entry.indoors == true)
-        if inRange and not kept[entry.id] then
-            dropped = dropped + 1
-        else
-            tinsert(entries, entry)
-        end
+    -- What the minimap shows in range and the scan did not find is gone,
+    -- from the lists and the walking memory alike.
+    local dropped = store:dropExcept(kept, px, py, continent, viewRadius * 0.9, indoors)
+    for _, entry in ipairs(dropped) do
+        self.presenceMemory:forgetEntry(entry.id)
     end
-    store.entries = entries
-    task.result = summary(counts, order, dropped, indoors)
+    task.result = summary(counts, order, #dropped, indoors)
     local farParts = {}
     for _, pass in ipairs(passes) do
         if far[pass.category] ~= nil then
@@ -1725,7 +1805,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         task.result = task.result .. ", " .. L["far"] .. ": " .. table.concat(farParts, ", ")
     end
     walkNote(string.format(
-        "presence scan: view radius %.0f, game indoors %s, %d questions, %d places, %d at party members, %d merged patches looked at closer, %d new, %d dropped",
+        "presence scan: view radius %.0f, game indoors %s, %d questions, %d places, %d at group members, %d merged patches looked at closer, %d new, %d dropped",
         viewRadius,
         tostring(indoors),
         task.stats.questions,
@@ -1733,14 +1813,14 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         task.stats.party or 0,
         task.stats.refined or 0,
         newCount,
-        dropped
+        #dropped
     ))
     walkNote("presence scan passes: " .. table.concat(passLog, ", "))
     for _, place in ipairs(places) do
         walkNote(string.format(
             "presence scan place: %s, %s%s, world %.1f %.1f",
             placeName(place),
-            fromPlayer(px, py, place.wx, place.wy),
+            Scan.fromPlayer(px, py, place.wx, place.wy),
             place.rim and ", at the rim" or "",
             place.wx,
             place.wy
@@ -1795,7 +1875,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     task.cursorX, task.cursorY = cursorX, cursorY
     task.stats = { questions = 0, dots = 0, merged = 0 }
     local started = GetTime()
-    local party = partyPoints()
+    local party = groupPoints()
     local places, passLog = {}, {}
     local rotating = GetCVar("rotateMinimap") == "1"
     local size = state.width / 2
@@ -1846,51 +1926,53 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         end
         return out
     end
+    -- A world point asked where it lies now, the player walking on (read:
+    -- a reader at the walking sweep's size, made after the minimap last
+    -- changed size).
+    local read = nil
+    local function askWorld(wx, wy)
+        task.stats.questions = task.stats.questions + 1
+        local nowX, nowY = UnitPosition("player")
+        local nowRadius = Engine.viewRadius() or viewRadius
+        local facing = rotating and (GetPlayerFacing() or 0) or 0
+        return read(Scan.worldToOffset(wx - nowX, wy - nowY, nowRadius / size, facing))
+    end
+    local function readName(place)
+        return nameAt(askWorld(place.wx, place.wy))
+    end
+    -- Known dots of the pass's kind in view, asked at their place.
+    local function askKnownOf(pass)
+        local known = self.presenceMemory:placedWithin(px, py, continent, viewRadius - Presence.Memory.INNER, pass.category)
+        if #known == 0 then
+            return 0, 0
+        end
+        read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
+        return askKnown(places, pass, known, function(dot)
+            return askWorld(dot.wx, dot.wy)
+        end, party, px, py, function(place)
+            tinsert(baselineDots, place)
+        end)
+    end
     for i, pass in ipairs(passes) do
         if i == 2 and #passes > 2 and not anyKind(task, state, cursorX, cursorY, filters, passes, ignoreNow()) then
-            tinsert(passLog, "every other kind at once none")
+            -- Every later kind on at once: their known dots are still asked.
+            local still = 0
+            for j = 2, #passes do
+                local _, s = askKnownOf(passes[j])
+                still = still + s
+            end
+            tinsert(passLog, string.format("every other kind at once none, %d known still there", still))
             break
         end
         setFilters(filters, pass.on)
         Engine.wait(SWITCH_FRAMES)
+        local known, still = askKnownOf(pass)
         sweep.ignore = not pass.baseline and ignoreNow() or nil
         if not anyBeyond(task, state, cursorX, cursorY, sweep.ignore) then
-            tinsert(passLog, pass.label .. " none")
+            tinsert(passLog, string.format("%s none, %d of %d known", pass.log or pass.label, still, known))
         else
-            local read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
-            -- A world point asked where it lies now, the player walking on.
-            local function askWorld(wx, wy)
-                task.stats.questions = task.stats.questions + 1
-                local nowX, nowY = UnitPosition("player")
-                local nowRadius = Engine.viewRadius() or viewRadius
-                local facing = rotating and (GetPlayerFacing() or 0) or 0
-                return read(Scan.worldToOffset(wx - nowX, wy - nowY, nowRadius / size, facing))
-            end
-            local function readName(place)
-                return nameAt(askWorld(place.wx, place.wy))
-            end
-            local known, still, added = 0, 0, 0
-            -- Known dots: one question at their place.
-            for _, dot in ipairs(self.presenceMemory:placedWithin(px, py, continent, viewRadius - Presence.Memory.INNER, pass.category)) do
-                known = known + 1
-                local dots = askWorld(dot.wx, dot.wy)
-                if #dots > 0 then
-                    still = still + 1
-                    local again = {
-                        wx = dot.wx,
-                        wy = dot.wy,
-                        match = dot.match,
-                        category = pass.category,
-                        label = pass.label,
-                        flag = pass.flag,
-                        baseline = pass.baseline,
-                        text = nameAt(dots),
-                    }
-                    if addPlace(places, again, party, px, py) == nil and pass.baseline then
-                        tinsert(baselineDots, again)
-                    end
-                end
-            end
+            read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
+            local added = 0
             -- New ones: the band ahead, or the whole minimap.
             local byName, passContinent = self:walkPositions(task, state, cursorX, cursorY, { { name = Scan.PRESENT } }, sweep)
             continent = passContinent or continent
@@ -1904,7 +1986,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                     end
                 end
             end
-            tinsert(passLog, string.format("%s %d of %d known, %d more", pass.label, still, known, added))
+            tinsert(passLog, string.format("%s %d of %d known, %d more", pass.log or pass.label, still, known, added))
         end
     end
     px, py = UnitPosition("player")
@@ -1936,7 +2018,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         frozen = frozen,
     })
     for _, dot in ipairs(result.gone) do
-        walkNote(string.format("presence gone: %s, %s", dot.name or "?", fromPlayer(px, py, dot.wx, dot.wy)))
+        walkNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
     end
     for _, dot in ipairs(result.left) do
@@ -1950,6 +2032,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
         local entry, isNew = self.store:upsert({
             name = placeName(place),
+            byPlace = true,
             category = place.category,
             flag = place.flag,
             indoors = place.otherLevel == true,
@@ -2187,7 +2270,12 @@ end
 -- When a beacon to a seen NPC arrives, the NPCs around the player are
 -- read once: one carrying the dot's name as its title gives its real
 -- name, kept on the entry for the session (entry.name stays the dot name,
--- so later scans still match it). Nothing runs until an arrival.
+-- so later scans still match it). An entry known by place (secret names)
+-- carries only its kind, so the NPC the player stands at gives the name
+-- (Scan.pickArrivalName; friendly nameplates and soft targeting are on
+-- screen for everyone). Nothing runs until an arrival.
+local ARRIVAL_YARDS = 10
+
 function module:learnName(entryId)
     local entry = nil
     for _, candidate in ipairs(self.store.entries) do
@@ -2203,11 +2291,16 @@ function module:learnName(entryId)
         WowVision:speak(entry.realName .. ", " .. entry.name)
         return
     end
-    local name, reason = Scan.pickName(entry.name, Engine.nearbyNpcs())
+    local name, reason
+    if entry.byPlace then
+        name, reason = Scan.pickArrivalName(entry.name, Engine.nearbyNpcs(), ARRIVAL_YARDS)
+    else
+        name, reason = Scan.pickName(entry.name, Engine.nearbyNpcs())
+    end
     if name ~= nil then
         entry.realName = name
         WowVision:speak(name .. ", " .. entry.name)
-    elseif reason == "none" and not self.plateHintGiven and not Engine.friendlyPlatesShown() then
+    elseif reason == "none" and entry.category ~= "mailboxes" and not self.plateHintGiven and not Engine.friendlyPlatesShown() then
         self.plateHintGiven = true
         speak(L["Turn on friendly NPC nameplates to learn NPC names"])
     end
@@ -2386,16 +2479,17 @@ function module:logText()
         tinsert(lines, "WowVision minimap scanner: no scan yet this session")
     else
         tinsert(lines, "WowVision minimap scanner, last scan")
-        tinsert(
-            lines,
-            string.format("%s after %.1f s; tracking filters with anything here: %s", s.outcome, s.seconds or 0, tostring(s.anyFiltered))
-        )
+        local line = string.format("%s after %.1f s", s.outcome, s.seconds or 0)
+        if s.anyFiltered ~= nil then
+            line = line .. "; tracking filters with anything here: " .. tostring(s.anyFiltered)
+        end
+        tinsert(lines, line)
         tinsert(lines, "positions by: " .. s.method)
         if s.passes ~= nil then
             tinsert(lines, "kinds by pass (dots that answered first there): " .. table.concat(s.passes, ", "))
         end
         if s.party ~= nil or s.refined ~= nil then
-            tinsert(lines, string.format("skipped at party members: %d; merged patches looked at closer: %d", s.party or 0, s.refined or 0))
+            tinsert(lines, string.format("skipped at group members: %d; merged patches looked at closer: %d", s.party or 0, s.refined or 0))
         end
         if s.questions > 0 then
             tinsert(lines, string.format("sweep: %d questions, one frame each", s.questions))
@@ -2445,6 +2539,12 @@ function module:walkText()
         tinsert(lines, "nothing remembered")
     end
     for _, line in ipairs(described) do
+        tinsert(lines, line)
+    end
+    -- Where the names are secret: the dots known by place.
+    local byPlace = self.presenceMemory:describe(px, py, continent)
+    tinsert(lines, string.format("Known by place (secret names): %d dots", #byPlace))
+    for _, line in ipairs(byPlace) do
         tinsert(lines, line)
     end
     return table.concat(lines, "\n")
@@ -3184,6 +3284,8 @@ local COMMANDS = {
         module.places = {}
         module.walk = Scan.Walk.new()
         module.presenceMemory:clear()
+        module.presenceLast, module.presenceRound, module.presenceFullHeading = nil, nil, nil
+        arrivalNoted = {}
         walkNote("cleared: seen entries and walking memory")
         speak(L["Seen entries cleared"])
     end,

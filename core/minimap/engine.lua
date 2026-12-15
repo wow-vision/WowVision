@@ -580,7 +580,8 @@ function Engine.friendlyPlatesShown()
 end
 
 -- The NPCs around the player as Scan.pickName candidates: name, the
--- unit tooltip's lines below it, and range when LibRangeCheck can tell.
+-- unit tooltip's lines below it, the unit token it was read from, and
+-- range when LibRangeCheck can tell.
 -- Secret values (restricted clients) are skipped.
 function Engine.nearbyNpcs()
     local isSecret = WowVision.isSecret
@@ -601,7 +602,7 @@ function Engine.nearbyNpcs()
                         end
                     end
                 end
-                local candidate = { name = name, lines = lines }
+                local candidate = { name = name, lines = lines, unit = unit }
                 if rangeCheck ~= nil then
                     local okRange, minRange, maxRange = pcall(rangeCheck.GetRange, rangeCheck, unit)
                     if okRange then

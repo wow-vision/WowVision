@@ -94,8 +94,61 @@ function Presence.nearAnyOffset(x, y, points, radius)
     return false
 end
 
+-- A patch of a sweep (cells every step units) beside the dots to ignore
+-- (offsets { x, y }, the ones every pass shows): the ignore points that
+-- lie in it (a cell within one step), and whether it also answers further
+-- out than one such dot could (reach, plus half a step): then another dot
+-- touches it and the two merged (2026-12-14: a mailbox beside a dot every
+-- pass showed was dropped with it).
+function Presence.ignoredIn(comp, step, ignore, reach)
+    local inside = {}
+    for _, p in ipairs(ignore or {}) do
+        for _, c in ipairs(comp.cells) do
+            if distanceSq(c.ix * step, c.iy * step, p.x, p.y) <= step * step then
+                tinsert(inside, p)
+                break
+            end
+        end
+    end
+    if #inside == 0 then
+        return inside, false
+    end
+    local limit = reach + step / 2
+    for _, c in ipairs(comp.cells) do
+        if not Presence.nearAnyOffset(c.ix * step, c.iy * step, inside, limit) then
+            return inside, true
+        end
+    end
+    return inside, false
+end
+
+-- Spots ({ x, y } lists) without the one nearest each ignore point, when
+-- that one lies within maxDistance (it is the dot to ignore).
+function Presence.withoutIgnored(spots, ignore, maxDistance)
+    local dropped = {}
+    for _, p in ipairs(ignore or {}) do
+        local best, bestD = nil, maxDistance * maxDistance
+        for i, s in ipairs(spots) do
+            local d = distanceSq(s[1], s[2], p.x, p.y)
+            if not dropped[i] and d <= bestD then
+                best, bestD = i, d
+            end
+        end
+        if best ~= nil then
+            dropped[best] = true
+        end
+    end
+    local out = {}
+    for i, s in ipairs(spots) do
+        if not dropped[i] then
+            tinsert(out, s)
+        end
+    end
+    return out
+end
+
 -- True when (wx, wy) lies within radius yards of one of the points
--- ({ wx, wy } list): a party member's own dot answers like any other.
+-- ({ wx, wy } list): a group member's own dot answers like any other.
 function Presence.nearAny(wx, wy, points, radius)
     for _, p in ipairs(points or {}) do
         if distanceSq(wx, wy, p.wx, p.wy) <= radius * radius then
@@ -377,6 +430,56 @@ function Memory:nearest(wx, wy, continent, category)
         end
     end
     return best, bestD
+end
+
+-- Forgets the dots that stand for the list entry with this id (a scan
+-- found it gone).
+function Memory:forgetEntry(entryId)
+    if entryId == nil then
+        return
+    end
+    local kept = {}
+    for _, dot in ipairs(self.dots) do
+        if dot.entryId ~= entryId then
+            tinsert(kept, dot)
+        end
+    end
+    self.dots = kept
+end
+
+-- One line per remembered dot, nearest first, for /wv mscan walk: its
+-- kind, where it is (a rim dot: only the direction), rounds missing and
+-- the largest view radius it was seen with.
+function Memory:describe(px, py, continent)
+    local list = {}
+    for _, dot in ipairs(self.dots) do
+        local d = px ~= nil and dot.continent == continent and math.sqrt(distanceSq(dot.wx, dot.wy, px, py)) or nil
+        tinsert(list, { dot = dot, d = d })
+    end
+    table.sort(list, function(a, b)
+        return (a.d or math.huge) < (b.d or math.huge)
+    end)
+    local lines = {}
+    for _, item in ipairs(list) do
+        local dot = item.dot
+        local where
+        if item.d == nil then
+            where = "elsewhere"
+        elseif dot.rim then
+            where = "at the rim, " .. Scan.fromPlayer(px, py, dot.wx, dot.wy):match("%S+ yd (.*)") .. " (distance not known)"
+        else
+            where = Scan.fromPlayer(px, py, dot.wx, dot.wy)
+        end
+        tinsert(lines, string.format(
+            "%s: %s; missing %d rounds, reach %.0f yd%s",
+            tostring(dot.name or dot.category),
+            where,
+            dot.missing or 0,
+            dot.reach or 0,
+            dot.entryId ~= nil and "" or ", no list entry"
+        ))
+    end
+    return lines
 end
 
 function Memory:clear()
