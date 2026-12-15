@@ -116,6 +116,22 @@ LAYOUTS.bootybay = function()
     add(150, 80, "TaxiNode", 10)
     return d
 end
+-- Booty Bay with the dots shown whatever tracking is on in short rows
+-- (2026-12-14 probe: three quest givers in a row made one patch 55 by 19
+-- units), the auctioneer and repairer where the 2026-12-15 size probe put
+-- them, no banker in range.
+LAYOUTS.bootyrows = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(19, 57, "always") add(-20, 57, "always") add(58, 57, "always")
+    add(28, -47, "always") add(10, -60, "always")
+    add(-19, -38, "always") add(-19, -10, "always")
+    add(83, -60, "Auctioneer", 10)
+    add(94, -57, "Repair", 12)
+    add(-141, 141, "Mailbox")
+    add(150, 80, "TaxiNode", 10)
+    return d
+end
 -- A city street: many kinds spread out, a few touching.
 LAYOUTS.city = function()
     local d = {}
@@ -139,7 +155,11 @@ end
 local dots = LAYOUTS[layoutName]()
 
 -- ---- the mouseover: computed at the end of each frame ----
+-- The game works out what lies under the cursor only when the minimap
+-- moves or changes size (a tracking switch alone changes nothing until
+-- then; the scanner's nudge, 2026-11-10).
 local mouseover = { lines = {} }
+local placedKey = nil
 local function shown(dot)
     if dot.kind == "always" then return true end
     return active[indexOf[dot.kind]] == true
@@ -151,6 +171,11 @@ local function computeMouseover()
         return
     end
     local cx, cy = p[4], p[5]
+    local key = cx .. ":" .. cy .. ":" .. Minimap.w
+    if key == placedKey then
+        return
+    end
+    placedKey = key
     local scale = Minimap.w / WIDTH
     local ypu = VIEW / (WIDTH / 2)
     local hit = false

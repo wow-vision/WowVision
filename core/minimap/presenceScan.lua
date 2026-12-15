@@ -93,7 +93,7 @@ end
 -- The old check stopped at the first point that heard and then swept the
 -- whole minimap; the descent goes on to where it heard, so the sweep asks
 -- only there (Presence.nearSpots).
-local function findSpots(task, state, cursorX, cursorY, ignore, memo, within)
+local function findSpots(task, state, cursorX, cursorY, ignore, memo, within, scales)
     if (ignore == nil or #ignore == 0) and within == nil then
         if not anyInRange(cursorX, cursorY) then
             if memo ~= nil then
@@ -110,10 +110,11 @@ local function findSpots(task, state, cursorX, cursorY, ignore, memo, within)
         task.stats.questions = task.stats.questions + 1
         return #Engine.reader(state, cursorX, cursorY, scale)(x, y) > 0
     end
-    local opts = { within = within }
+    local opts = { within = within, scales = scales }
     if memo ~= nil then
         opts = {
             within = within,
+            scales = scales,
             knownEmpty = function(cell)
                 local points = {}
                 for _, p in ipairs(Presence.squarePoints(cell)) do
@@ -236,17 +237,48 @@ end
 -- Returns results ({ cand, pass, dots }), info (counts for the log) and the
 -- heard spots whose sweep found nothing new (offsets: shown whatever
 -- tracking is on, left out of later groups).
+-- Sorting asks a place on the double-size minimap, the point and four
+-- points SORT_RING units round: a dot answers within 4.7 to 6.5 units
+-- there, so a neighbour 15 units away stays quiet (on the full-size
+-- minimap, 2026-12-15 Booty Bay, places 14 units from a dot shown whatever
+-- tracking is on answered for every kind and were called auctioneer and
+-- banker). A place closer than SORT_CLEAR to such a dot (its own place a
+-- few units off besides) would still hear it: it is not sorted by asking;
+-- a new one is looked for by the local check (lostSearch), a known one
+-- keeps its kind.
+local SORT_SCALE = 2
+local SORT_RING = 4
+local SORT_CLEAR = Presence.HEAR_MAX / SORT_SCALE + SORT_RING + 4
+-- The local check's scales: down to 1.6, where a dot to ignore blinds
+-- only about 11 units round it (21 on the check's 0.8).
+local LOCAL_SCALES = { 0.4, 0.8, 1.6 }
+
 local function findGroup(ctx, list, known)
-    local info = { known = #known, still = 0, spots = 0, fresh = 0, twoKinds = 0, lost = 0 }
+    local info = { known = #known, still = 0, spots = 0, fresh = 0, twoKinds = 0, lost = 0, beside = 0 }
     switchTo(ctx.filters, list)
     local items = {}
     local skip = ctx.ignoreNow()
+    local ignored = ctx.ignoreNow()
+    local results = {}
+    -- New places beside a dot shown whatever tracking is on, for the local
+    -- check (offsets).
+    local besideAt = {}
+    local function besideIgnored(cand)
+        local ox, oy = ctx.offsetOf(cand)
+        return ox ~= nil and Presence.nearAnyOffset(ox, oy, ignored, SORT_CLEAR), ox, oy
+    end
     for _, k in ipairs(known) do
         local dots = ctx.askAt(k)
         if #dots > 0 then
             info.still = info.still + 1
-            tinsert(items, { cand = k, dots = dots })
-            local ox, oy = ctx.offsetOf(k)
+            local beside, ox, oy = besideIgnored(k)
+            if beside and #list > 1 then
+                -- Sorting would hear the dot beside it: its kind as known.
+                info.beside = info.beside + 1
+                tinsert(results, { cand = k, pass = k.pass, dots = dots })
+            else
+                tinsert(items, { cand = k, dots = dots })
+            end
             if ox ~= nil then
                 tinsert(skip, { x = ox, y = oy })
             end
@@ -258,7 +290,13 @@ local function findGroup(ctx, list, known)
     local fresh = #spots > 0 and ctx.sweepNear(spots, skip) or {}
     info.fresh = #fresh
     for _, c in ipairs(fresh) do
-        tinsert(items, { cand = c })
+        local beside, ox, oy = besideIgnored(c)
+        if beside and #list > 1 then
+            info.beside = info.beside + 1
+            tinsert(besideAt, { x = ox, y = oy })
+        else
+            tinsert(items, { cand = c })
+        end
     end
     -- Heard spots with no new place near them.
     local quiet = {}
@@ -279,7 +317,6 @@ local function findGroup(ctx, list, known)
         end
     end
 
-    local results = {}
     if #list == 1 then
         -- One kind: every place is that kind; the game's name read at it.
         for _, it in ipairs(items) do
@@ -290,7 +327,7 @@ local function findGroup(ctx, list, known)
     local sorted, lost = Presence.sortByKind(list, items, function(g)
         switchTo(ctx.filters, g)
     end, function(cand)
-        return ctx.askAt(cand)
+        return ctx.askAt(cand, SORT_SCALE, SORT_RING)
     end, ctx.likely)
 
     -- Swept again around places with one kind on: its dots of that kind
@@ -312,9 +349,13 @@ local function findGroup(ctx, list, known)
             #found
         ))
         if #found == 0 then
-            -- The places answered for this kind: they stay, as found.
+            -- Nothing of this kind there after all: only a known place of
+            -- this kind stays (2026-12-15 Booty Bay: places kept here took
+            -- the kind of whatever was asked first).
             for _, cand in ipairs(cands) do
-                tinsert(results, { cand = cand, pass = pass, dots = {} })
+                if cand.known and cand.pass.category == pass.category then
+                    tinsert(results, { cand = cand, pass = pass, dots = {} })
+                end
             end
         end
         for _, c in ipairs(found) do
@@ -387,7 +428,7 @@ local function findGroup(ctx, list, known)
             end
         end
     end
-    local lostAt = {}
+    local lostAt = besideAt
     for _, pass in ipairs(passOrder) do
         closer(pass, again[pass])
     end
@@ -418,7 +459,7 @@ local function findGroup(ctx, list, known)
         local function lostSearch(group, centers)
             switchTo(ctx.filters, group)
             info.lostChecks = (info.lostChecks or 0) + 1
-            local heard = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, leaveOut, nil, Presence.squaresNear(centers, ctx.reach))
+            local heard = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, leaveOut, nil, Presence.squaresNear(centers, ctx.reach), LOCAL_SCALES)
             if #heard == 0 then
                 return
             end
@@ -449,9 +490,10 @@ local function groupLogText(label, info)
         info.spots,
         info.fresh,
         info.twoKinds > 0 and (", " .. info.twoKinds .. " places of two kinds looked at again") or "",
-        info.lost > 0 and string.format(
-            ", %d places no single kind answered for (%d checks around them, %d places found there)",
+        (info.lost > 0 or info.beside > 0) and string.format(
+            ", %d places no single kind answered for, %d beside a dot shown whatever tracking is on (%d checks around them, %d places found there)",
             info.lost,
+            info.beside,
             info.lostChecks or 0,
             info.lostFound or 0
         ) or ""
@@ -596,12 +638,12 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         filters = filters,
         reach = Presence.localRadius(SCAN_SWEEP.scale, SCAN_SWEEP.step),
         -- A place's dots on the full-size minimap (Presence.askAround).
-        askAt = function(cand, scale)
+        askAt = function(cand, scale, ring)
             local read = Engine.reader(state, task.cursorX, task.cursorY, scale or Presence.PLACE_SCALE)
             return Presence.askAround(function(ox, oy)
                 task.stats.questions = task.stats.questions + 1
                 return read(ox, oy)
-            end, cand.ox, cand.oy)
+            end, cand.ox, cand.oy, ring)
         end,
         offsetOf = function(cand)
             return cand.ox, cand.oy
@@ -917,7 +959,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         cy = cursorY,
         filters = filters,
         reach = reach,
-        askAt = function(cand, scale)
+        askAt = function(cand, scale, ring)
             local read = Engine.reader(state, cursorX, cursorY, scale or Presence.PLACE_SCALE)
             local x, y = offsetOf(cand)
             if x == nil then
@@ -926,7 +968,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             return Presence.askAround(function(ox, oy)
                 task.stats.questions = task.stats.questions + 1
                 return read(ox, oy)
-            end, x, y)
+            end, x, y, ring)
         end,
         offsetOf = offsetOf,
         ignoreNow = function()

@@ -238,6 +238,7 @@ end
 function Engine.shrink(cursorX, cursorY)
     Engine.clearWay()
     current.lastReader = nil
+    current.placedAt = nil
     local scale = Minimap:GetEffectiveScale()
     Minimap:SetAlpha(0)
     Minimap:SetSize(SHRUNK_SIZE, SHRUNK_SIZE)
@@ -297,10 +298,23 @@ function Engine.pointReader(state, cursorX, cursorY, scale)
     Minimap:SetSize(state.width * scale, state.height * scale)
     Minimap:ClearAllPoints()
     Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
+    current.placedAt = { x = cx, y = cy, w = state.width * scale }
     Engine.wait(2)
     local read = function(ox, oy)
+        local x, y = cx - ox * scale, cy - oy * scale
+        local at = current.placedAt
+        if at ~= nil and at.x == x and at.y == y and at.w == state.width * scale then
+            -- The same point as the question before: the game works out
+            -- what lies under the cursor only when the minimap moves, so
+            -- after a tracking switch it would hand back the answer from
+            -- before (2026-12-15 Booty Bay: places asked again with other
+            -- kinds on got kinds that were not there). One unit aside.
+            nudged = not nudged
+            x = x + (nudged and 1 or -1)
+        end
         Minimap:ClearAllPoints()
-        Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx - ox * scale, cy - oy * scale)
+        Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+        current.placedAt = { x = x, y = y, w = state.width * scale }
         Engine.wait()
         return readMouseover()
     end
