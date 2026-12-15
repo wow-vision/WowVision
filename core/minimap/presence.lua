@@ -78,10 +78,7 @@ function Presence.dotsInPatch(comp, scale, step)
     return math.max(2, math.floor(comp.size / one + 0.5))
 end
 
-local function distanceSq(ax, ay, bx, by)
-    local dx, dy = ax - bx, ay - by
-    return dx * dx + dy * dy
-end
+local distanceSq = Scan.distanceSq
 
 -- True when the offset (x, y) lies within radius of one of the points
 -- ({ x, y } list, minimap units).
@@ -160,7 +157,7 @@ end
 
 -- ---- the walking memory by place ----
 -- Each dot the walking rounds found, kept by its world place. A found
--- place of the same kind within the match distance (Scan.Walk.matchFor:
+-- place of the same kind within the match distance (Scan.matchFor:
 -- wider far out, where places are less sure) of a remembered dot is that
 -- dot; pairs are taken closest first, each dot and each place once. A
 -- place matching none is new. A remembered dot is gone after GONE_SWEEPS
@@ -221,7 +218,6 @@ local function angleBetween(a, b)
     end
     return d
 end
-Presence.angleBetween = angleBetween
 
 -- True when a place this far lies at the minimap's rim.
 function Memory.isRim(distance, radius)
@@ -270,7 +266,7 @@ function Memory:update(found, px, py, continent, radius, opts)
                 local cost = nil
                 local angle = angleBetween(place.bearing, dot.bearing)
                 if not place.rim and not dot.rim then
-                    local match = math.max(place.match or Scan.Walk.MATCH, dot.match or 0)
+                    local match = math.max(place.match or Scan.MATCH, dot.match or 0)
                     local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
                     if d <= match * match then
                         cost = math.sqrt(d)

@@ -6,46 +6,37 @@ local L = module.L
 module:setLabel(L["Minimap Scanner"])
 local settings = module:hasSettings()
 
--- Switched off from 2026-11-13 (Forever 70938 made the dot names secret) until the scanner learned to go by
--- presence (presence.lua). True again stops the scan and the walking check; the diagnostic reads still run.
-module.BLOCKED = false
-
--- The minimap scanner: every named dot on the minimap within its range
--- (233 yards outdoors, 150 indoors), sorted by kind and placed to a few
--- yards, listed in the scanner (F9) tagged "seen". Two parts:
+-- The minimap scanner: every dot on the minimap within its range (233
+-- yards outdoors, 150 in the minimap's small scale), sorted by kind and
+-- placed to a few yards, listed in the scanner (F9) tagged "seen". Two
+-- parts, each in two ways, chosen by the first read of a session:
 --
--- - The scan (Ctrl+Shift+F, standing still): sorting passes on the
---   shrunk minimap first: every tracking type at once, then one at a
---   time when that showed anything (well under two seconds); when that
---   finds nothing new it stops there. Otherwise the sweep asks a
---   half-size minimap every 16 units, moving it under the cursor (one
---   frame a point, about six seconds), and finds each new dot's edges by
---   halving.
---   Moving, turning, the mouse moving, mouselook and combat abort it;
---   everything half-measured is dropped.
--- - The walking check (a setting): twice a second while moving, one read
---   of the shrunk minimap with the player's own tracking; a name that
---   comes into range is announced once, with its kind when a scan
---   already sorted it. A new dot, or one back in view, gets a place while
---   walking on (the scan's sweep on a half-size minimap, each question
---   corrected for the player's walk), only to tell the dots of one name
---   apart; its name is said again only after the player walked out of
---   its range (Scan.Walk). Dots without a place fall back to 30 seconds
---   out of view while walking outdoors. The minimap's indoor scale shows
---   only the building: it counts as indoors.
+-- - The scan (Ctrl+Shift+F, standing still). Moving, turning, the mouse
+--   moving, mouselook and combat abort it; everything half-measured is
+--   dropped.
+--   - Name path (dot names readable: Classic clients): sorting passes on
+--     the shrunk minimap, every tracking type at once, then one at a time
+--     when that showed anything; names still to place are swept on a
+--     half-size minimap every 16 units, each dot's edges found by halving.
+--   - Presence path (names secret: Forever since 70938, Retail 12.1.7,
+--     presence.lua): one tracking type at a time, the list's known dots
+--     asked at their place, then a sweep where the minimap shows anything
+--     new; the game's own (secret) name is spoken, never compared.
+-- - The walking check (a setting), while moving:
+--   - Name path: twice a second one read of the shrunk minimap with the
+--     player's own tracking; a name that comes into range is announced
+--     once, with its kind when a scan sorted it, and gets a place while
+--     walking on, only to tell dots of one name apart (Scan.Walk).
+--   - Presence path: a round over the player's own tracking every couple
+--     of seconds (known dots asked at their place, the band ahead swept,
+--     the whole minimap every few rounds), dots known by place for the
+--     session (Scan.Presence.Memory); a new one is spoken by its game name
+--     and kind.
 --
 -- Entries live for the session. Quest givers go to the quest system's
 -- seen givers (Quests > Nearby, NPCs > Quest Givers), other NPCs to the
--- NPC categories, gathering nodes (known by name while their tracking
--- spell is on; the scan never switches spells) to Gathering; a database
--- entry of the same name wins over a seen one.
---
--- Where the game keeps the dot names secret (Forever since 70938, Retail
--- 12.1.7) both parts go by presence instead (presence.lua): the sweep
--- finds the dots, each dot's kind comes from asking its place again with
--- one tracking type on at a time, and the walking check sweeps every few
--- seconds while moving and knows dots by place. The game's own (secret)
--- name is spoken, never compared.
+-- NPC categories, gathering nodes (the scan never switches spells) to
+-- Gathering; a database entry of the same name wins over a seen one.
 
 settings:add({
     key = "announceWalking",
@@ -61,18 +52,18 @@ settings:add({
     default = true,
 })
 
--- The walking check's log (/wv mscan log): what each read showed when it
--- changed, every decision of the walking memory, and why a check did not
--- run, repeats of the same line folded into one. Kept in the
--- WowVisionDump saved variable (key minimapWalk), so after /reload or
--- logout it can be read from the SavedVariables file. A diagnostic while
--- the announcement is being tried out.
-local WALK_LOG_SIZE = 2000
-local WALK_LOG_SHOWN = 300
-local lastWalkNote = nil
+-- The scanner's log (/wv mscan log): each scan's passes and places, what
+-- each walking read or round showed, every decision of the walking
+-- memory, and why a check did not run, repeats of the same line folded
+-- into one. Kept in the WowVisionDump saved variable (key minimapWalk,
+-- its name from when it held the walking check only), so after /reload or
+-- logout it can be read from the SavedVariables file.
+local LOG_SIZE = 2000
+local LOG_SHOWN = 300
+local lastLogNote = nil
 local sessionMarked = false
 
-local function walkLogLines()
+local function logLines()
     WowVisionDump = WowVisionDump or {}
     if type(WowVisionDump.minimapWalk) ~= "table" then
         WowVisionDump.minimapWalk = {}
@@ -80,18 +71,18 @@ local function walkLogLines()
     return WowVisionDump.minimapWalk
 end
 
-local function walkNote(text)
-    if text == lastWalkNote then
+local function logNote(text)
+    if text == lastLogNote then
         return
     end
-    lastWalkNote = text
-    local lines = walkLogLines()
+    lastLogNote = text
+    local lines = logLines()
     if not sessionMarked then
         sessionMarked = true
         tinsert(lines, "---- session " .. date("%Y-%m-%d %H:%M:%S") .. " ----")
     end
     tinsert(lines, date("%H:%M:%S") .. " " .. text)
-    while #lines > WALK_LOG_SIZE do
+    while #lines > LOG_SIZE do
         tremove(lines, 1)
     end
 end
@@ -112,9 +103,9 @@ dotAlert:addOutput({
     buildMessage = function(self, message)
         -- A secret name rides in the text; the log gets the plain logText.
         if message.logText ~= nil then
-            walkNote("spoken: " .. message.logText)
+            logNote("spoken: " .. message.logText)
         elseif message.text and not WowVision.isSecret(message.text) then
-            walkNote("spoken: " .. message.text)
+            logNote("spoken: " .. message.text)
         end
         return message.text
     end,
@@ -135,36 +126,7 @@ module.store = Scan.Store.new()
 -- could later lead somewhere through a zone-based route.
 module.places = {}
 
--- Tracking filter (Enum.MinimapTrackingFilter name) -> category. The keys
--- are the quest system's NPC role keys where one exists.
-local FILTER_CATEGORY = {
-    Auctioneer = "auctioneer",
-    Banker = "banker",
-    AccountBanker = "banker",
-    Battlemaster = "battlemaster",
-    TaxiNode = "flightMaster",
-    VenderFood = "vendor",
-    VendorAmmo = "vendor",
-    VendorReagent = "vendor",
-    VendorPoison = "vendor",
-    Innkeeper = "innkeeper",
-    Mailbox = "mailboxes",
-    TrainerClass = "classTrainers",
-    TrainerProfession = "trainer",
-    Repair = "repair",
-    Stablemaster = "stableMaster",
-    Barber = "other",
-    Transmogrifier = "other",
-    ItemUpgrade = "other",
-    -- Town and landmark markers ("Knotenpunkte" on the German client):
-    -- Goldshire, Stormwind. Kept as names only, see module.places.
-    POI = "poi",
-}
--- Filters that add quest givers: flagged, but still quest givers.
-local QUEST_FILTER_FLAG = {
-    TrivialQuests = "trivial",
-    AccountCompletedQuests = "accountCompleted",
-}
+local FILTER_CATEGORY, QUEST_FILTER_FLAG = Scan.FILTER_CATEGORY, Scan.QUEST_FILTER_FLAG
 
 local WALK_INTERVAL = 0.5
 -- Yards: a scan's find replaces the entry of its name this close; a
@@ -260,6 +222,81 @@ local function moving()
     return speed > 0
 end
 
+-- ---- task helpers ----
+
+-- The checks every standing task (the scan, the diagnostic reads) starts
+-- with; speaks why not and returns false. standing: refuse while moving.
+function module:canStart(standing)
+    if self.task ~= nil or self.walkTask ~= nil then
+        speak(L["Scan already running"])
+        return false
+    end
+    if not Engine.available() then
+        speak(L["Minimap scanner not available on this client"])
+        return false
+    end
+    if InCombatLockdown() then
+        speak(L["Not in combat"])
+        return false
+    end
+    if standing and moving() then
+        speak(L["Stand still to scan"])
+        return false
+    end
+    return true
+end
+
+-- A standing task's check after each frame: combat, moving, the cursor
+-- busy, and once the task took the cursor (task.cursorX) mouselook, the
+-- mouse moved and, on a rotating minimap (task.rotating), a turn. The
+-- cancel words, or nil.
+local function standingCheck(task)
+    if InCombatLockdown() then
+        return canceled(L["combat"])
+    end
+    if moving() then
+        return canceled(L["moved"])
+    end
+    local busy = Engine.cursorBusy()
+    if busy ~= nil then
+        return canceled(busyWord(busy))
+    end
+    if task.cursorX ~= nil then
+        if IsMouselooking ~= nil and IsMouselooking() then
+            return canceled(L["mouselook"])
+        end
+        if Engine.cursorMoved(task.cursorX, task.cursorY) then
+            return canceled(L["mouse"])
+        end
+        if task.rotating and math.abs((GetPlayerFacing() or 0) - task.facing) > 0.02 then
+            return canceled(L["turned"])
+        end
+    end
+    return nil
+end
+
+-- Inside a running task that switches tracking filters: they come back
+-- however it ends, and the quest area alerts stay silent until they have
+-- (switching quest objective tracking reads as leaving and entering quest
+-- areas; cleanups run newest first).
+local function guardTracking(state)
+    local quests = WowVision.base.quests
+    quests:muteAreaAlerts(true)
+    Engine.onCleanup(function()
+        quests:muteAreaAlerts(false)
+    end)
+    Engine.onCleanup(function()
+        Engine.restoreTracking(state)
+    end)
+end
+
+-- A diagnostic's report into the WowVisionDump saved variable, dated, so
+-- a player can send the SavedVariables file instead of copying the window.
+local function saveDump(key, lines)
+    WowVisionDump = WowVisionDump or {}
+    WowVisionDump[key] = { date("%Y-%m-%d %H:%M:%S"), unpack(lines) }
+end
+
 -- ---- the scan ----
 
 local function mapPosition(mapId, continent, wx, wy)
@@ -271,6 +308,27 @@ local function mapPosition(mapId, continent, wx, wy)
         return pos.x * 100, pos.y * 100
     end
     return nil
+end
+
+-- Into the list (module.store): an entry's fields with its map position
+-- added; returns the entry and whether it is new.
+local function storeEntry(fields, match)
+    fields.x, fields.y = mapPosition(fields.mapId, fields.continent, fields.wx, fields.wy)
+    return module.store:upsert(fields, match)
+end
+
+-- New entries per category, in the order first met, for the summary.
+local function newTally()
+    local tally = { counts = {}, order = {}, total = 0 }
+    function tally.add(category)
+        if tally.counts[category] == nil then
+            tally.counts[category] = 0
+            tinsert(tally.order, category)
+        end
+        tally.counts[category] = tally.counts[category] + 1
+        tally.total = tally.total + 1
+    end
+    return tally
 end
 
 -- The filters the sorting passes switch: the ones with a category.
@@ -285,22 +343,7 @@ local function sortableFilters(filters)
     return sortable, on
 end
 
--- Sets every filter in `filters` on when it is `on`, the rest off.
--- Tracking switches and their time, for the presence round's cost log.
-local trackingCost = { calls = 0, ms = 0 }
-
-local function setFilters(filters, on)
-    for _, t in ipairs(filters) do
-        local want = on ~= nil and on[t.index] == true
-        local info = C_Minimap.GetTrackingInfo(t.index)
-        if info ~= nil and (info.active and true or false) ~= want then
-            local t0 = Engine.clock()
-            C_Minimap.SetTracking(t.index, want)
-            trackingCost.calls = trackingCost.calls + 1
-            trackingCost.ms = trackingCost.ms + (Engine.clock() - t0)
-        end
-    end
-end
+local setFilters = Engine.setFilters
 
 -- The sorting passes, on the shrunk minimap. Returns the classified
 -- names. Tracking spells are never switched (see Scan.gatheringKinds):
@@ -390,8 +433,8 @@ local refineMerged
 -- patch of the half-size sweep (16-unit cells, a dot about 18 units each
 -- way) splits into dots more than about 9 units apart; a look of 3 by 3
 -- cells asks about 300 points (5 s), and no look asks more: a larger patch
--- is looked at with a coarser step (2026-12-14: a scan ran 30 s and was
--- stopped by hand).
+-- is split by its size instead (2026-12-14: a scan ran 30 s and was
+-- stopped by hand; a coarser step made 6 dots of one repairer).
 local REFINE = { scale = 2, step = 4, maxQuestions = 300 }
 -- Full-size units within which a dot answers (Scan.Presence.HEAR_MAX, the
 -- largest measured); a patch this far over scale from a dot to ignore is
@@ -407,7 +450,7 @@ function refineMerged(task, comp, sweepStep)
     -- dots of one repairer): too large a patch is split by its size instead.
     local step = REFINE.step
     if ((x1 - x0) / step + 1) * ((y1 - y0) / step + 1) > REFINE.maxQuestions then
-        walkNote("closer look skipped: patch too large")
+        logNote("closer look skipped: patch too large")
         return {}
     end
     local read = Engine.pointReader(task.state, task.cursorX, task.cursorY, REFINE.scale)
@@ -428,7 +471,7 @@ function refineMerged(task, comp, sweepStep)
         tinsert(spots, { (c.minX + c.maxX) / 2 * step, (c.minY + c.maxY) / 2 * step })
     end
     task.stats.refined = (task.stats.refined or 0) + 1
-    walkNote(string.format("closer look at a merged patch: step %d, %d dots", step, #spots))
+    logNote(string.format("closer look at a merged patch: step %d, %d dots", step, #spots))
     return spots
 end
 
@@ -644,18 +687,16 @@ local function sweepPositions(task, work, radius, opts)
     return found
 end
 
-local function summary(counts, order, dropped, indoors)
+local function summary(tally, dropped, indoors)
     local parts = {}
-    local total = 0
-    for _, category in ipairs(order) do
-        total = total + counts[category]
-        tinsert(parts, counts[category] .. " " .. module:categoryLabel(category))
+    for _, category in ipairs(tally.order) do
+        tinsert(parts, tally.counts[category] .. " " .. module:categoryLabel(category))
     end
     local text
-    if total == 0 then
+    if tally.total == 0 then
         text = L["Nothing new nearby"]
     else
-        text = string.format("%s, %d %s: %s", L["Scan done"], total, L["new"], table.concat(parts, ", "))
+        text = string.format("%s, %d %s: %s", L["Scan done"], tally.total, L["new"], table.concat(parts, ", "))
     end
     if dropped > 0 then
         text = text .. ", " .. dropped .. " " .. L["gone"]
@@ -681,20 +722,8 @@ function module:scanBody(task)
     task.facing = GetPlayerFacing() or 0
     local state = Engine.capture()
     task.state = state
-    -- Switching quest objective tracking reads as leaving and entering
-    -- quest areas; silent until tracking is back (cleanups run newest
-    -- first, so this one runs last).
-    local quests = WowVision.base.quests
-    quests:muteAreaAlerts(true)
-    Engine.onCleanup(function()
-        quests:muteAreaAlerts(false)
-    end)
-    Engine.onCleanup(function()
-        Engine.restoreFrame(state)
-    end)
-    Engine.onCleanup(function()
-        Engine.restoreTracking(state, false)
-    end)
+    Engine.guardFrame(state)
+    guardTracking(state)
 
     local px, py, _, continent = UnitPosition("player")
     local mapId = C_Map.GetBestMapForUnit("player")
@@ -713,15 +742,12 @@ function module:scanBody(task)
         return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
 
-    local filters, spells = {}, {}
-    for _, t in ipairs(state.tracking) do
-        tinsert(t.isSpell and spells or filters, t)
-    end
+    local filters, spells = Scan.splitTracking(state.tracking)
     local sorted = sortingPasses(task, filters, spells)
     if Scan.namesSecret then
         -- Nothing was in range with the player's own tracking, and the
         -- first dot the passes met was secret.
-        Engine.restoreTracking(state, false)
+        Engine.restoreTracking(state)
         return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     local classified, places = Scan.splitCategory(sorted, "poi")
@@ -734,14 +760,7 @@ function module:scanBody(task)
     local store = self.store
     local dropped = store:dropMissing(Scan.presentByCategory(classified), px, py, continent, viewRadius * 0.9, indoors)
     local work = Scan.missingWork(classified, store, px, py, continent, viewRadius)
-    local counts, order = {}, {}
-    local function count(category)
-        if counts[category] == nil then
-            counts[category] = 0
-            tinsert(order, category)
-        end
-        counts[category] = counts[category] + 1
-    end
+    local tally = newTally()
     -- Indoors the minimap shows only this building; keep the last list.
     if not indoors then
         local known = {}
@@ -750,7 +769,7 @@ function module:scanBody(task)
         end
         for _, name in ipairs(places) do
             if not known[name] then
-                count("poi")
+                tally.add("poi")
             end
         end
         self.places = places
@@ -772,8 +791,7 @@ function module:scanBody(task)
             for _, offset in ipairs(found[item.name] or {}) do
                 local north, west = Scan.offsetToWorld(offset[1], offset[2], yardsPerUnit, facing)
                 local wx, wy = px + north, py + west
-                local x, y = mapPosition(mapId, continent, wx, wy)
-                local _, isNew = store:upsert({
+                local _, isNew = storeEntry({
                     name = item.name,
                     category = item.category,
                     subtitle = item.subtitle,
@@ -783,44 +801,25 @@ function module:scanBody(task)
                     wy = wy,
                     continent = continent,
                     mapId = mapId,
-                    x = x,
-                    y = y,
                 }, MATCH_RADIUS)
                 if isNew then
-                    count(item.category)
+                    tally.add(item.category)
                 end
             end
         end
     end
-    task.result = summary(counts, order, dropped, indoors)
+    task.result = summary(tally, dropped, indoors)
 end
 
 function module:scan()
-    if self.task ~= nil then
-        speak(L["Scan already running"])
-        return
-    end
-    if self.walkTask ~= nil then
-        -- The walking check takes two frames; go right after it.
+    if self.task == nil and self.walkTask ~= nil then
+        -- A walking round (a second or two); go right after it.
         C_Timer.After(0.1, function()
             self:scan()
         end)
         return
     end
-    if not Engine.available() then
-        speak(L["Minimap scanner not available on this client"])
-        return
-    end
-    if module.BLOCKED then
-        speak(L["Due to Blizzard restrictions the minimap scanner is unavailable."])
-        return
-    end
-    if InCombatLockdown() then
-        speak(L["Not in combat"])
-        return
-    end
-    if moving() then
-        speak(L["Stand still to scan"])
+    if not self:canStart(true) then
         return
     end
     if IsMouselooking ~= nil and IsMouselooking() then
@@ -855,40 +854,18 @@ function module:scan()
     -- still going, so a long one is not taken for a hang.
     task.noticeAt = task.stats.started + 10
     task.check = function()
-        if InCombatLockdown() then
-            return canceled(L["combat"])
-        end
-        if moving() then
-            return canceled(L["moved"])
-        end
         if GetTime() >= task.noticeAt then
             task.noticeAt = task.noticeAt + 10
             speak(L["Scanning minimap"])
         end
-        local busy = Engine.cursorBusy()
-        if busy ~= nil then
-            return canceled(busyWord(busy))
-        end
-        if task.cursorX ~= nil then
-            if IsMouselooking ~= nil and IsMouselooking() then
-                return canceled(L["mouselook"])
-            end
-            local x, y = GetCursorPosition()
-            if math.abs(x - task.cursorX) > 2 or math.abs(y - task.cursorY) > 2 then
-                return canceled(L["mouse"])
-            end
-            if task.rotating and math.abs((GetPlayerFacing() or 0) - task.facing) > 0.02 then
-                return canceled(L["turned"])
-            end
-        end
-        return nil
+        return standingCheck(task)
     end
     task.finish = function(ok, reason, err)
         self.task = nil
         task.stats.seconds = GetTime() - task.stats.started
         task.stats.outcome = ok and "done" or tostring(reason or "error")
         self.lastStats = task.stats
-        walkNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
+        logNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
         -- Give the filters a second, then say so if one did not come
         -- back.
         if task.state ~= nil then
@@ -919,8 +896,6 @@ end
 module.walk = Scan.Walk.new()
 module.centredOnce = false
 local lastReadText = nil
--- The arrow atlases go into the log once a session, with the first arrow.
-local atlasNoted = false
 
 -- "Mailbox x2, Peacebloom below, Copper Vein grey": a read's names with
 -- their counts, arrows and grey (inside a building or underground),
@@ -950,24 +925,6 @@ local function readText(dots)
         tinsert(parts, counts[key] > 1 and (key .. " x" .. counts[key]) or key)
     end
     return #parts > 0 and table.concat(parts, ", ") or "no names"
-end
-
--- The game's above and below arrows as the scanner reads them.
-local function arrowAtlasText()
-    local parts = {}
-    local atlases = Engine.arrowAtlases()
-    for _, level in ipairs({ "above", "below" }) do
-        local a = atlases[level]
-        if a == nil then
-            tinsert(parts, level .. " not known")
-        else
-            tinsert(
-                parts,
-                string.format("%s %s, %.3f %.3f %.3f %.3f", level, tostring(a.file), a.left, a.right, a.top, a.bottom)
-            )
-        end
-    end
-    return "arrow atlases (left right top bottom): " .. table.concat(parts, "; ")
 end
 
 -- True when every dot of the name in the read is grey: inside a building
@@ -1029,7 +986,7 @@ local function eventText(e)
 end
 
 -- The outdoor view radius at zoom 0, read on each outdoor walking check.
-module.outdoorRadius = Scan.Walk.RADIUS
+module.outdoorRadius = Scan.VIEW_RADIUS
 
 -- "Olivia Burnside, above, Banker": a new dot of the walking check.
 function module:announceDot(name, dots)
@@ -1054,19 +1011,10 @@ end
 function module:walkJudge(dots, indoors)
     local counts = Scan.counts(dots)
     local text = readText(dots)
-    if not atlasNoted then
-        for _, dot in ipairs(dots) do
-            if dot.arrow ~= nil then
-                atlasNoted = true
-                walkNote(arrowAtlasText())
-                break
-            end
-        end
-    end
     local where = indoors and "indoors" or "outdoors"
     if text .. where ~= lastReadText then
         lastReadText = text .. where
-        walkNote("read " .. where .. ": " .. text)
+        logNote("read " .. where .. ": " .. text)
     end
     -- Town arrows from the last scan: never placed.
     for _, name in ipairs(self.places) do
@@ -1083,7 +1031,7 @@ function module:walkJudge(dots, indoors)
         radius = self.outdoorRadius,
     })
     for _, e in ipairs(events) do
-        walkNote(eventText(e))
+        logNote(eventText(e))
         if e.kind == "new" then
             self:announceDot(e.name, dots)
         end
@@ -1103,12 +1051,26 @@ end
 -- player's walk and turn since, and scaled by the view radius of that
 -- frame: it jumps between 150 and 233 yards in Stormwind), so the dots
 -- stand still for the sweep.
--- The places only tell dots apart (Walk.MATCH), they are never spoken.
+-- The places only tell dots apart (Scan.MATCH), they are never spoken.
 local SWEEP_WALK = { scale = 0.5, step = 16, halvings = 2 }
 -- Places further out than this share of the view radius are pulled in to
 -- it (see walkPositions): just inside the rim, where a dot may or may not
 -- show.
 local RIM_PLACE = 0.97
+
+-- Where a world point lies on the minimap now (offset, full-size units),
+-- the player walking on: this frame's position, facing (rotating minimap)
+-- and view radius (fallbackRadius when none is read; it jumps between 150
+-- and 233 yards in Stormwind). size: the minimap's half width. Nil without
+-- a player position.
+local function offsetNow(wx, wy, size, fallbackRadius, rotating)
+    local px, py = UnitPosition("player")
+    if px == nil then
+        return nil
+    end
+    local facing = rotating and (GetPlayerFacing() or 0) or 0
+    return Scan.worldToOffset(wx - px, wy - py, (Engine.viewRadius() or fallbackRadius) / size, facing)
+end
 
 -- Inside a running task: name -> list of { wx, wy } for the work items
 -- ({ name, count }), and the continent.
@@ -1138,17 +1100,16 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         reader = function()
             local read = Engine.pointReader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)
-                local px, py = UnitPosition("player")
-                if px == nil then
-                    return read(ox, oy)
-                end
                 local north, west = Scan.offsetToWorld(ox, oy, yardsPerUnit, startFacing)
-                local facing = rotating and (GetPlayerFacing() or 0) or 0
-                local nowRadius = Engine.viewRadius() or viewRadius
-                if nowRadius ~= viewRadius then
+                local nowRadius = Engine.viewRadius()
+                if nowRadius ~= nil and nowRadius ~= viewRadius then
                     task.stats.radiusChanged = nowRadius
                 end
-                return read(Scan.worldToOffset(startX + north - px, startY + west - py, nowRadius / radius, facing))
+                local x, y = offsetNow(startX + north, startY + west, radius, viewRadius, rotating)
+                if x == nil then
+                    return read(ox, oy)
+                end
+                return read(x, y)
             end
         end,
     }
@@ -1173,7 +1134,7 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
                 task.stats.pulledIn = (task.stats.pulledIn or 0) + 1
                 d = rim
             end
-            tinsert(found[name], { wx = wx, wy = wy, match = Scan.Walk.matchFor(d) })
+            tinsert(found[name], { wx = wx, wy = wy, match = Scan.matchFor(d) })
         end
     end
     return found, continent
@@ -1196,16 +1157,16 @@ function module:walkLocate(task, state, cursorX, cursorY, names, dots, verify)
     local found, continent = self:walkPositions(task, state, cursorX, cursorY, work)
     local px, py = UnitPosition("player")
     if px == nil or startX == nil then
-        walkNote("located nothing: no player position, new dots stay on the name rule")
+        logNote("located nothing: no player position, new dots stay on the name rule")
         return
     end
-    walkNote(
+    logNote(
         string.format(
             "located %s: %d questions, %.2f s, walked %.0f yd meanwhile%s; view radius %s at the start, %s now (each question scaled by its own), the walking memory's %s",
             table.concat(names, ", "),
             task.stats.questions,
             GetTime() - started,
-            math.sqrt((px - startX) ^ 2 + (py - startY) ^ 2),
+            Scan.distance(px, py, startX, startY),
             task.stats.pulledIn ~= nil and string.format(", %d pulled in from beyond the rim", task.stats.pulledIn) or "",
             tostring(task.stats.viewRadius),
             tostring(C_Minimap.GetViewRadius()),
@@ -1245,7 +1206,7 @@ function module:walkLocate(task, state, cursorX, cursorY, names, dots, verify)
             py,
             tostring(task.stats.viewRadius)
         )
-        walkNote(line)
+        logNote(line)
         if result.new > 0 then
             self:announceDot(name, dots)
         end
@@ -1297,14 +1258,6 @@ local function presenceFilters(filters, activeOnly)
         end
     end
     return sortable
-end
-
-local function splitTracking(tracking)
-    local filters, spells = {}, {}
-    for _, t in ipairs(tracking) do
-        tinsert(t.isSpell and spells or filters, t)
-    end
-    return filters, spells
 end
 
 -- The passes, one kind each: every filter off first, then each filter
@@ -1500,56 +1453,62 @@ local function placeName(place)
     return place.label or module:categoryLabel(place.category)
 end
 
--- "Peacebloom, 120 yards, ahead left": the game's name (secret), the kind
--- where the name does not already say it, where. Second result: the same
--- without the name, for the log.
-local function placeAnnouncement(place)
+-- A found dot with a real place into the list, known by place (its kind
+-- as the name, the game's secret name kept as text to speak). match:
+-- yards within which an entry of its kind is this one. Returns the entry
+-- and whether it is new.
+local function storePlace(place, continent, mapId, indoors, match)
+    local entry, isNew = storeEntry({
+        name = placeName(place),
+        byPlace = true,
+        category = place.category,
+        flag = place.flag,
+        indoors = indoors or place.otherLevel == true,
+        wx = place.wx,
+        wy = place.wy,
+        continent = continent,
+        mapId = mapId,
+    }, match)
+    entry.text = place.text
+    return entry, isNew
+end
+
+-- The kind a dot's spoken name is followed by, nil where the game's name
+-- says it already (a mailbox, a gathering node) or "unsorted" would say
+-- nothing.
+local function placeKind(place)
+    if place.category == "mailboxes" or place.category == "unsorted" or place.category:sub(1, 6) == "spell:" then
+        return nil
+    end
+    return placeName(place)
+end
+
+-- What the walking check says of a new dot: the game's name and its kind
+-- where the name does not say it, no distance or direction (user
+-- 2026-12-14: those belong in the scanner's lists, F9).
+local function placeSpeech(place)
+    local kind = placeKind(place)
+    if place.text == nil then
+        return kind or placeName(place)
+    end
+    return kind ~= nil and (place.text .. ", " .. kind) or place.text
+end
+
+-- "(name) Innkeeper, 120 yards, ahead left": a found dot for the log, the
+-- secret name only marked; where it is (a rim dot: far and the direction).
+local function placeLogText(place)
     local maps = WowVision.base.navigation and WowVision.base.navigation.maps
     local where = nil
     if maps ~= nil then
         if place.rim then
-            -- Pinned to the minimap's edge: the direction, not the distance.
             local direction = maps:directionTo(place.wx, place.wy)
             where = L["far"] .. (direction ~= nil and (", " .. direction) or "")
         else
             where = maps:whereText(place.wx, place.wy)
         end
     end
-    local kind = nil
-    -- The name says it already (or "unsorted" would say nothing).
-    if place.category ~= "mailboxes" and place.category ~= "unsorted" and place.category:sub(1, 6) ~= "spell:" then
-        kind = placeName(place)
-    end
-    local plain = (kind or placeName(place)) .. (where ~= nil and (", " .. where) or "")
-    if place.text == nil then
-        return plain, plain
-    end
-    local text = place.text
-    if kind ~= nil then
-        text = text .. ", " .. kind
-    end
-    if where ~= nil then
-        text = text .. ", " .. where
-    end
-    return text, "(name) " .. plain
-end
-
--- What the walking check says of a new dot: the game's name and its kind
--- where the name does not say it, no distance or direction (user
--- 2026-12-14: those belong in the scanner's lists, F9). A rim dot gets no
--- list entry (its distance is not known) and is spoken the same way.
-local function placeSpeech(place)
-    local kind = nil
-    if place.category ~= "mailboxes" and place.category ~= "unsorted" and place.category:sub(1, 6) ~= "spell:" then
-        kind = placeName(place)
-    end
-    if place.text == nil then
-        return kind or placeName(place)
-    end
-    if kind ~= nil then
-        return place.text .. ", " .. kind
-    end
-    return place.text
+    local text = (placeKind(place) or placeName(place)) .. (where ~= nil and (", " .. where) or "")
+    return place.text ~= nil and ("(name) " .. text) or text
 end
 
 -- Adds a pass's place unless it lies at a group member or on a dot found
@@ -1558,14 +1517,14 @@ end
 -- place and found again by the sweep). readName (optional) is asked only
 -- for a place kept: the game's name there. Returns why it was left out,
 -- or nil.
-local function addPlace(places, place, party, px, py, readName)
-    if Scan.Presence.nearAny(place.wx, place.wy, party, GROUP_RADIUS) then
-        return "party"
+local function addPlace(places, place, group, px, py, readName)
+    if Scan.Presence.nearAny(place.wx, place.wy, group, GROUP_RADIUS) then
+        return "group"
     end
-    local d = px ~= nil and math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2) or 0
-    local sameKind = Scan.Walk.matchFor(d)
+    local d = px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0
+    local sameKind = Scan.matchFor(d)
     for _, other in ipairs(places) do
-        local gap = math.sqrt((place.wx - other.wx) ^ 2 + (place.wy - other.wy) ^ 2)
+        local gap = Scan.distance(place.wx, place.wy, other.wx, other.wy)
         if gap <= SAME_DOT or ((other.category == place.category or other.baseline) and gap <= sameKind) then
             return "same"
         end
@@ -1583,7 +1542,7 @@ end
 -- missing and drop out of the lists. known: { wx, wy, ox?, oy?, match? }
 -- list; ask(k) -> dots there now. A kept place of the first pass goes to
 -- onBaseline. Returns how many were asked and how many still answered.
-local function askKnown(places, pass, known, ask, party, px, py, onBaseline)
+local function askKnown(places, pass, known, ask, group, px, py, onBaseline)
     local still = 0
     for _, k in ipairs(known) do
         local dots = ask(k)
@@ -1601,7 +1560,7 @@ local function askKnown(places, pass, known, ask, party, px, py, onBaseline)
                 baseline = pass.baseline,
                 text = nameAt(dots),
             }
-            if addPlace(places, place, party, px, py) == nil and pass.baseline and onBaseline ~= nil then
+            if addPlace(places, place, group, px, py) == nil and pass.baseline and onBaseline ~= nil then
                 onBaseline(place)
             end
         end
@@ -1611,7 +1570,7 @@ end
 
 function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local state = task.state
-    local filters, spells = splitTracking(state.tracking)
+    local filters, spells = Scan.splitTracking(state.tracking)
     local passes = kindPasses(presenceFilters(filters, false), spells)
     -- Only the game's indoors: the minimap's small scale holds most of
     -- Stormwind while the player is outdoors (2026-12-14, said "indoors").
@@ -1627,7 +1586,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         REFINE.scale
     )
     local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings, refine = true }
-    local party = groupPoints()
+    local group = groupPoints()
     local store = self.store
     local places, passLog = {}, {}
     local started = GetTime()
@@ -1648,11 +1607,11 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         return askKnown(places, pass, known, function(k)
             task.stats.questions = task.stats.questions + 1
             return read(k.ox, k.oy)
-        end, party, px, py, function(place)
+        end, group, px, py, function(place)
             tinsert(ignore, { x = place.ox, y = place.oy })
         end)
     end
-    walkNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
+    logNote(string.format("presence scan started: %d passes, view radius %.0f", #passes, viewRadius))
     for i, pass in ipairs(passes) do
         if i == 2 and #passes > 2 and not anyKind(task, state, task.cursorX, task.cursorY, filters, passes, ignore) then
             -- Every later kind on at once: their known dots are still asked.
@@ -1688,7 +1647,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     otherLevel = offset.otherLevel,
                     ox = offset[1],
                     oy = offset[2],
-                }, party, px, py, function()
+                }, group, px, py, function()
                     return nameAt(read(offset[1], offset[2]))
                 end)
                 if pass.baseline then
@@ -1698,8 +1657,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     added = added + 1
                 else
                     skipped = skipped + 1
-                    if why == "party" then
-                        task.stats.party = (task.stats.party or 0) + 1
+                    if why == "group" then
+                        task.stats.group = (task.stats.group or 0) + 1
                     end
                 end
             end
@@ -1712,7 +1671,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 skipped > 0 and (" (" .. skipped .. " skipped)") or ""
             ))
             -- As it goes, so a scan stopped by hand still tells where the time went.
-            walkNote(string.format(
+            logNote(string.format(
                 "presence scan pass %s: %d places, %d questions, %.1f s; scan %.1f s so far",
                 pass.log or pass.label,
                 added,
@@ -1732,10 +1691,10 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     task.stats.passes = passLog
 
-    local counts, order, kept, newCount, far = {}, {}, {}, 0, {}
+    local tally, kept, far = newTally(), {}, {}
     for _, place in ipairs(places) do
-        local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
-        local match = Scan.Walk.matchFor(d)
+        local d = Scan.distance(place.wx, place.wy, px, py)
+        local match = Scan.matchFor(d)
         place.rim = Scan.Presence.Memory.isRim(d, viewRadius)
         if place.rim then
             -- At the minimap's edge: where, not how far; no list entry.
@@ -1748,29 +1707,10 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 })
             end
         else
-            local x, y = mapPosition(mapId, continent, place.wx, place.wy)
-            local entry, isNew = store:upsert({
-                name = placeName(place),
-                byPlace = true,
-                category = place.category,
-                flag = place.flag,
-                indoors = indoors or place.otherLevel == true,
-                wx = place.wx,
-                wy = place.wy,
-                continent = continent,
-                mapId = mapId,
-                x = x,
-                y = y,
-            }, match)
-            entry.text = place.text
+            local entry, isNew = storePlace(place, continent, mapId, indoors, match)
             kept[entry.id] = true
             if isNew then
-                newCount = newCount + 1
-                if counts[place.category] == nil then
-                    counts[place.category] = 0
-                    tinsert(order, place.category)
-                end
-                counts[place.category] = counts[place.category] + 1
+                tally.add(place.category)
             end
             -- The walking check knows it from now on.
             local near, nearD = self.presenceMemory:nearest(place.wx, place.wy, continent, place.category)
@@ -1793,7 +1733,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     for _, entry in ipairs(dropped) do
         self.presenceMemory:forgetEntry(entry.id)
     end
-    task.result = summary(counts, order, #dropped, indoors)
+    task.result = summary(tally, #dropped, indoors)
     local farParts = {}
     for _, pass in ipairs(passes) do
         if far[pass.category] ~= nil then
@@ -1804,20 +1744,20 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     if #farParts > 0 then
         task.result = task.result .. ", " .. L["far"] .. ": " .. table.concat(farParts, ", ")
     end
-    walkNote(string.format(
+    logNote(string.format(
         "presence scan: view radius %.0f, game indoors %s, %d questions, %d places, %d at group members, %d merged patches looked at closer, %d new, %d dropped",
         viewRadius,
         tostring(indoors),
         task.stats.questions,
         #places,
-        task.stats.party or 0,
+        task.stats.group or 0,
         task.stats.refined or 0,
-        newCount,
+        tally.total,
         #dropped
     ))
-    walkNote("presence scan passes: " .. table.concat(passLog, ", "))
+    logNote("presence scan passes: " .. table.concat(passLog, ", "))
     for _, place in ipairs(places) do
-        walkNote(string.format(
+        logNote(string.format(
             "presence scan place: %s, %s%s, world %.1f %.1f",
             placeName(place),
             Scan.fromPlayer(px, py, place.wx, place.wy),
@@ -1836,7 +1776,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     task.pause = PRESENCE_PAUSE
     local px, py, _, continent = UnitPosition("player")
     if px == nil then
-        walkNote("presence: no player position")
+        logNote("presence: no player position")
         return
     end
     self:presenceArrival(px, py, continent)
@@ -1845,22 +1785,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- most of Stormwind outdoors (2026-12-14). Every question reads the
     -- view radius of its own frame (walkPositions).
     if IsIndoors ~= nil and IsIndoors() then
-        walkNote("presence: skip indoors")
+        logNote("presence: skip indoors")
         return
     end
     state.tracking = Engine.trackingTypes()
-    local quests = WowVision.base.quests
-    quests:muteAreaAlerts(true)
-    Engine.onCleanup(function()
-        quests:muteAreaAlerts(false)
-    end)
-    Engine.onCleanup(function()
-        Engine.restoreTracking(state, false)
-    end)
-    local filters, spells = splitTracking(state.tracking)
+    guardTracking(state)
+    local filters, spells = Scan.splitTracking(state.tracking)
     -- The player's own kinds, as their minimap shows them.
     local passes = kindPasses(presenceFilters(filters, true), spells)
-    trackingCost.calls, trackingCost.ms = 0, 0
+    Engine.trackingCost.calls, Engine.trackingCost.ms = 0, 0
     local memoryBefore = collectgarbage("count")
     local roundStart = GetTime()
     -- The whole UI's Lua memory grows between rounds too (every addon): the
@@ -1875,7 +1808,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     task.cursorX, task.cursorY = cursorX, cursorY
     task.stats = { questions = 0, dots = 0, merged = 0 }
     local started = GetTime()
-    local party = groupPoints()
+    local group = groupPoints()
     local places, passLog = {}, {}
     local rotating = GetCVar("rotateMinimap") == "1"
     local size = state.width / 2
@@ -1916,13 +1849,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         if #baselineDots == 0 then
             return nil
         end
-        local nowX, nowY = UnitPosition("player")
-        local nowRadius = Engine.viewRadius() or viewRadius
-        local facing = rotating and (GetPlayerFacing() or 0) or 0
         local out = {}
         for _, b in ipairs(baselineDots) do
-            local x, y = Scan.worldToOffset(b.wx - nowX, b.wy - nowY, nowRadius / size, facing)
-            tinsert(out, { x = x, y = y })
+            local x, y = offsetNow(b.wx, b.wy, size, viewRadius, rotating)
+            if x ~= nil then
+                tinsert(out, { x = x, y = y })
+            end
         end
         return out
     end
@@ -1930,12 +1862,13 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- a reader at the walking sweep's size, made after the minimap last
     -- changed size).
     local read = nil
-    local function askWorld(wx, wy)
+    local function askWorld(wx, wy, reader)
         task.stats.questions = task.stats.questions + 1
-        local nowX, nowY = UnitPosition("player")
-        local nowRadius = Engine.viewRadius() or viewRadius
-        local facing = rotating and (GetPlayerFacing() or 0) or 0
-        return read(Scan.worldToOffset(wx - nowX, wy - nowY, nowRadius / size, facing))
+        local x, y = offsetNow(wx, wy, size, viewRadius, rotating)
+        if x == nil then
+            return {}
+        end
+        return (reader or read)(x, y)
     end
     local function readName(place)
         return nameAt(askWorld(place.wx, place.wy))
@@ -1949,7 +1882,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         read = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
         return askKnown(places, pass, known, function(dot)
             return askWorld(dot.wx, dot.wy)
-        end, party, px, py, function(place)
+        end, group, px, py, function(place)
             tinsert(baselineDots, place)
         end)
     end
@@ -1979,7 +1912,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             viewRadius = task.stats.viewRadius or viewRadius
             for _, place in ipairs(byName[Scan.PRESENT] or {}) do
                 place.category, place.label, place.flag, place.baseline = pass.category, pass.label, pass.flag, pass.baseline
-                if addPlace(places, place, party, px, py, readName) == nil then
+                if addPlace(places, place, group, px, py, readName) == nil then
                     added = added + 1
                     if pass.baseline then
                         tinsert(baselineDots, place)
@@ -1991,16 +1924,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     end
     px, py = UnitPosition("player")
     if px == nil or continent == nil then
-        walkNote("presence: lost the player position")
+        logNote("presence: lost the player position")
         return
     end
     local confirmRead = Engine.pointReader(state, cursorX, cursorY, PRESENCE_WALK.scale)
     local changed = confirmKinds(places, filters, passes[1], function(place)
-        task.stats.questions = task.stats.questions + 1
-        local nowX, nowY = UnitPosition("player")
-        local nowRadius = Engine.viewRadius() or viewRadius
-        local facing = rotating and (GetPlayerFacing() or 0) or 0
-        return confirmRead(Scan.worldToOffset(place.wx - nowX, place.wy - nowY, nowRadius / size, facing))
+        return askWorld(place.wx, place.wy, confirmRead)
     end)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
@@ -2011,45 +1940,30 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     for _, pass in ipairs(passes) do
         judged[pass.category] = true
     end
-    local frozen = viewRadius < Scan.Walk.RADIUS * 0.8
+    local frozen = Scan.isSmallScale(viewRadius)
     local result = self.presenceMemory:update(places, px, py, continent, viewRadius, {
         partial = not full,
         judged = judged,
         frozen = frozen,
     })
     for _, dot in ipairs(result.gone) do
-        walkNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
+        logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
     end
     for _, dot in ipairs(result.left) do
-        walkNote(string.format("presence left range: %s%s", dot.name or "?", dot.rim and " (at the rim)" or ""))
+        logNote(string.format("presence left range: %s%s", dot.name or "?", dot.rim and " (at the rim)" or ""))
         self.store:remove(dot.entryId)
     end
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.
     local function storeDot(place)
-        local x, y = mapPosition(mapId, continent, place.wx, place.wy)
-        local d = math.sqrt((place.wx - px) ^ 2 + (place.wy - py) ^ 2)
-        local entry, isNew = self.store:upsert({
-            name = placeName(place),
-            byPlace = true,
-            category = place.category,
-            flag = place.flag,
-            indoors = place.otherLevel == true,
-            wx = place.wx,
-            wy = place.wy,
-            continent = continent,
-            mapId = mapId,
-            x = x,
-            y = y,
-        }, Scan.Walk.matchFor(d))
-        entry.text = place.text
+        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)))
         return entry.id, isNew
     end
-    -- Spoken is only a dot the scanner's lists (F9) do not hold yet: the
-    -- walking memory forgets a dot once the player is out of its range, the
-    -- lists keep it for the session, so walking back past a mailbox is
-    -- quiet (2026-12-14: many mailbox announcements in Stormwind). A rim
+    -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
+    -- dot the memory dropped and found again (gone in a city's patchy
+    -- minimap, back a minute later) stays quiet (2026-12-14: many mailbox
+    -- announcements in Stormwind). A rim
     -- dot is never spoken: only its direction is known, and in the city's
     -- small scale the minimap pins dots far out to its edge, so they come
     -- and go with the scale.
@@ -2064,9 +1978,9 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             text = place.text,
             entryId = entryId,
         })
-        local _, logText = placeAnnouncement(place)
+        local logText = placeLogText(place)
         local why = place.rim and ", at the rim, not spoken" or (not isNew and ", in the lists already, not spoken") or ""
-        walkNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, why))
+        logNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, why))
         if isNew then
             dotAlert:fire({ text = placeSpeech(place), logText = logText })
         end
@@ -2078,16 +1992,16 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         if not dot.rim then
             dot.entryId = storeDot({ wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text })
         end
-        walkNote(string.format("presence now %s: the dot at world %.1f %.1f", dot.name or "?", dot.wx, dot.wy))
+        logNote(string.format("presence now %s: the dot at world %.1f %.1f", dot.name or "?", dot.wx, dot.wy))
     end
     -- A dot first seen at the rim, now inside the view: its real place.
     for _, dot in ipairs(result.inRange) do
         local place = { wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text }
         dot.entryId = storeDot(place)
-        local _, logText = placeAnnouncement(place)
-        walkNote(string.format("presence in range: %s at world %.1f %.1f", logText, dot.wx, dot.wy))
+        local logText = placeLogText(place)
+        logNote(string.format("presence in range: %s at world %.1f %.1f", logText, dot.wx, dot.wy))
     end
-    walkNote(string.format(
+    logNote(string.format(
         "presence round (%s): %d questions, %.2f s, view radius %.0f, passes: %s; %d found, %d known again, %d new, %d gone, %d left, %d remembered",
         full and "whole minimap" or "band ahead",
         task.stats.questions,
@@ -2105,11 +2019,11 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- is not counted).
     local memoryAfter = collectgarbage("count")
     local seconds = math.max(GetTime() - roundStart, 0.01)
-    walkNote(string.format(
+    logNote(string.format(
         "presence cost: %s; %d tracking switches %.1f ms; Lua memory %+.0f KB (%+.0f KB/s, between rounds %s)",
         Engine.perfText(task.perf),
-        trackingCost.calls,
-        trackingCost.ms,
+        Engine.trackingCost.calls,
+        Engine.trackingCost.ms,
         memoryAfter - memoryBefore,
         (memoryAfter - memoryBefore) / seconds,
         between ~= nil and string.format("%+.0f KB/s", between) or "not known"
@@ -2130,7 +2044,7 @@ function module:presenceArrival(px, py, continent)
         return
     end
     arrivalNoted[dot.id] = true
-    walkNote(string.format("presence arrival: soft target here, nearest remembered dot %s %.1f yd away", dot.name or "?", d))
+    logNote(string.format("presence arrival: soft target here, nearest remembered dot %s %.1f yd away", dot.name or "?", d))
 end
 
 function module:walkCheck()
@@ -2144,14 +2058,12 @@ function module:walkCheck()
         end
         local overWorld, blocker = Engine.cursorOverWorld()
         if not overWorld then
-            walkNote("skip: cursor over " .. tostring(blocker))
+            logNote("skip: cursor over " .. tostring(blocker))
             return
         end
         local x, y = GetCursorPosition()
         local state = Engine.capture(false)
-        Engine.onCleanup(function()
-            Engine.restoreFrame(state)
-        end)
+        Engine.guardFrame(state)
         Minimap:SetZoom(0)
         Engine.shrink(x, y)
         local dots = module:withoutQuestTitles(Engine.readFirst(6))
@@ -2159,7 +2071,7 @@ function module:walkCheck()
             -- No read named anything yet this session: whether names are
             -- secret is not known, so neither path judges an empty read (the
             -- name path ran once after each /reload on Forever).
-            walkNote("skip: nothing read yet, the minimap's names not known")
+            logNote("skip: nothing read yet, the minimap's names not known")
             return
         end
         if Scan.namesSecret then
@@ -2191,8 +2103,7 @@ function module:walkCheck()
             if IsMouselooking ~= nil and IsMouselooking() then
                 return "mouselook"
             end
-            local cx, cy = GetCursorPosition()
-            if math.abs(cx - task.cursorX) > 2 or math.abs(cy - task.cursorY) > 2 then
+            if Engine.cursorMoved(task.cursorX, task.cursorY) then
                 return "mouse"
             end
         end
@@ -2204,7 +2115,7 @@ function module:walkCheck()
             self.walkPauseUntil = GetTime() + task.pause
         end
         if not ok then
-            walkNote(
+            logNote(
                 (task.locating and "locating stopped, new dots stay on the name rule: " or "check stopped: ")
                     .. tostring(reason or "error")
             )
@@ -2225,28 +2136,28 @@ function module:walkTick()
     end
     nextWalk = now + WALK_INTERVAL
     if not self.settings.announceWalking then
-        walkNote("skip: switched off")
+        logNote("skip: switched off")
         return
     end
     if self.task ~= nil or self.walkTask ~= nil then
-        walkNote("skip: scan running")
+        logNote("skip: scan running")
         return
     end
     if not moving() then
-        walkNote("skip: standing")
+        logNote("skip: standing")
         return
     end
     if InCombatLockdown() then
-        walkNote("skip: combat")
+        logNote("skip: combat")
         return
     end
     if IsMouselooking ~= nil and IsMouselooking() then
-        walkNote("skip: mouselook")
+        logNote("skip: mouselook")
         return
     end
     local busy = Engine.cursorBusy()
     if busy ~= nil then
-        walkNote("skip: cursor busy (" .. busy .. ")")
+        logNote("skip: cursor busy (" .. busy .. ")")
         return
     end
     local ok, err = pcall(self.walkCheck, self)
@@ -2257,7 +2168,7 @@ function module:walkTick()
 end
 
 function module:onEnable()
-    if Engine.available() and not module.BLOCKED then
+    if Engine.available() then
         self:hasUpdate(function(self)
             self:walkTick()
         end)
@@ -2439,7 +2350,7 @@ function module:listText()
     local points = turnInPoints()
     local statusText = { available = L["quest available"], turnIn = L["turn in"] }
     for _, entry in ipairs(self.store.entries) do
-        local distance = px ~= nil and math.sqrt((entry.wx - px) ^ 2 + (entry.wy - py) ^ 2) or 0
+        local distance = px ~= nil and Scan.distance(entry.wx, entry.wy, px, py) or 0
         local status = ""
         if entry.category == "questGiver" then
             status = ", " .. statusText[Scan.giverStatus(entry.wx, entry.wy, points, TURN_IN_RADIUS)]
@@ -2488,8 +2399,8 @@ function module:logText()
         if s.passes ~= nil then
             tinsert(lines, "kinds by pass (dots that answered first there): " .. table.concat(s.passes, ", "))
         end
-        if s.party ~= nil or s.refined ~= nil then
-            tinsert(lines, string.format("skipped at group members: %d; merged patches looked at closer: %d", s.party or 0, s.refined or 0))
+        if s.group ~= nil or s.refined ~= nil then
+            tinsert(lines, string.format("skipped at group members: %d; merged patches looked at closer: %d", s.group or 0, s.refined or 0))
         end
         if s.questions > 0 then
             tinsert(lines, string.format("sweep: %d questions, one frame each", s.questions))
@@ -2504,10 +2415,9 @@ function module:logText()
             )
         end
     end
-    tinsert(lines, arrowAtlasText())
     tinsert(lines, "")
-    local walkLines = walkLogLines()
-    local first = math.max(1, #walkLines - WALK_LOG_SHOWN + 1)
+    local walkLines = logLines()
+    local first = math.max(1, #walkLines - LOG_SHOWN + 1)
     tinsert(
         lines,
         string.format(
@@ -2552,18 +2462,6 @@ end
 
 local RAW_READ_FRAMES = 30
 
--- The frames under the cursor, by name.
-local function mouseFocusText()
-    local foci = {}
-    for _, focus in ipairs(GetMouseFoci ~= nil and GetMouseFoci() or {}) do
-        local ok, name = pcall(function()
-            return focus.GetDebugName ~= nil and focus:GetDebugName() or focus:GetName()
-        end)
-        tinsert(foci, ok and name ~= nil and name ~= "" and tostring(name) or "unnamed frame")
-    end
-    return #foci > 0 and table.concat(foci, ", ") or "none"
-end
-
 -- /wv mscan raw: reads of the shrunk minimap exactly as the game sends
 -- them (each line's colour, escapes visible), read the way the scan and
 -- the walking check read (nudged, the cursor's own mouseover), then every
@@ -2572,16 +2470,7 @@ end
 -- minimapRaw), so a player can send the SavedVariables file instead of
 -- copying the window.
 function module:rawRead()
-    if self.task ~= nil or self.walkTask ~= nil then
-        speak(L["Scan already running"])
-        return
-    end
-    if not Engine.available() then
-        speak(L["Minimap scanner not available on this client"])
-        return
-    end
-    if InCombatLockdown() then
-        speak(L["Not in combat"])
+    if not self:canStart(false) then
         return
     end
     local task = {}
@@ -2596,20 +2485,8 @@ function module:rawRead()
         task.overWorld = Engine.cursorOverWorld()
         local state = Engine.capture()
         task.state = state
-        -- Switching filters reads as leaving and entering quest areas, as
-        -- in the scan; registered first, so it lifts last (cleanups run
-        -- newest first), after the tracking is back.
-        local quests = WowVision.base.quests
-        quests:muteAreaAlerts(true)
-        Engine.onCleanup(function()
-            quests:muteAreaAlerts(false)
-        end)
-        Engine.onCleanup(function()
-            Engine.restoreFrame(state)
-        end)
-        Engine.onCleanup(function()
-            Engine.restoreTracking(state, false)
-        end)
+        Engine.guardFrame(state)
+        guardTracking(state)
         Minimap:SetZoom(0)
         task.hiddenChildren = Engine.clearWay()
         Engine.shrink(x, y)
@@ -2653,20 +2530,15 @@ function module:rawRead()
         -- hidden for the read (Engine.clearWay).
         task.mouse = string.format(
             "Mouse focus: %s; minimap children hidden for the read: %d",
-            mouseFocusText(),
+            Engine.mouseFocusText(),
             task.hiddenChildren
         )
         -- The scan's baseline: every tracking filter off, spells as they
         -- are (town arrows, vendors and the like gone).
-        local filters = {}
-        for _, t in ipairs(state.tracking) do
-            if not t.isSpell then
-                tinsert(filters, t)
-            end
-        end
+        local filters = Scan.splitTracking(state.tracking)
         setFilters(filters, nil)
         readFrames("Every filter off")
-        Engine.restoreTracking(state, false)
+        Engine.restoreTracking(state)
     end
     task.check = function()
         if InCombatLockdown() then
@@ -2696,7 +2568,6 @@ function module:rawRead()
             end
             tinsert(lines, "Parsed: " .. Scan.signature(Scan.parseMouseover(read.data, WowVision.isSecret)):gsub("\n", ", "))
         end
-        tinsert(lines, arrowAtlasText())
         tinsert(lines, "Tracking types")
         for _, t in ipairs(task.state.tracking) do
             tinsert(
@@ -2710,25 +2581,17 @@ function module:rawRead()
                 )
             )
         end
-        WowVisionDump = WowVisionDump or {}
-        WowVisionDump.minimapRaw = { date("%Y-%m-%d %H:%M:%S"), unpack(lines) }
+        saveDump("minimapRaw", lines)
         WowVision.testing.showResults(table.concat(lines, "\n"))
     end
     Engine.run(task)
 end
 
--- /wv mscan sku: Sku's own ways, read only as the game sends them (no
--- UpdateMouseoverAtPoint anywhere; the raw read's old setups of
--- 2026-11-07 asked through it, a no-op since build 70862, so they never
--- tested these). Now: the view radius around the zoom switch, Sku's fast
--- read (the minimap shrunk under the resting cursor), then on the same
--- spot the sweep at full size (the reference), the scan's, a third-size
--- one and the walking check's, timed, each compared with the reference.
--- (Earlier runs measured: 1 frame a point, names from the second frame
--- after the minimap arrives, filters switch without a nudge.) As in Sku the
--- minimap cluster goes on top and the minimap's mouse-taking children
--- (Questie's icons) are hidden while it runs. Saved to
--- WowVisionDump.minimapSku.
+-- /wv mscan sku: the positive control, Sku's own way of reading. The view
+-- radius around the zoom switch, Sku's fast read (the minimap shrunk under
+-- the resting cursor), then on the same spot the sweep at full size (the
+-- reference), the scan's, a third-size one and the walking check's, timed,
+-- each compared with the reference. Saved to WowVisionDump.minimapSku.
 local SKU_READ_FRAMES = 10
 
 -- The game's GameTooltip lines, the channel Sku reads.
@@ -2770,7 +2633,7 @@ local function naturalRead(frames)
             best.tooltip = tip
         end
     end
-    best.focus = mouseFocusText()
+    best.focus = Engine.mouseFocusText()
     best.over = tostring(Minimap:IsMouseOver())
     return best
 end
@@ -2789,16 +2652,7 @@ local function skuReadText(label, read)
 end
 
 function module:skuTest()
-    if self.task ~= nil or self.walkTask ~= nil then
-        speak(L["Scan already running"])
-        return
-    end
-    if not Engine.available() then
-        speak(L["Minimap scanner not available on this client"])
-        return
-    end
-    if InCombatLockdown() then
-        speak(L["Not in combat"])
+    if not self:canStart(true) then
         return
     end
     local task = { lines = {} }
@@ -2815,9 +2669,7 @@ function module:skuTest()
         task.cursorX, task.cursorY = x, y
         local state = Engine.capture()
         task.state = state
-        Engine.onCleanup(function()
-            Engine.restoreFrame(state)
-        end)
+        Engine.guardFrame(state)
         local hidden = Engine.clearWay()
         -- The view radius frame by frame after the zoom goes to 0: does the
         -- game report the old zoom's radius for a while? (Walk 2026-11-10
@@ -2976,22 +2828,7 @@ function module:skuTest()
     -- As the scan: moving, mouselook or the mouse would make the numbers
     -- junk.
     task.check = function()
-        if InCombatLockdown() then
-            return canceled(L["combat"])
-        end
-        if moving() then
-            return canceled(L["moved"])
-        end
-        if task.cursorX ~= nil then
-            if IsMouselooking ~= nil and IsMouselooking() then
-                return canceled(L["mouselook"])
-            end
-            local cx, cy = GetCursorPosition()
-            if math.abs(cx - task.cursorX) > 2 or math.abs(cy - task.cursorY) > 2 then
-                return canceled(L["mouse"])
-            end
-        end
-        return nil
+        return standingCheck(task)
     end
     task.finish = function(ok, reason, err)
         self.task = nil
@@ -3012,8 +2849,7 @@ function module:skuTest()
                 tinsert(lines, string.format("%d %s", t.index, t.name))
             end
         end
-        WowVisionDump = WowVisionDump or {}
-        WowVisionDump.minimapSku = { date("%Y-%m-%d %H:%M:%S"), unpack(lines) }
+        saveDump("minimapSku", lines)
         WowVision.testing.showResults(table.concat(lines, "\n"))
         local parts = {}
         for _, sw in ipairs(task.sweeps or {}) do
@@ -3026,29 +2862,16 @@ end
 
 -- ---- /wv mscan sizes: how large each kind's dot answers ----
 -- Dot icons differ by kind (2026-12-14: a repairer lit 30 to 35 points of
--- the half-size sweep, a mailbox 4 to 9), and the minimap's icon scale
--- (Minimap:SetIconScale, Edit Mode's Icon Scale 50 to 200 percent) may
--- change them. Standing still, each kind with something in range is swept
--- once (half size); up to SIZE_SPOTS of its dots are then measured on the
--- full-size minimap at each icon scale of SIZE_SCALES: from the dot's
--- middle outward in four directions, a unit at a time until no answer,
--- then three halvings. Width and height go to the log in minimap units
--- (full size) and yards, then the player's icon scale comes back.
+-- the half-size sweep, a mailbox 4 to 9); the scanner's constants
+-- (Scan.Presence.HEAR_MIN, HEAR_MAX, DOT_ACROSS) come from this probe.
+-- Standing still, each kind with something in range is swept once (half
+-- size); up to SIZE_SPOTS of its dots are then measured on the full-size
+-- minimap: from the dot's middle outward in four directions, a unit at a
+-- time until no answer, then three halvings. Width and height go to the
+-- log in minimap units (full size) and yards. (Minimap:SetIconScale
+-- changed no size, 2026-12-14, so the probe no longer tries it.)
 local SIZE_SPOTS = 3
-local SIZE_SCALES = { 1, 0.5, 0.25 }
 local SIZE_MAX_UNITS = 30
-
--- The player's icon scale (Edit Mode), 1 when it cannot be read.
-local function playerIconScale()
-    local cluster = MinimapCluster
-    if cluster ~= nil and cluster.GetSettingValue ~= nil and Enum.EditModeMinimapSetting ~= nil then
-        local ok, value = pcall(cluster.GetSettingValue, cluster, Enum.EditModeMinimapSetting.IconScale)
-        if ok and type(value) == "number" and not WowVision.isSecret(value) and value > 0 then
-            return value / 100
-        end
-    end
-    return 1
-end
 
 -- Inside a running task: units from (cx, cy) in direction (dx, dy) to
 -- where the dot stops answering, nil when it still answers at maxUnits.
@@ -3075,21 +2898,42 @@ local function sizeExtent(read, cx, cy, dx, dy)
     return (inside + outside) / 2
 end
 
+-- Inside a running task: one dot's size at a sweep's spot, as a log text,
+-- and its width (nil when not measured).
+local function measureDot(read, spot, yardsPerUnit)
+    -- The middle as the sweep placed it, else a unit beside it.
+    local cx, cy = nil, nil
+    for _, d in ipairs({ { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+        if #read(spot[1] + d[1], spot[2] + d[2]) > 0 then
+            cx, cy = spot[1] + d[1], spot[2] + d[2]
+            break
+        end
+    end
+    if cx == nil then
+        return "no answer at its middle"
+    end
+    local right = sizeExtent(read, cx, cy, 1, 0)
+    local left = sizeExtent(read, cx, cy, -1, 0)
+    local up = sizeExtent(read, cx, cy, 0, 1)
+    local down = sizeExtent(read, cx, cy, 0, -1)
+    if right == nil or left == nil or up == nil or down == nil then
+        return string.format("wider than %d units (touching dots?)", SIZE_MAX_UNITS)
+    end
+    local w, h = left + right, up + down
+    return string.format(
+        "%.1f by %.1f units (%.0f by %.0f yd), middle off by %.1f %.1f",
+        w,
+        h,
+        w * yardsPerUnit,
+        h * yardsPerUnit,
+        (right - left) / 2,
+        (up - down) / 2
+    ),
+        w
+end
+
 function module:sizeProbe()
-    if self.task ~= nil or self.walkTask ~= nil then
-        speak(L["Scan already running"])
-        return
-    end
-    if not Engine.available() then
-        speak(L["Minimap scanner not available on this client"])
-        return
-    end
-    if InCombatLockdown() then
-        speak(L["Not in combat"])
-        return
-    end
-    if moving() then
-        speak(L["Stand still to scan"])
+    if not self:canStart(true) then
         return
     end
     local task = { lines = {}, stats = { started = GetTime(), questions = 0, dots = 0, merged = 0 } }
@@ -3104,24 +2948,8 @@ function module:sizeProbe()
         task.cursorX, task.cursorY = GetCursorPosition()
         local state = Engine.capture()
         task.state = state
-        local quests = WowVision.base.quests
-        quests:muteAreaAlerts(true)
-        Engine.onCleanup(function()
-            quests:muteAreaAlerts(false)
-        end)
-        Engine.onCleanup(function()
-            Engine.restoreFrame(state)
-        end)
-        Engine.onCleanup(function()
-            Engine.restoreTracking(state, false)
-        end)
-        local canScale = Minimap.SetIconScale ~= nil
-        local ownScale = playerIconScale()
-        if canScale then
-            Engine.onCleanup(function()
-                pcall(Minimap.SetIconScale, Minimap, ownScale)
-            end)
-        end
+        Engine.guardFrame(state)
+        guardTracking(state)
         Minimap:SetZoom(0)
         Engine.shrink(task.cursorX, task.cursorY)
         Engine.wait(2)
@@ -3132,25 +2960,21 @@ function module:sizeProbe()
         local radius = state.width / 2
         local yardsPerUnit = viewRadius / radius
         add(string.format(
-            "view radius %.0f yd, minimap %.0f units across, %.2f yd a unit; icon scale: the player's %.2f, settable %s",
+            "view radius %.0f yd, minimap %.0f units across, %.2f yd a unit",
             viewRadius,
             state.width,
-            yardsPerUnit,
-            ownScale,
-            tostring(canScale)
+            yardsPerUnit
         ))
-        local filters, spells = splitTracking(state.tracking)
+        local filters, spells = Scan.splitTracking(state.tracking)
         local passes = kindPasses(presenceFilters(filters, false), spells)
         local ignore = {}
         local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings }
         local spoken = {}
         for _, pass in ipairs(passes) do
             setFilters(filters, pass.on)
-            if canScale then
-                Minimap:SetIconScale(1)
-            end
             Engine.wait(SWITCH_FRAMES)
             opts.ignore = not pass.baseline and ignore or nil
+            local label = pass.log or pass.label
             if anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
                 local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
                 local spots = found[Scan.PRESENT] or {}
@@ -3159,86 +2983,29 @@ function module:sizeProbe()
                         tinsert(ignore, { x = spot[1], y = spot[2] })
                     end
                 end
-                add(string.format("%s: %d dots in the half-size sweep", pass.label, #spots))
+                add(string.format("%s: %d dots in the half-size sweep", label, #spots))
                 local widths = {}
+                local read = #spots > 0 and Engine.pointReader(state, task.cursorX, task.cursorY, 1) or nil
                 for index = 1, math.min(#spots, SIZE_SPOTS) do
                     local spot = spots[index]
                     local north, west = Scan.offsetToWorld(spot[1], spot[2], yardsPerUnit, 0)
-                    local parts = {}
-                    for _, iconScale in ipairs(SIZE_SCALES) do
-                        if iconScale == 1 or canScale then
-                            if canScale then
-                                Minimap:SetIconScale(iconScale)
-                            end
-                            Engine.wait(SWITCH_FRAMES)
-                            local read = Engine.pointReader(state, task.cursorX, task.cursorY, 1)
-                            -- The middle as the sweep placed it, else a unit beside it.
-                            local cx, cy = nil, nil
-                            for _, d in ipairs({ { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-                                if #read(spot[1] + d[1], spot[2] + d[2]) > 0 then
-                                    cx, cy = spot[1] + d[1], spot[2] + d[2]
-                                    break
-                                end
-                            end
-                            if cx == nil then
-                                tinsert(parts, string.format("icon %.2f: no answer at its middle", iconScale))
-                            else
-                                local right = sizeExtent(read, cx, cy, 1, 0)
-                                local left = sizeExtent(read, cx, cy, -1, 0)
-                                local up = sizeExtent(read, cx, cy, 0, 1)
-                                local down = sizeExtent(read, cx, cy, 0, -1)
-                                if right == nil or left == nil or up == nil or down == nil then
-                                    tinsert(parts, string.format("icon %.2f: wider than %d units (touching dots?)", iconScale, SIZE_MAX_UNITS))
-                                else
-                                    local w, h = left + right, up + down
-                                    tinsert(parts, string.format(
-                                        "icon %.2f: %.1f by %.1f units (%.0f by %.0f yd), middle off by %.1f %.1f",
-                                        iconScale,
-                                        w,
-                                        h,
-                                        w * yardsPerUnit,
-                                        h * yardsPerUnit,
-                                        (right - left) / 2,
-                                        (up - down) / 2
-                                    ))
-                                    if iconScale == 1 then
-                                        tinsert(widths, string.format("%.0f", w))
-                                    end
-                                end
-                            end
-                        end
+                    local text, width = measureDot(read, spot, yardsPerUnit)
+                    if width ~= nil then
+                        tinsert(widths, string.format("%.0f", width))
                     end
-                    add(string.format(
-                        "  dot %d, %.0f yd north %.0f yd west: %s",
-                        index,
-                        north,
-                        west,
-                        table.concat(parts, "; ")
-                    ))
+                    add(string.format("  dot %d, %.0f yd north %.0f yd west: %s", index, north, west, text))
                 end
                 if #widths > 0 then
-                    tinsert(spoken, pass.label .. " " .. table.concat(widths, ", "))
+                    tinsert(spoken, label .. " " .. table.concat(widths, ", "))
                 end
             else
-                add(pass.label .. ": nothing in range")
+                add(label .. ": nothing in range")
             end
         end
         task.spoken = spoken
     end
     task.check = function()
-        if InCombatLockdown() then
-            return canceled(L["combat"])
-        end
-        if moving() then
-            return canceled(L["moved"])
-        end
-        if task.cursorX ~= nil then
-            local cx, cy = GetCursorPosition()
-            if math.abs(cx - task.cursorX) > 2 or math.abs(cy - task.cursorY) > 2 then
-                return canceled(L["mouse"])
-            end
-        end
-        return nil
+        return standingCheck(task)
     end
     task.finish = function(ok, reason, err)
         self.task = nil
@@ -3249,10 +3016,9 @@ function module:sizeProbe()
         if not ok then
             tinsert(lines, "stopped: " .. tostring(reason or err or "error"))
         end
-        WowVisionDump = WowVisionDump or {}
-        WowVisionDump.minimapSizes = { date("%Y-%m-%d %H:%M:%S"), unpack(lines) }
+        saveDump("minimapSizes", lines)
         for _, line in ipairs(lines) do
-            walkNote("sizes: " .. line)
+            logNote("sizes: " .. line)
         end
         if not ok then
             speak(tostring(reason or L["Minimap scan failed"]))
@@ -3261,16 +3027,13 @@ function module:sizeProbe()
             end
             return
         end
-        speak("Size probe done, widths at full icon size in units: " .. table.concat(task.spoken or {}, "; "))
+        speak("Size probe done, widths in units: " .. table.concat(task.spoken or {}, "; "))
     end
     Engine.run(task)
 end
 
 local COMMANDS = {
     sizes = function()
-        module:sizeProbe()
-    end,
-    size = function()
         module:sizeProbe()
     end,
     sku = function()
@@ -3286,7 +3049,7 @@ local COMMANDS = {
         module.presenceMemory:clear()
         module.presenceLast, module.presenceRound, module.presenceFullHeading = nil, nil, nil
         arrivalNoted = {}
-        walkNote("cleared: seen entries and walking memory")
+        logNote("cleared: seen entries and walking memory")
         speak(L["Seen entries cleared"])
     end,
     log = function()
@@ -3303,7 +3066,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sizes' how large each kind's dot answers at each icon scale, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sizes' how large each kind's dot answers, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil
