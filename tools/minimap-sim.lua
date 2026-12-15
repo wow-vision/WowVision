@@ -152,8 +152,9 @@ end
 -- auctioneer and banker very close), the mailbox where the walk placed it,
 -- the flight master, the auctioneer north-east and a repairer 11 yards
 -- from it (not confirmed), dots shown whatever tracking is on where the
--- scans placed them. START_X/START_Y: 51 54 = the spot by the mailbox,
--- -12 0 = by the flight master, 63 -51 = by the north-east auctioneer.
+-- scans placed them (three repairers north-east from the 21:14 and 21:27
+-- scans). START_X/START_Y: 51 54 = the spot by the mailbox,
+-- -12 0 = by the flight master, 60 -57 = by the north-east auctioneer.
 LAYOUTS.bootymail = function()
     local d = {}
     local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
@@ -161,8 +162,8 @@ LAYOUTS.bootymail = function()
     add(44, 64, "Banker", 10)
     add(51, 61, "Auctioneer", 10)
     add(61, 51, "Mailbox")
-    add(70, -60, "Auctioneer", 10)
-    add(81, -57, "Repair", 12)
+    add(71, -60, "Auctioneer", 10) add(90, -103, "Repair", 12) add(118, -47, "Repair", 12)
+    add(87, -56, "Repair", 12)
     add(-8, 0, "TaxiNode", 10)
     return d
 end
