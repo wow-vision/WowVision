@@ -704,6 +704,25 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#store.entries, 0)
     end,
 
+    ["an entry found indoors and outdoors is judged both ways"] = function(t)
+        local store = Scan.Store.new()
+        local e = store:upsert({ name = "Quest", category = "unsorted", wx = 50, wy = 0, continent = 1, indoors = false }, 15)
+        t:assertEqual(e.seenBoth, nil)
+        store:upsert({ name = "Quest", category = "unsorted", wx = 52, wy = 0, continent = 1, indoors = true }, 15)
+        t:assertEqual(e.seenBoth, true)
+        t:assertEqual(e.indoors, true)
+        -- Found the same way again: still seen both ways.
+        store:upsert({ name = "Quest", category = "unsorted", wx = 52, wy = 0, continent = 1, indoors = true }, 15)
+        t:assertEqual(e.seenBoth, true)
+        local dropped = store:dropExcept({}, 0, 0, 1, 200, false)
+        t:assertEqual(#dropped, 1)
+        -- The walking memory knows it outdoors too.
+        local memory = Presence.Memory.new()
+        memory:add({ wx = 50, wy = 0 }, 1, 233, { category = "unsorted", indoors = true, seenBoth = true })
+        memory:add({ wx = 80, wy = 0 }, 1, 233, { category = "unsorted", indoors = true })
+        t:assertEqual(#memory:placedWithin(0, 0, 1, 200, "unsorted", false), 1)
+    end,
+
     ["on arrival the soft target names an entry known by place"] = function(t)
         local candidates = {
             { name = "Guard", unit = "nameplate1", minRange = 5, maxRange = 8 },

@@ -239,7 +239,8 @@ end
 -- - askAt(cand, scale?) -> dots at a place now (full size unless scale);
 -- - offsetOf(cand) -> its offset now;
 -- - ignoreNow() -> offsets of the dots shown whatever tracking is on;
--- - sweepNear(spots, skip) -> new places swept around the heard spots,
+-- - sweepNear(spots, skip, close?) -> new places swept around the heard
+--   spots (close: CLOSE_SWEEP, the double-size sweep round a place),
 --   reach: the units around a spot that sweep covers;
 -- - memo(list) -> the walking rounds' empty answers (optional);
 -- - likely(pass) -> true when that kind was found near before.
@@ -286,6 +287,14 @@ local LOCAL_SCALES = { 0.4, 0.8, 1.6 }
 -- last scale's square that hears its dot lies within about 8 units of it,
 -- the place a few units off besides.
 local BESIDE_REACH = 12
+-- A kind that answered alone at its place but whose sweep placed nothing
+-- (the patch taken for a dot shown whatever tracking is on: 2026-12-15
+-- 21:37 Booty Bay, the mailbox by the bank, 34 yards from such a dot the
+-- first group had placed 19 yards off) is swept again close round the
+-- place on the double-size minimap: a dot answers within about 6.5 units
+-- there, so the two stand apart. near: the dot that answered lies within
+-- SORT_CLEAR of the place, a cell hears it from HEAR_MAX / 2.
+local CLOSE_SWEEP = { scale = 2, step = 5, halvings = 2, near = SORT_CLEAR + Presence.HEAR_MAX / 2 + 4 }
 
 local function findGroup(ctx, list, known)
     local info = { known = #known, still = 0, spots = 0, fresh = 0, twoKinds = 0, lost = 0, beside = 0 }
@@ -385,19 +394,25 @@ local function findGroup(ctx, list, known)
         local stats = ctx.task.stats
         local cells0, heard0, ignored0 = stats.sweepCells or 0, stats.sweepHeard or 0, stats.ignored or 0
         local found = #at > 0 and ctx.sweepNear(at, ctx.ignoreNow()) or {}
+        local close = nil
+        if #at > 0 and #found == 0 then
+            found = ctx.sweepNear(at, ctx.ignoreNow(), CLOSE_SWEEP)
+            close = #found
+        end
         logNote(string.format(
             "presence places of two kinds: %s alone round %d of them, %d answered alone, %d places swept%s",
             pass.log or pass.label,
             #cands,
             #at,
             #found,
-            -- Answered alone, swept for nothing (the 2026-12-15 Booty Bay
-            -- mailbox by the bank, twice): what the sweep heard.
-            (#at > 0 and #found == 0) and string.format(
-                " (sweep: %d cells asked, %d heard, %d patches taken for a dot to ignore)",
+            -- Answered alone, swept for nothing at first (the 2026-12-15
+            -- Booty Bay mailbox by the bank, twice): what the sweeps heard.
+            close ~= nil and string.format(
+                " (first sweep nothing; sweeps: %d cells asked, %d heard, %d patches taken for a dot to ignore; %d placed close round at double size)",
                 (stats.sweepCells or 0) - cells0,
                 (stats.sweepHeard or 0) - heard0,
-                (stats.ignored or 0) - ignored0
+                (stats.ignored or 0) - ignored0,
+                close
             ) or ""
         ))
         if #found == 0 then
@@ -771,14 +786,15 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             end
             return out
         end,
-        sweepNear = function(spots, skip)
+        sweepNear = function(spots, skip, close)
+            local how = close or SCAN_SWEEP
             local opts = {
-                scale = SCAN_SWEEP.scale,
-                step = SCAN_SWEEP.step,
-                halvings = SCAN_SWEEP.halvings,
+                scale = how.scale,
+                step = how.step,
+                halvings = how.halvings,
                 refine = true,
                 ignore = #skip > 0 and skip or nil,
-                cellFilter = Presence.nearSpots(spots, Presence.localRadius(SCAN_SWEEP.scale, SCAN_SWEEP.step)),
+                cellFilter = Presence.nearSpots(spots, close ~= nil and close.near or Presence.localRadius(SCAN_SWEEP.scale, SCAN_SWEEP.step)),
             }
             local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
             local out = {}
@@ -796,7 +812,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         for _, near in ipairs(store:around(px, py, continent, viewRadius * 0.9, pass.category)) do
             local e = near.entry
             -- One found the other way does not show now (Store:dropExcept).
-            if (e.indoors == true) == indoors and not knownTaken[e] then
+            if ((e.indoors == true) == indoors or e.seenBoth == true) and not knownTaken[e] then
                 knownTaken[e] = true
                 local ox, oy = Scan.worldToOffset(e.wx - px, e.wy - py, yardsPerUnit, facing)
                 tinsert(into, { wx = e.wx, wy = e.wy, ox = ox, oy = oy, known = true, pass = pass })
@@ -927,11 +943,13 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     text = place.text,
                     entryId = entry.id,
                     indoors = entry.indoors,
+                    seenBoth = entry.seenBoth,
                 })
             else
                 -- The remembered dot stands for this entry from now on.
                 near.entryId = entry.id
                 near.indoors = entry.indoors
+                near.seenBoth = entry.seenBoth
             end
         end
     end
@@ -1110,13 +1128,14 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             end
             return out
         end,
-        sweepNear = function(spots, skip)
+        sweepNear = function(spots, skip, close)
+            local how = close or PRESENCE_WALK
             local sweep = {
-                scale = PRESENCE_WALK.scale,
-                step = PRESENCE_WALK.step,
-                halvings = PRESENCE_WALK.halvings,
+                scale = how.scale,
+                step = how.step,
+                halvings = how.halvings,
                 ignore = #skip > 0 and skip or nil,
-                cellFilter = Presence.nearSpots(spots, reach),
+                cellFilter = Presence.nearSpots(spots, close ~= nil and close.near + WALK_DRIFT or reach),
             }
             local byName, passContinent = self:walkPositions(task, state, cursorX, cursorY, { { name = Scan.PRESENT } }, sweep)
             continent = passContinent or continent

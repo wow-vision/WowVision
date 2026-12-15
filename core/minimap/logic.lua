@@ -769,6 +769,11 @@ end
 
 -- Insert a dot, or move the entry of that name and category already
 -- within matchRadius yards onto it. Returns the entry and whether it is new.
+-- An entry found indoors and then outdoors or the other way shows both
+-- ways (seenBoth, kept from then on): 2026-12-15 Booty Bay, the quest
+-- givers and the banker showed from inside a building and from the
+-- street, and an indoor scan made them indoor dots the outdoor walking
+-- rounds no longer knew (swept again every round).
 function Store:upsert(dot, matchRadius)
     for _, entry in ipairs(self.entries) do
         if entry.name == dot.name
@@ -776,6 +781,9 @@ function Store:upsert(dot, matchRadius)
             and entry.continent == dot.continent
             and distanceSq(entry.wx, entry.wy, dot.wx, dot.wy) <= matchRadius * matchRadius
         then
+            if dot.indoors ~= nil and (entry.indoors == true) ~= (dot.indoors == true) then
+                entry.seenBoth = true
+            end
             for key, value in pairs(dot) do
                 entry[key] = value
             end
@@ -856,14 +864,14 @@ end
 -- only while the player is indoors or outdoors the way the dot is
 -- (2026-12-15 Stormwind: from the street the innkeeper, bank and
 -- auctioneer did not show; from inside the inn the bank and auctioneer in
--- other buildings did, the street's mailboxes not). Returns the dropped
--- entries.
+-- other buildings did, the street's mailboxes not); one seen both ways
+-- (Store:upsert) is judged either way. Returns the dropped entries.
 function Store:dropExcept(kept, wx, wy, continent, radius, indoors)
     local entries, dropped = {}, {}
     for _, entry in ipairs(self.entries) do
         local inRange = entry.continent == continent
             and distanceSq(entry.wx, entry.wy, wx, wy) <= radius * radius
-            and (entry.indoors == true) == (indoors == true)
+            and ((entry.indoors == true) == (indoors == true) or entry.seenBoth == true)
         if inRange and not kept[entry.id] then
             tinsert(dropped, entry)
         else

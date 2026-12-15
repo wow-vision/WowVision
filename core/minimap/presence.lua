@@ -302,7 +302,8 @@ end
 -- - indoors: the round ran indoors (the game's IsIndoors); a dot found
 --   the other way (dot.indoors) is not judged: the minimap shows a dot
 --   only while the player is indoors or outdoors as the dot is (2026-12-15
---   Stormwind, see Store:dropExcept);
+--   Stormwind, see Store:dropExcept), unless it was seen both ways
+--   (dot.seenBoth, Store:upsert);
 -- - watch(dot): true for a dot asked at its place this round whatever
 --   the round swept (the one the player is led to): it counts as missing
 --   in a band round too, so a node someone else gathered goes gone in
@@ -400,7 +401,7 @@ function Memory:update(found, px, py, continent, radius, opts)
     for di, dot in ipairs(self.dots) do
         local keep = true
         local asked = (judged == nil or judged[dot.category] == true)
-            and (dot.indoors == true) == (opts.indoors == true)
+            and ((dot.indoors == true) == (opts.indoors == true) or dot.seenBoth == true)
         if not dotTaken[di] then
             if dot.continent ~= continent then
                 keep = false
@@ -462,12 +463,12 @@ end
 
 -- The remembered dots of one kind with a real place (not at the rim) on
 -- the continent within radius yards of (px, py); with indoors given, only
--- the ones found that way (the others do not show now).
+-- the ones found that way or seen both ways (the others do not show now).
 function Memory:placedWithin(px, py, continent, radius, category, indoors)
     local out = {}
     for _, dot in ipairs(self.dots) do
         if dot.continent == continent and not dot.rim and dot.category == category
-            and (indoors == nil or (dot.indoors == true) == indoors)
+            and (indoors == nil or (dot.indoors == true) == indoors or dot.seenBoth == true)
             and distanceSq(dot.wx, dot.wy, px, py) <= radius * radius
         then
             tinsert(out, dot)
