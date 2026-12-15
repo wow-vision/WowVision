@@ -355,13 +355,23 @@ local function findGroup(ctx, list, known)
                 tinsert(at, { x = ox, y = oy })
             end
         end
+        local stats = ctx.task.stats
+        local cells0, heard0, ignored0 = stats.sweepCells or 0, stats.sweepHeard or 0, stats.ignored or 0
         local found = #at > 0 and ctx.sweepNear(at, ctx.ignoreNow()) or {}
         logNote(string.format(
-            "presence places of two kinds: %s alone round %d of them, %d answered alone, %d places swept",
+            "presence places of two kinds: %s alone round %d of them, %d answered alone, %d places swept%s",
             pass.log or pass.label,
             #cands,
             #at,
-            #found
+            #found,
+            -- Answered alone, swept for nothing (the 2026-12-15 Booty Bay
+            -- mailbox by the bank, twice): what the sweep heard.
+            (#at > 0 and #found == 0) and string.format(
+                " (sweep: %d cells asked, %d heard, %d patches taken for a dot to ignore)",
+                (stats.sweepCells or 0) - cells0,
+                (stats.sweepHeard or 0) - heard0,
+                (stats.ignored or 0) - ignored0
+            ) or ""
         ))
         if #found == 0 then
             -- Nothing of this kind there after all: only a known place of
@@ -781,6 +791,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 flag = pass.flag,
                 baseline = pass.baseline,
                 otherLevel = c.otherLevel,
+                known = c.known,
                 text = nameAt(r.dots or {}),
             }, group, px, py)
             if (pass.baseline and why == nil) or why == "same" then
@@ -861,14 +872,20 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 })
             end
         else
-            local entry, isNew = storePlace(place, continent, mapId, indoors, match)
+            -- A known place is its own entry (asked at the entry's place):
+            -- with the match for its distance it could take over another
+            -- known entry of its kind near it, which then counted as gone
+            -- (2026-12-15 21:14 Booty Bay, quest givers about 100 yards
+            -- off).
+            local own = place.known and Presence.SAME_DOT or match
+            local entry, isNew = storePlace(place, continent, mapId, indoors, own)
             kept[entry.id] = true
             if isNew then
                 tally.add(place.category)
             end
             -- The walking check knows it from now on.
             local near, nearD = self.presenceMemory:nearest(place.wx, place.wy, continent, place.category)
-            if near == nil or nearD > match then
+            if near == nil or nearD > own then
                 self.presenceMemory:add({ wx = place.wx, wy = place.wy, match = match }, continent, viewRadius, {
                     category = place.category,
                     name = placeName(place),
@@ -1096,6 +1113,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 wx = c.wx,
                 wy = c.wy,
                 match = c.match or Scan.matchFor(Scan.distance(c.wx, c.wy, px, py)),
+                known = c.known,
                 category = pass.category,
                 label = pass.label,
                 flag = pass.flag,

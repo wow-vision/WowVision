@@ -152,6 +152,7 @@ local function sweepPositions(task, work, radius, opts)
                 if c == nil then
                     c = { ix = cell[1], iy = cell[2], n = 0 }
                     byName[key] = c
+                    stats.sweepHeard = (stats.sweepHeard or 0) + 1
                 end
                 c.n = c.n + 1
                 c.grey = c.grey or dot.otherLevel

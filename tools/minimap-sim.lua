@@ -153,7 +153,7 @@ end
 -- the flight master, the auctioneer north-east and a repairer 11 yards
 -- from it (not confirmed), dots shown whatever tracking is on where the
 -- scans placed them. START_X/START_Y: 51 54 = the spot by the mailbox,
--- -12 0 = by the flight master.
+-- -12 0 = by the flight master, 63 -51 = by the north-east auctioneer.
 LAYOUTS.bootymail = function()
     local d = {}
     local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
@@ -292,6 +292,10 @@ end
 if mode == "scan" then
   for n = 1, tonumber(arg[4] or "1") do
     logLines = {}
+    -- MOVE_X/MOVE_Y: the spot of the second and later scans.
+    if n > 1 and os.getenv("MOVE_X") ~= nil then
+        player.x, player.y = tonumber(os.getenv("MOVE_X")), tonumber(os.getenv("MOVE_Y") or "0")
+    end
     switches = 0
     local frames, task = runTask(function(task)
         task.state = Engine.capture()

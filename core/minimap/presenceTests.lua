@@ -812,6 +812,15 @@ testRunner:addSuite("MinimapPresence", {
         Presence.addPlace(base, { wx = 100, wy = 0, category = "unsorted", baseline = true }, {}, 0, 0)
         t:assertEqual(Presence.addPlace(base, { wx = 115, wy = 0, category = "repair" }, {}, 0, 0), "same")
         t:assertEqual(Presence.addPlace(base, { wx = 100, wy = 50, category = "repair" }, {}, 0, 0), nil)
+        -- Two known places are two dots beyond SAME_DOT, whatever the
+        -- wide matches say (known quest givers 41 yards apart, 100 off).
+        local both = {}
+        Presence.addPlace(both, { wx = 100, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0)
+        t:assertEqual(Presence.addPlace(both, { wx = 141, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), nil)
+        t:assertEqual(Presence.addPlace(both, { wx = 115, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), nil)
+        t:assertEqual(Presence.addPlace(both, { wx = 103, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), "same")
+        -- A new place still falls under them.
+        t:assertEqual(Presence.addPlace(both, { wx = 125, wy = 0, category = "unsorted", baseline = true }, {}, 0, 0), "same")
     end,
 
     ["known dots that still answer at their place are found again"] = function(t)
