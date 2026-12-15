@@ -172,8 +172,11 @@ end
 -- every filter off show whatever tracking is on: one that came into range
 -- after the first pass (2026-12-14: a dot 90 yards out answered from the
 -- reagent pass on, and the probe found it with every filter off). They
--- take the first pass's kind. ask(place) -> dots at it now. Returns how
--- many changed.
+-- take the first pass's kind. ask(place) -> dots at it now (asked on the
+-- double-size minimap: on the full-size one a place 17 units from a dot
+-- shown whatever tracking is on heard it, 2026-12-15 Booty Bay walk, and
+-- the auctioneer by the bank was renamed unsorted). Returns how many
+-- changed.
 local function confirmKinds(places, filters, firstPass, ask)
     local toCheck = {}
     for _, place in ipairs(places) do
@@ -252,6 +255,10 @@ local SORT_CLEAR = Presence.HEAR_MAX / SORT_SCALE + SORT_RING + 4
 -- The local check's scales: down to 1.6, where a dot to ignore blinds
 -- only about 11 units round it (21 on the check's 0.8).
 local LOCAL_SCALES = { 0.4, 0.8, 1.6 }
+-- Units round a place beside such a dot that its local check covers: the
+-- last scale's square that hears its dot lies within about 8 units of it,
+-- the place a few units off besides.
+local BESIDE_REACH = 12
 
 local function findGroup(ctx, list, known)
     local info = { known = #known, still = 0, spots = 0, fresh = 0, twoKinds = 0, lost = 0, beside = 0 }
@@ -293,7 +300,7 @@ local function findGroup(ctx, list, known)
         local beside, ox, oy = besideIgnored(c)
         if beside and #list > 1 then
             info.beside = info.beside + 1
-            tinsert(besideAt, { x = ox, y = oy })
+            tinsert(besideAt, { x = ox, y = oy, cand = c })
         else
             tinsert(items, { cand = c })
         end
@@ -428,8 +435,31 @@ local function findGroup(ctx, list, known)
             end
         end
     end
-    local lostAt = besideAt
+    local lostAt = {}
+    -- A known place's own kind first: when both kinds' sweeps find the one
+    -- spot (two dots too close to tell apart, an auctioneer and a repairer
+    -- 11 yards apart), the place keeps its kind instead of turning into the
+    -- other on every repeat scan (simulated Booty Bay 2026-12-15).
+    local function ownKindOf(pass)
+        for _, cand in ipairs(again[pass]) do
+            if cand.known and cand.pass.category == pass.category then
+                return true
+            end
+        end
+        return false
+    end
+    local ordered = {}
     for _, pass in ipairs(passOrder) do
+        if ownKindOf(pass) then
+            tinsert(ordered, pass)
+        end
+    end
+    for _, pass in ipairs(passOrder) do
+        if not ownKindOf(pass) then
+            tinsert(ordered, pass)
+        end
+    end
+    for _, pass in ipairs(ordered) do
         closer(pass, again[pass])
     end
     for _, l in ipairs(lost) do
@@ -444,7 +474,7 @@ local function findGroup(ctx, list, known)
             end
         end
     end
-    if #lostAt > 0 then
+    if #lostAt > 0 or #besideAt > 0 then
         -- Left out: the dots to ignore and every place found so far.
         local leaveOut = ctx.ignoreNow()
         for _, p in ipairs(skip) do
@@ -474,7 +504,46 @@ local function findGroup(ctx, list, known)
             lostSearch(a, heard)
             lostSearch(b, heard)
         end
-        lostSearch(list, lostAt)
+        -- A new place beside a dot shown whatever tracking is on: its own
+        -- place is good (the sweep left that dot out), only its kind is
+        -- asked, by the local check close round it with half the kinds on
+        -- and so down; nothing swept again (2026-12-15 Booty Bay: a
+        -- walking round looked for one mailbox that way, check and sweep
+        -- per half, 11.7 s).
+        local function besideSearch(group, cands)
+            switchTo(ctx.filters, group)
+            info.lostChecks = (info.lostChecks or 0) + 1
+            local at = {}
+            for _, c in ipairs(cands) do
+                tinsert(at, { x = c.x, y = c.y })
+            end
+            local heard = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, leaveOut, nil, Presence.squaresNear(at, BESIDE_REACH), LOCAL_SCALES)
+            local near = {}
+            for _, c in ipairs(cands) do
+                if Presence.nearAnyOffset(c.x, c.y, heard, BESIDE_REACH) then
+                    tinsert(near, c)
+                end
+            end
+            if #near == 0 then
+                return
+            end
+            if #group == 1 then
+                for _, c in ipairs(near) do
+                    info.lostFound = (info.lostFound or 0) + 1
+                    tinsert(results, { cand = c.cand, pass = group[1], dots = ctx.askAt(c.cand, SORT_SCALE, SORT_RING) })
+                end
+                return
+            end
+            local a, b = Presence.splitKinds(group, ctx.likely)
+            besideSearch(a, near)
+            besideSearch(b, near)
+        end
+        if #lostAt > 0 then
+            lostSearch(list, lostAt)
+        end
+        if #besideAt > 0 then
+            besideSearch(list, besideAt)
+        end
     end
     return results, info, quiet
 end
@@ -761,7 +830,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         groupDone(#rest .. " kinds at once", info, addResults(results), q0, t0)
     end
     local changed = confirmKinds(places, filters, passes[1], function(place)
-        return ctx.askAt(place)
+        return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
@@ -1064,7 +1133,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         return
     end
     local changed = confirmKinds(places, filters, passes[1], function(place)
-        return ctx.askAt(place)
+        return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
@@ -1194,9 +1263,15 @@ local function guidanceGoal()
 end
 
 -- True when the player is led to this remembered dot.
+-- Only the remembered dot nearest the goal is it (2026-12-15 Booty Bay:
+-- led to the banker, a dot 11 yards from it went missing and "gone" was
+-- said).
 function isGoal(dot)
     local gx, gy = guidanceGoal()
-    return gx ~= nil and Scan.distance(gx, gy, dot.wx, dot.wy) <= GOAL_YARDS
+    if gx == nil or Scan.distance(gx, gy, dot.wx, dot.wy) > GOAL_YARDS then
+        return false
+    end
+    return module.presenceMemory:nearest(gx, gy, dot.continent) == dot
 end
 
 -- A dot gone from the minimap while the player was led to it and is not

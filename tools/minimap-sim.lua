@@ -132,6 +132,21 @@ LAYOUTS.bootyrows = function()
     add(150, 80, "TaxiNode", 10)
     return d
 end
+-- Booty Bay from the 2026-12-15 17:16-17:19 test, seen from the testing
+-- spot (world -14468, 464): the banker (indoor scan, soft target 4 yards
+-- off), the mailbox by the bank (walk and rescan), the auctioneer and
+-- repairer north-east (size probe), dots shown whatever tracking is on
+-- where two scans from two spots agreed.
+LAYOUTS.bootybank = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(16, 31, "always") add(18, -14, "always") add(0, -50, "always")
+    add(44, 64, "Banker", 10)
+    add(76, 79, "Mailbox")
+    add(83, -60, "Auctioneer", 10)
+    add(94, -57, "Repair", 12)
+    return d
+end
 -- A city street: many kinds spread out, a few touching.
 LAYOUTS.city = function()
     local d = {}
