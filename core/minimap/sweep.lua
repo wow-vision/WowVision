@@ -46,7 +46,14 @@ local refineMerged
 -- size: about 300 questions (5 s) a look, and a larger patch was not
 -- looked at but split by its size (2026-12-14: a scan ran 30 s; a coarser
 -- step made 6 dots of one repairer). The descent asks a few dozen.
-local REFINE = { scales = { 1, 2, 2 }, maxCells = 60 }
+-- Only squares that can hold a dot of the patch are asked: within a
+-- heard cell's reach (HEAR_MAX at the sweep's scale) plus half a square's
+-- diagonal. Over the patch's whole box, and at most 60, a patch by the
+-- player holding an auctioneer, a repairer and four dots to ignore (80
+-- squares) was split by its size instead, and the spots near the dots to
+-- ignore dropped with them: both real dots lost (2026-12-15 21:27 Booty
+-- Bay, simulated the same).
+local REFINE = { scales = { 1, 2, 2 }, maxCells = 120 }
 -- Full-size units within which a dot answers (Scan.Presence.HEAR_MAX, the
 -- largest measured); a patch this far over scale from a dot to ignore is
 -- that dot.
@@ -54,16 +61,23 @@ local IGNORE_REACH = 13
 
 -- Inside a running scan: offsets (full-size units) of the dots one merged
 -- patch holds, or {} when the closer look found none.
-function refineMerged(task, comp, sweepStep)
+function refineMerged(task, comp, sweepStep, sweepScale)
     local Presence = Scan.Presence
     local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
     local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
     local scales = REFINE.scales
     local size = Presence.HEAR_MIN / scales[1] * 1.38
+    local reach = Presence.HEAR_MAX / sweepScale + size * 0.71
+    local heardAt = {}
+    for _, c in ipairs(comp.cells) do
+        tinsert(heardAt, { x = c.ix * sweepStep, y = c.iy * sweepStep })
+    end
     local cells = {}
     for y = y0, y1 + size / 2, size do
         for x = x0, x1 + size / 2, size do
-            tinsert(cells, { x = x, y = y, size = size })
+            if Presence.nearAnyOffset(x, y, heardAt, reach) then
+                tinsert(cells, { x = x, y = y, size = size })
+            end
         end
     end
     if #cells > REFINE.maxCells then
@@ -303,7 +317,7 @@ local function sweepPositions(task, work, radius, opts)
         m.spot[2] = Scan.edgeCentre(m.e.bottom, m.e.top, half)
     end
     for _, r in ipairs(toRefine) do
-        local spots = refineMerged(task, r.comp, SWEEP_STEP)
+        local spots = refineMerged(task, r.comp, SWEEP_STEP, opts.scale)
         if #spots > 0 and r.comp.ignored ~= nil then
             -- The closer look places each dot to a few units.
             spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)

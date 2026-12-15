@@ -600,6 +600,12 @@ Presence.GROUP_RADIUS = 12
 -- taken for the banker and the banker never kept (simulated from the
 -- 2026-12-15 20:56 Booty Bay test, where the two stood 8.1 yards apart).
 Presence.SAME_DOT = 5
+-- Yards: a place one kind's own sweep put down (place.exact: only that
+-- kind shows, each dot placed to a few yards) is the same as another of
+-- its kind this close only. With the match for the distance (25 to 60
+-- yards) a repairer 30 yards from another was dropped (2026-12-15 21:27
+-- Booty Bay, simulated the same).
+Presence.SAME_KIND_EXACT = 10
 -- Yards: a place this close to a dot shown whatever tracking is on is
 -- that dot. It was the match for the distance (25 to 60 yards) while such
 -- dots were placed up to 26 yards off (merged on the half-size sweep);
@@ -1097,7 +1103,8 @@ end
 -- its own kind within the match for its distance from (px, py) (a known
 -- dot asked at its place and found again by the sweep), a dot shown
 -- whatever tracking is on within BASELINE_SAME; two known places
--- (place.known) only within SAME_DOT. readName
+-- (place.known) only within SAME_DOT, a place one kind's own sweep put
+-- down (place.exact) its kind within SAME_KIND_EXACT. readName
 -- (optional) is asked only for a place kept: the game's name there.
 -- Returns why it was left out ("group", "same"), or nil.
 function Presence.addPlace(places, place, group, px, py, readName)
@@ -1113,8 +1120,9 @@ function Presence.addPlace(places, place, group, px, py, readName)
         -- about 100 yards off, fell under the match for that distance and
         -- were dropped from the lists).
         local bothKnown = place.known and other.known
+        local kindReach = place.exact and math.min(sameKind, Presence.SAME_KIND_EXACT) or sameKind
         if gap <= Presence.SAME_DOT
-            or (not bothKnown and other.category == place.category and gap <= sameKind)
+            or (not bothKnown and other.category == place.category and gap <= kindReach)
             or (not bothKnown and other.baseline and gap <= Presence.BASELINE_SAME)
         then
             return "same"

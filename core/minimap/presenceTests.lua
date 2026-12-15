@@ -819,6 +819,13 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(Presence.addPlace(both, { wx = 141, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), nil)
         t:assertEqual(Presence.addPlace(both, { wx = 115, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), nil)
         t:assertEqual(Presence.addPlace(both, { wx = 103, wy = 0, category = "unsorted", baseline = true, known = true }, {}, 0, 0), "same")
+        -- A place one kind's own sweep put down: its kind within
+        -- SAME_KIND_EXACT only (a repairer 30 yards from another).
+        local rep = {}
+        Presence.addPlace(rep, { wx = 100, wy = 0, category = "repair" }, {}, 0, 0)
+        t:assertEqual(Presence.addPlace(rep, { wx = 130, wy = 0, category = "repair", exact = true }, {}, 0, 0), nil)
+        t:assertEqual(Presence.addPlace(rep, { wx = 108, wy = 0, category = "repair", exact = true }, {}, 0, 0), "same")
+        t:assertEqual(Presence.addPlace(rep, { wx = 160, wy = 0, category = "repair" }, {}, 0, 0), "same")
         -- A new place still falls under them.
         t:assertEqual(Presence.addPlace(both, { wx = 125, wy = 0, category = "unsorted", baseline = true }, {}, 0, 0), "same")
     end,

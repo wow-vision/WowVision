@@ -175,8 +175,11 @@ end
 -- take the first pass's kind. ask(place) -> dots at it now (asked on the
 -- double-size minimap: on the full-size one a place 17 units from a dot
 -- shown whatever tracking is on heard it, 2026-12-15 Booty Bay walk, and
--- the auctioneer by the bank was renamed unsorted). Returns how many
--- changed.
+-- the auctioneer by the bank was renamed unsorted). One renamed within
+-- BASELINE_SAME of a place of that kind is that dot found again and is
+-- dropped (a kind's own sweep hears the dots shown whatever tracking is
+-- on too: two such dots 115 yards out came twice, simulated Booty Bay
+-- 2026-12-15). Returns how many changed.
 local function confirmKinds(places, filters, firstPass, ask)
     local toCheck = {}
     for _, place in ipairs(places) do
@@ -189,11 +192,35 @@ local function confirmKinds(places, filters, firstPass, ask)
     end
     setFilters(filters, nil)
     Engine.wait(SWITCH_FRAMES)
-    local changed = 0
+    local changed, renamed = 0, {}
     for _, place in ipairs(toCheck) do
         if #ask(place) > 0 then
             place.category, place.label, place.flag, place.baseline = firstPass.category, firstPass.label, nil, true
             changed = changed + 1
+            renamed[place] = true
+        end
+    end
+    if changed > 0 then
+        local kept = {}
+        for _, place in ipairs(places) do
+            local again = false
+            if renamed[place] then
+                for _, other in ipairs(kept) do
+                    if other.baseline and Scan.distance(place.wx, place.wy, other.wx, other.wy) <= Presence.BASELINE_SAME then
+                        again = true
+                        break
+                    end
+                end
+            end
+            if not again then
+                tinsert(kept, place)
+            end
+        end
+        for i = #places, 1, -1 do
+            places[i] = nil
+        end
+        for i, place in ipairs(kept) do
+            places[i] = place
         end
     end
     return changed
@@ -384,6 +411,8 @@ local function findGroup(ctx, list, known)
             end
         end
         for _, c in ipairs(found) do
+            -- Swept with this kind alone: placed to a few yards.
+            c.exact = true
             tinsert(results, { cand = c, pass = pass, dots = ctx.askAt(c) })
         end
     end
@@ -792,6 +821,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 baseline = pass.baseline,
                 otherLevel = c.otherLevel,
                 known = c.known,
+                exact = c.exact,
                 text = nameAt(r.dots or {}),
             }, group, px, py)
             if (pass.baseline and why == nil) or why == "same" then
@@ -877,7 +907,12 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             -- known entry of its kind near it, which then counted as gone
             -- (2026-12-15 21:14 Booty Bay, quest givers about 100 yards
             -- off).
-            local own = place.known and Presence.SAME_DOT or match
+            -- A place one kind's own sweep put down: its kind's entries
+            -- within SAME_KIND_EXACT only (a repairer 30 yards from another
+            -- took over its entry).
+            local own = place.known and Presence.SAME_DOT
+                or place.exact and math.min(match, Presence.SAME_KIND_EXACT)
+                or match
             local entry, isNew = storePlace(place, continent, mapId, indoors, own)
             kept[entry.id] = true
             if isNew then
