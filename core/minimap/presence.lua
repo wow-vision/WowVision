@@ -537,6 +537,23 @@ end
 
 -- Yards around a group member whose own dot answers like any other.
 Presence.GROUP_RADIUS = 12
+-- ---- which places are one dot ----
+-- Every "is this the dot found already" decision goes through samePlace
+-- (places of one scan or walking round, addPlace and confirmKinds),
+-- kindReach (a place against the scanner's list entries, which count as
+-- known places) and onSameSpot (an old list entry under a dot shown
+-- whatever tracking is on). Three rules, each from a measured miss:
+-- 1. Any two kinds on the same spot (SAME_DOT) are one dot (an NPC
+--    under two tracking types, a vendor who repairs), unless twoDots.
+-- 2. Two places of one kind within kindReach are one dot: the match for
+--    the distance (placing grows rougher further out), narrower where
+--    both were placed exactly (known places, a kind's own sweep).
+-- 3. A place of another kind within BASELINE_SAME of a dot shown whatever
+--    tracking is on is that dot (it answers for every kind).
+-- The walking memory (Memory:update) matches a remembered dot to a place
+-- of its kind within the larger match of the two, rule 2 without the
+-- narrowing: a dot is placed anew each round, a few yards off each time.
+
 -- Yards: a dot found again by a later pass (an NPC under two types, a
 -- vendor who repairs) is the one already found. A sweep places most dots
 -- within about 3 yards; at 8 an auctioneer 7.6 yards from a banker was
@@ -559,6 +576,7 @@ function Presence.twoDots(a, b)
     end
     return (a.exact and b.exact) or a.category == "mailboxes" or b.category == "mailboxes"
 end
+
 -- Yards: a place one kind's own sweep put down (place.exact: only that
 -- kind shows, each dot placed to a few yards) is the same as another of
 -- its kind this close only. With the match for the distance (25 to 60
@@ -572,6 +590,41 @@ Presence.SAME_KIND_EXACT = 10
 -- yards, and the wide match hid a repairer 55 yards from one (simulated
 -- Booty Bay, 2026-12-15).
 Presence.BASELINE_SAME = 20
+
+-- Rule 1: a and b lie on the same spot and are not twoDots.
+function Presence.onSameSpot(a, b)
+    return Scan.distance(a.wx, a.wy, b.wx, b.wy) <= Presence.SAME_DOT and not Presence.twoDots(a, b)
+end
+
+-- Rule 2's yards for place a against a place or entry b of its kind;
+-- match: the match for a's distance from the player (Scan.matchFor). Two
+-- known places that both answered at their own place are two dots beyond
+-- SAME_DOT (2026-12-15 21:14 Booty Bay: two known quest givers 41 and 48
+-- yards from a third, about 100 yards off, fell under the match for that
+-- distance and were dropped); a place a kind's own sweep put down
+-- (a.exact) only within SAME_KIND_EXACT.
+function Presence.kindReach(a, b, match)
+    if a.known and b.known then
+        return Presence.SAME_DOT
+    end
+    if a.exact then
+        return math.min(match, Presence.SAME_KIND_EXACT)
+    end
+    return match
+end
+
+-- True when place a is the dot at place b (rules 1 to 3); match as for
+-- kindReach.
+function Presence.samePlace(a, b, match)
+    if Presence.onSameSpot(a, b) then
+        return true
+    end
+    local gap = Scan.distance(a.wx, a.wy, b.wx, b.wy)
+    if a.category == b.category and gap <= Presence.kindReach(a, b, match) then
+        return true
+    end
+    return not (a.known and b.known) and b.baseline and not a.baseline and gap <= Presence.BASELINE_SAME
+end
 
 -- The kinds a pass can sort: the sorted filters (Scan.FILTER_CATEGORY,
 -- Scan.QUEST_FILTER_FLAG) without town arrows (POI: they ride the rim at a
@@ -1238,32 +1291,18 @@ function Presence.nameAt(dots)
 end
 
 -- Adds a pass's place unless it lies at a group member (group: { wx, wy }
--- list) or on a dot found already: of any kind within SAME_DOT yards, of
--- its own kind within the match for its distance from (px, py) (a known
--- dot asked at its place and found again by the sweep), a dot shown
--- whatever tracking is on within BASELINE_SAME; two known places
--- (place.known) only within SAME_DOT, a place one kind's own sweep put
--- down (place.exact) its kind within SAME_KIND_EXACT. readName
+-- list) or is a dot found already (samePlace, with the match for its
+-- distance from px, py: a known dot asked at its place and found again
+-- by the sweep is one). readName
 -- (optional) is asked only for a place kept: the game's name there.
 -- Returns why it was left out ("group", "same"), or nil.
 function Presence.addPlace(places, place, group, px, py, readName)
     if Presence.nearAny(place.wx, place.wy, group, Presence.GROUP_RADIUS) then
         return "group"
     end
-    local sameKind = Scan.matchFor(px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0)
+    local match = Scan.matchFor(px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0)
     for _, other in ipairs(places) do
-        local gap = Scan.distance(place.wx, place.wy, other.wx, other.wy)
-        -- Two known places that both answered at their own place are two
-        -- dots: the wide matches are for a dot swept anew (2026-12-15 21:14
-        -- Booty Bay: two known quest givers 41 and 48 yards from a third,
-        -- about 100 yards off, fell under the match for that distance and
-        -- were dropped from the lists).
-        local bothKnown = place.known and other.known
-        local kindReach = place.exact and math.min(sameKind, Presence.SAME_KIND_EXACT) or sameKind
-        if (gap <= Presence.SAME_DOT and not Presence.twoDots(place, other))
-            or (not bothKnown and other.category == place.category and gap <= kindReach)
-            or (not bothKnown and other.baseline and not place.baseline and gap <= Presence.BASELINE_SAME)
-        then
+        if Presence.samePlace(place, other, match) then
             return "same"
         end
     end

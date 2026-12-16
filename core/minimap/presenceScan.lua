@@ -56,9 +56,10 @@ local Presence = Scan.Presence
 -- 3. A ring round the player's arrow for a dot under it (underArrow).
 -- 4. Every filter off again: a place that still answers is a dot shown
 --    whatever tracking is on (confirmKinds).
--- 5. Into the lists: addPlace has decided which places are one dot
---    (SAME_DOT, the kind's match, exact and known places, dots shown
---    whatever tracking is on); storePlace merges into the entries; what
+-- 5. Into the lists: which places are one dot is decided by the same-dot
+--    rules in presence.lua (samePlace in addPlace and confirmKinds,
+--    kindReach against the entries, onSameSpot for an old entry under a
+--    dot shown whatever tracking is on); storePlace merges; what
 --    was not found again in range is dropped (Store:dropExcept; kinds that
 --    stay put only near, nothing under the arrow).
 --
@@ -66,7 +67,7 @@ local Presence = Scan.Presence
 -- player's own tracking, sweeping at PRESENCE_WALK, empty answers kept 10
 -- seconds (Presence.EmptyMemory); its places are matched with the walking
 -- memory: a new one is spoken when the lists do not hold it, a dot is gone
--- after GONE_SWEEPS whole rounds missing it near enough to judge.
+-- after GONE_SWEEPS rounds missing it near enough to judge.
 --
 -- History in short: until 2026-12-15 every kind was a pass of its own over
 -- the whole minimap (Booty Bay 45 s: 19 s sweeps, 24 s checks). On
@@ -209,12 +210,13 @@ end
 -- take the first pass's kind. ask(place) -> dots at it now (asked on the
 -- double-size minimap: on the full-size one a place 17 units from a dot
 -- shown whatever tracking is on heard it, 2026-12-15 Booty Bay walk, and
--- the auctioneer by the bank was renamed unsorted). One renamed within
--- BASELINE_SAME of a place of that kind is that dot found again and is
--- dropped (a kind's own sweep hears the dots shown whatever tracking is
--- on too: two such dots 115 yards out came twice, simulated Booty Bay
--- 2026-12-15). Returns how many changed.
-local function confirmKinds(places, filters, firstPass, ask)
+-- the auctioneer by the bank was renamed unsorted). One renamed that is
+-- the same dot as a place of that kind (Presence.samePlace, match for its
+-- distance from px, py) is that dot found again and is dropped (a kind's
+-- own sweep hears the dots shown whatever tracking is on too: two such
+-- dots 115 yards out came twice, simulated Booty Bay 2026-12-15).
+-- Returns how many changed.
+local function confirmKinds(places, filters, firstPass, px, py, ask)
     local toCheck = {}
     for _, place in ipairs(places) do
         -- A dot under the arrow had this check where it was found. A known
@@ -244,8 +246,9 @@ local function confirmKinds(places, filters, firstPass, ask)
         for _, place in ipairs(places) do
             local again = false
             if renamed[place] then
+                local match = Scan.matchFor(Scan.distance(place.wx, place.wy, px, py))
                 for _, other in ipairs(kept) do
-                    if other.baseline and Scan.distance(place.wx, place.wy, other.wx, other.wy) <= Presence.BASELINE_SAME then
+                    if other.baseline and Presence.samePlace(place, other, match) then
                         again = true
                         break
                     end
@@ -728,6 +731,10 @@ local function placeName(place)
     return place.label or module:categoryLabel(place.category)
 end
 
+-- A list entry as the same-dot rules see it (Presence.kindReach): a known
+-- place.
+local LIST_ENTRY = { known = true }
+
 -- A found dot with a real place into the list, known by place (its kind
 -- as the name, the game's secret name kept as text to speak). match:
 -- yards within which an entry of its kind is this one. Returns the entry
@@ -1058,7 +1065,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             GetTime() - t0
         ))
     end
-    local changed = confirmKinds(places, filters, passes[1], function(place)
+    local changed = confirmKinds(places, filters, passes[1], px, py, function(place)
         return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
     if changed > 0 then
@@ -1076,17 +1083,11 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             -- no list entry, not remembered.
             far[place.category] = (far[place.category] or 0) + 1
         else
-            -- A known place is its own entry (asked at the entry's place):
-            -- with the match for its distance it could take over another
-            -- known entry of its kind near it, which then counted as gone
-            -- (2026-12-15 21:14 Booty Bay, quest givers about 100 yards
-            -- off).
-            -- A place one kind's own sweep put down: its kind's entries
-            -- within SAME_KIND_EXACT only (a repairer 30 yards from another
-            -- took over its entry).
-            local own = place.known and Presence.SAME_DOT
-                or place.exact and math.min(match, Presence.SAME_KIND_EXACT)
-                or match
+            -- Rule 2 of the same-dot rules (Presence.kindReach) against the
+            -- list's entries, which count as known places: a known place
+            -- is its own entry only, a place a kind's own sweep put down
+            -- takes over an entry of its kind within SAME_KIND_EXACT only.
+            local own = Presence.kindReach(place, LIST_ENTRY, match)
             local entry, isNew = storePlace(place, continent, mapId, indoors, own)
             kept[entry.id] = true
             if isNew then
@@ -1121,7 +1122,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         if place.baseline and not place.rim then
             for _, near in ipairs(store:around(place.wx, place.wy, continent, Presence.SAME_DOT)) do
                 local e = near.entry
-                if e.category ~= place.category and not kept[e.id] then
+                if e.category ~= place.category and not kept[e.id] and Presence.onSameSpot(place, e) then
                     store:remove(e.id)
                     self.presenceMemory:forgetEntry(e.id)
                     baselineDropped = baselineDropped + 1
@@ -1383,7 +1384,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         logNote("presence: lost the player position")
         return
     end
-    local changed = confirmKinds(places, filters, passes[1], function(place)
+    local changed = confirmKinds(places, filters, passes[1], px, py, function(place)
         return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
     if changed > 0 then

@@ -861,6 +861,24 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(q[4].y, 10)
     end,
 
+    ["the same-dot rules: kind reach, same spot, a dot shown whatever tracking is on"] = function(t)
+        local entry = { known = true }
+        t:assertEqual(Presence.kindReach({ known = true }, entry, 40), Presence.SAME_DOT)
+        t:assertEqual(Presence.kindReach({ exact = true }, entry, 40), Presence.SAME_KIND_EXACT)
+        t:assertEqual(Presence.kindReach({}, entry, 40), 40)
+        local bank = { wx = 0, wy = 0, category = "banker" }
+        t:assertTrue(Presence.onSameSpot({ wx = 4, wy = 0, category = "repair" }, bank))
+        t:assertFalse(Presence.onSameSpot({ wx = 4, wy = 0, category = "mailboxes" }, bank))
+        t:assertFalse(Presence.onSameSpot({ wx = 6, wy = 0, category = "repair" }, bank))
+        local giver = { wx = 0, wy = 0, category = "unsorted", baseline = true }
+        t:assertTrue(Presence.samePlace({ wx = 18, wy = 0, category = "repair" }, giver, 25))
+        t:assertFalse(Presence.samePlace({ wx = 22, wy = 0, category = "repair" }, giver, 25))
+        -- One renamed to the kind shown whatever tracking is on (confirm):
+        -- that kind's match, as for any place of that kind.
+        t:assertTrue(Presence.samePlace({ wx = 24, wy = 0, category = "unsorted", baseline = true }, giver, 25))
+        t:assertFalse(Presence.samePlace({ wx = 24, wy = 0, category = "unsorted", baseline = true, exact = true }, giver, 25))
+    end,
+
     ["two dots shown whatever tracking is on, each swept, stay two 27 yards apart"] = function(t)
         local places = {}
         local a = { wx = 100, wy = 0, category = "unsorted", baseline = true, exact = true }
