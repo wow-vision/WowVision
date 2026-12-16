@@ -336,6 +336,8 @@ do
     harness.gameQuestEntry = function(questId)
         return harness.log[questId]
     end
+    -- the stand-in module, for tests that give it an NPC index
+    harness.module = questModule
     loadAddonFile("core/quests/scanner.lua")
     WowVision.quests._scannerLiveHarness = harness
     loadAddonFile("core/quests/scannerLiveTests.lua")

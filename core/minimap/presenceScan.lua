@@ -955,7 +955,12 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
     -- What the minimap shows in range and the scan did not find is gone,
     -- from the lists and the walking memory alike.
-    local dropped = store:dropExcept(kept, px, py, continent, viewRadius * 0.9, indoors)
+    -- Kinds that stay put: judged only near (Presence.staysPut).
+    local dropped = store:dropExcept(kept, px, py, continent, viewRadius * 0.9, indoors, {
+        staysPut = Presence.staysPut,
+        near = Presence.STAY_NEAR,
+        scans = Presence.STAY_SCANS,
+    })
     for _, entry in ipairs(dropped) do
         self.presenceMemory:forgetEntry(entry.id)
     end
@@ -1241,8 +1246,18 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         self:goalGone(dot, px, py)
     end
     for _, dot in ipairs(result.left) do
-        logNote(string.format("presence left range: %s%s", dot.name or "?", dot.rim and " (at the rim)" or ""))
-        self.store:remove(dot.entryId)
+        -- A kind that stays put keeps its list entry for the session: back
+        -- in range, the walk finds it in the lists and stays quiet.
+        local keepEntry = Presence.staysPut(dot.category)
+        logNote(string.format(
+            "presence left range: %s%s%s",
+            dot.name or "?",
+            dot.rim and " (at the rim)" or "",
+            keepEntry and ", list entry kept" or ""
+        ))
+        if not keepEntry then
+            self.store:remove(dot.entryId)
+        end
     end
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.

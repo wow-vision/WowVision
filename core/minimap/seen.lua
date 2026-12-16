@@ -146,6 +146,8 @@ function module:seenTargets(category, radius)
                 distance = near.distance,
                 seen = true,
                 indoors = entry.indoors,
+                -- Known by place (secret names): named by its kind only.
+                byPlace = entry.byPlace == true,
             })
         end
     end

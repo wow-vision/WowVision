@@ -126,6 +126,30 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#m.dots, 0)
     end,
 
+    ["a kind that stays put goes gone only near the player"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233, { category = "auctioneer" })
+        m:add(place(30, 0), 1, 233, { category = "banker" })
+        m:add(place(-100, 0), 1, 233, { category = "questGiver" })
+        m:update({}, 0, 0, 1, 233)
+        m:update({}, 0, 0, 1, 233)
+        local r = m:update({}, 0, 0, 1, 233)
+        t:assertEqual(#r.gone, 2)
+        t:assertEqual(#m.dots, 1)
+        t:assertEqual(m.dots[1].category, "auctioneer")
+        t:assertEqual(m.dots[1].missing, 0)
+    end,
+
+    ["which kinds stay put"] = function(t)
+        t:assertTrue(Presence.staysPut("mailboxes"))
+        t:assertTrue(Presence.staysPut("banker"))
+        t:assertTrue(Presence.staysPut("classTrainers"))
+        t:assertFalse(Presence.staysPut("questGiver"))
+        t:assertFalse(Presence.staysPut("unsorted"))
+        t:assertFalse(Presence.staysPut("spell:2383"))
+        t:assertFalse(Presence.staysPut(nil))
+    end,
+
     ["the dot the player is led to goes gone in band rounds too"] = function(t)
         local m = Memory.new()
         m:add(place(100, 0), 1, 233, { category = "spell:2383" })
@@ -689,6 +713,27 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#dropped, 1)
         t:assertEqual(dropped[1].wx, 90)
         t:assertEqual(#store.entries, 3)
+    end,
+
+    ["a scan drops a kind that stays put only near, after two scans missing it"] = function(t)
+        local store = Scan.Store.new()
+        local stay = { staysPut = Presence.staysPut, near = 50, scans = 2 }
+        local near = store:upsert({ name = "Banker", category = "banker", wx = 30, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Auctioneer", category = "auctioneer", wx = 120, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Quest", category = "questGiver", wx = 0, wy = 120, continent = 1 }, 15)
+        local dropped = store:dropExcept({}, 0, 0, 1, 200, false, stay)
+        t:assertEqual(#dropped, 1)
+        t:assertEqual(dropped[1].name, "Quest")
+        t:assertEqual(near.missed, 1)
+        -- Found again: the count starts over.
+        store:dropExcept({ [near.id] = true }, 0, 0, 1, 200, false, stay)
+        t:assertEqual(near.missed, nil)
+        store:dropExcept({}, 0, 0, 1, 200, false, stay)
+        dropped = store:dropExcept({}, 0, 0, 1, 200, false, stay)
+        t:assertEqual(#dropped, 1)
+        t:assertEqual(dropped[1].name, "Banker")
+        t:assertEqual(#store.entries, 1)
+        t:assertEqual(store.entries[1].name, "Auctioneer")
     end,
 
     ["a scan by place judges only entries found indoors or outdoors as it runs"] = function(t)

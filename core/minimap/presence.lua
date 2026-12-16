@@ -245,6 +245,31 @@ end
 -- (beyond ARRIVING_SHARE, in its direction) has arrived: it gets its real
 -- place (inRange). A rim dot missing GONE_SWEEPS rounds is dropped
 -- silently (left): its distance was never known.
+--
+-- Kinds that stay put (staysPut: mailboxes and the town NPCs, not quest
+-- givers, gathering nodes or the dots shown whatever tracking is on) are
+-- judged missing only within STAY_NEAR yards of the player, and a scan
+-- drops one only after STAY_SCANS scans in a row near it that did not
+-- find it. Far away such a dot often does not answer (levels, stacked
+-- floors: 2026-12-15 Booty Bay, the north-east auctioneer from the bank)
+-- and the user keeps it for the session (2026-12-16); nothing is kept
+-- beyond a reload. Left by distance or continent, its list entry stays.
+
+-- Yards: a remembered place of a kind that stays put is judged only this
+-- close.
+Presence.STAY_NEAR = 50
+-- Scans in a row near it that must miss a place that stays put.
+Presence.STAY_SCANS = 2
+
+-- True for a kind whose places do not move (mailboxes, bankers,
+-- trainers...): kept while far, see above.
+function Presence.staysPut(category)
+    return type(category) == "string"
+        and category ~= "questGiver"
+        and category ~= "unsorted"
+        and category ~= "poi"
+        and category:sub(1, 6) ~= "spell:"
+end
 
 local Memory = {}
 Memory.__index = Memory
@@ -422,6 +447,7 @@ function Memory:update(found, px, py, continent, radius, opts)
                     -- Out of range: kept, not judged.
                     dot.missing = 0
                 elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen
+                    and (not Presence.staysPut(dot.category) or d <= Presence.STAY_NEAR)
                     and (not partial or (opts.watch ~= nil and opts.watch(dot)))
                 then
                     dot.missing = (dot.missing or 0) + 1

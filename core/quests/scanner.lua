@@ -671,37 +671,61 @@ local SEEN_MATCH_YARDS = 15
 -- mailbox), so only the place matches, never the name alone.
 local PLACE_ONLY = { mailboxes = true }
 
-local function nearSpawn(target, seen)
+-- Squared yards from a target's nearest spawn on the seen entry's
+-- continent to the seen entry, nil when none.
+local function spawnGapSq(target, seen)
     local spot = seen.nearest
     if spot == nil then
-        return false
+        return nil
     end
+    local best = nil
     for _, spawn in ipairs(target.spawns or {}) do
         if spawn.continent == spot.continent and spawn.wx ~= nil then
             local dx, dy = spawn.wx - spot.wx, spawn.wy - spot.wy
-            if dx * dx + dy * dy <= SEEN_MATCH_YARDS * SEEN_MATCH_YARDS then
-                return true
+            local d2 = dx * dx + dy * dy
+            if best == nil or d2 < best then
+                best = d2
             end
         end
     end
-    return false
+    return best
 end
 
-local function nearAnySpawn(targets, seen)
-    for _, target in ipairs(targets) do
-        if nearSpawn(target, seen) then
-            return true
+-- Index of the database target with a spawn nearest the seen entry within
+-- SEEN_MATCH_YARDS, nil when none.
+local function nearestSpawnTarget(targets, seen)
+    local bestIndex, bestD2 = nil, SEEN_MATCH_YARDS * SEEN_MATCH_YARDS
+    for index, target in ipairs(targets) do
+        local d2 = spawnGapSq(target, seen)
+        if d2 ~= nil and d2 <= bestD2 then
+            bestIndex, bestD2 = index, d2
         end
     end
-    return false
+    return bestIndex
+end
+
+-- A copy of a database target marked seen on the minimap this session
+-- (the copy: the database's own table stays as it is).
+local function markedSeen(target, seen)
+    local copy = {}
+    for key, value in pairs(target) do
+        copy[key] = value
+    end
+    copy.seen = true
+    copy.indoors = copy.indoors or seen.indoors
+    return copy
 end
 
 -- Database targets plus seen ones, nearest first. A seen NPC is left out
--- when the database lists its name (one NPC, one name). A seen object of
--- a PLACE_ONLY category is left out when a database one stands within
--- SEEN_MATCH_YARDS (the names can differ: Questie's German data calls
--- three mailboxes "Mailbox", the minimap "Briefkasten"); NPCs are not
--- matched by place, neighbours in a town would hide each other.
+-- when the database lists its name (one NPC, one name). A seen entry known
+-- by place (secret names: named by its kind only, it never matches a
+-- name) or a seen object of a PLACE_ONLY category is left out when a
+-- database one of its category stands within SEEN_MATCH_YARDS (the names
+-- can differ: Questie's German data calls three mailboxes "Mailbox", the
+-- minimap "Briefkasten"); that database entry is marked seen. A seen NPC
+-- with a real name is not matched by place: neighbours in a town would
+-- hide each other. Only one category is compared at a time, so a banker
+-- next to an auctioneer stays two entries.
 local function withSeen(targets, roleKey, ctx)
     local seen = seenTargets(roleKey, ctx.radius)
     if #seen == 0 then
@@ -715,7 +739,16 @@ local function withSeen(targets, roleKey, ctx)
         tinsert(out, target)
     end
     for _, target in ipairs(seen) do
-        local known = names[target.name] == true or (PLACE_ONLY[roleKey] and nearAnySpawn(targets, target))
+        local known = false
+        if PLACE_ONLY[roleKey] or target.byPlace then
+            local index = nearestSpawnTarget(targets, target)
+            if index ~= nil then
+                known = true
+                out[index] = markedSeen(out[index], target)
+            end
+        elseif names[target.name] == true then
+            known = true
+        end
         if not known then
             tinsert(out, target)
         end
