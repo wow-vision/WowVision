@@ -627,6 +627,22 @@ Presence.GROUP_RADIUS = 12
 -- taken for the banker and the banker never kept (simulated from the
 -- 2026-12-15 20:56 Booty Bay test, where the two stood 8.1 yards apart).
 Presence.SAME_DOT = 5
+
+-- True when two places of different kinds are two dots however close:
+-- each put down by its own kind's sweep (exact: only that kind showed),
+-- or one of them a mailbox (an object is never also an NPC). Both are
+-- placed up to about 3 yards off, so a mailbox and an auctioneer 7.4
+-- yards apart came out 3.7 yards apart and the mailbox was dropped
+-- (simulated from WowNav's Booty Bay positions, 2026-12-16).
+function Presence.twoDots(a, b)
+    if a.category == nil or b.category == nil or a.category == b.category then
+        return false
+    end
+    if a.baseline or b.baseline then
+        return false
+    end
+    return (a.exact and b.exact) or a.category == "mailboxes" or b.category == "mailboxes"
+end
 -- Yards: a place one kind's own sweep put down (place.exact: only that
 -- kind shows, each dot placed to a few yards) is the same as another of
 -- its kind this close only. With the match for the distance (25 to 60
@@ -1148,7 +1164,7 @@ function Presence.addPlace(places, place, group, px, py, readName)
         -- were dropped from the lists).
         local bothKnown = place.known and other.known
         local kindReach = place.exact and math.min(sameKind, Presence.SAME_KIND_EXACT) or sameKind
-        if gap <= Presence.SAME_DOT
+        if (gap <= Presence.SAME_DOT and not Presence.twoDots(place, other))
             or (not bothKnown and other.category == place.category and gap <= kindReach)
             or (not bothKnown and other.baseline and gap <= Presence.BASELINE_SAME)
         then

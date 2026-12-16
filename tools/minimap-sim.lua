@@ -167,6 +167,31 @@ LAYOUTS.bootymail = function()
     add(-8, 0, "TaxiNode", 10)
     return d
 end
+-- Booty Bay from WowNav's database (Forever StranglethornVale
+-- logical_targets.lua), same origin (world -14468, 464): the outdoor
+-- auctioneers, bankers, bank mailbox and flight master; the repairers the
+-- 2026-12-16 scans placed by Haren Kanmae, Zarena Cromwind and Fargon
+-- Mortalak; Auctioneer Kresky on the ground below a quest giver; the
+-- quest givers that showed in those scans as dots shown whatever tracking
+-- is on. Indoor NPCs (inn, upstairs mailbox) left out. The spots of the
+-- 2026-12-16 12:55-12:57 scans (worked out from the scan distances):
+-- SPOTS="38.5,45;47.5,-38.5;-11.5,0" = in front of the bank, midway, at
+-- the flight master (1.6 yards from it). The north-east auctioneer and
+-- the repairers show only within 100 yards: that fits what those scans
+-- missed (no repairer and no north-east auctioneer from the bank, 102 to
+-- 160 yards; no repairer from the flight master, 99 to 156 yards; the
+-- auctioneer found from there at 99 yards).
+LAYOUTS.bootyreal = function()
+    local d = {}
+    local function add(x, y, kind, hear, upTo) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4, upTo = upTo }) end
+    add(18.4, -15.5, "always") add(14.8, 32.1, "always") add(0.1, -48.9, "always")
+    add(51.2, 60.1, "Auctioneer", 10) add(69.5, -57.1, "Auctioneer", 10, 100) add(21.5, -15.6, "Auctioneer", 10)
+    add(46.1, 64.9, "Banker", 10) add(41.8, 63.3, "Banker", 10)
+    add(50.6, 53.0, "Mailbox")
+    add(-9.9, 0.1, "TaxiNode", 10)
+    add(127.4, -49.4, "Repair", 12, 100) add(86.2, -54.8, "Repair", 12, 100) add(108.9, -96.5, "Repair", 12, 100)
+    return d
+end
 -- A city street: many kinds spread out, a few touching.
 LAYOUTS.city = function()
     local d = {}
@@ -196,6 +221,9 @@ local dots = LAYOUTS[layoutName]()
 local mouseover = { lines = {} }
 local placedKey = nil
 local function shown(dot)
+    -- upTo: shown only while the player is this close (levels: a dot
+    -- the game's minimap left out from further away).
+    if dot.upTo ~= nil and (dot.x - player.x) ^ 2 + (dot.y - player.y) ^ 2 > dot.upTo ^ 2 then return false end
     if dot.kind == "always" then return true end
     return active[indexOf[dot.kind]] == true
 end
@@ -297,6 +325,19 @@ if mode == "scan" then
     if n > 1 and os.getenv("MOVE_X") ~= nil then
         player.x, player.y = tonumber(os.getenv("MOVE_X")), tonumber(os.getenv("MOVE_Y") or "0")
     end
+    -- SPOTS="x,y;x,y;...": the spot of each scan in turn (overrides the
+    -- others while it has one for this scan).
+    local spots = os.getenv("SPOTS")
+    if spots ~= nil then
+        local i = 0
+        for sx, sy in spots:gmatch("([%-%d%.]+),([%-%d%.]+)") do
+            i = i + 1
+            if i == n then
+                player.x, player.y = tonumber(sx), tonumber(sy)
+            end
+        end
+    end
+    print(string.format("== scan %d at %.1f %.1f", n, player.x, player.y))
     switches = 0
     local frames, task = runTask(function(task)
         task.state = Engine.capture()

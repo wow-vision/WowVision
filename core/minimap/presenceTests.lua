@@ -853,6 +853,17 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(q[4].y, 10)
     end,
 
+    ["places of two kinds each swept alone, or a mailbox, stay two dots however close"] = function(t)
+        local places = {}
+        t:assertEqual(Presence.addPlace(places, { wx = 100, wy = 0, category = "auctioneer", exact = true }, {}, 0, 0), nil)
+        -- The mailbox 3.7 yards off (simulated Booty Bay bank).
+        t:assertEqual(Presence.addPlace(places, { wx = 100, wy = 3.7, category = "mailboxes" }, {}, 0, 0), nil)
+        t:assertEqual(Presence.addPlace(places, { wx = 103, wy = 0, category = "banker", exact = true }, {}, 0, 0), nil)
+        -- Not swept alone: a vendor who repairs is one dot.
+        t:assertEqual(Presence.addPlace(places, { wx = 98, wy = 0, category = "repair" }, {}, 0, 0), "same")
+        t:assertEqual(#places, 3)
+    end,
+
     ["a place at a group member or on a found dot is left out, the name read only when kept"] = function(t)
         local places, reads = {}, 0
         local function readName()

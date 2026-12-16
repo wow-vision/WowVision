@@ -395,9 +395,21 @@ local function findGroup(ctx, list, known)
         local cells0, heard0, ignored0 = stats.sweepCells or 0, stats.sweepHeard or 0, stats.ignored or 0
         local found = #at > 0 and ctx.sweepNear(at, ctx.ignoreNow()) or {}
         local close = nil
+        local nearestIgnore = nil
         if #at > 0 and #found == 0 then
             found = ctx.sweepNear(at, ctx.ignoreNow(), CLOSE_SWEEP)
             close = #found
+            -- How far the nearest dot to ignore lay (units): a patch is
+            -- taken for one within a sweep step (2026-12-16 Booty Bay: the
+            -- bank mailbox lost so, its dot to ignore not known).
+            for _, a in ipairs(at) do
+                for _, p in ipairs(ctx.ignoreNow()) do
+                    local d = Scan.distance(a.x, a.y, p.x, p.y)
+                    if nearestIgnore == nil or d < nearestIgnore then
+                        nearestIgnore = d
+                    end
+                end
+            end
         end
         logNote(string.format(
             "presence places of two kinds: %s alone round %d of them, %d answered alone, %d places swept%s",
@@ -408,10 +420,11 @@ local function findGroup(ctx, list, known)
             -- Answered alone, swept for nothing at first (the 2026-12-15
             -- Booty Bay mailbox by the bank, twice): what the sweeps heard.
             close ~= nil and string.format(
-                " (first sweep nothing; sweeps: %d cells asked, %d heard, %d patches taken for a dot to ignore; %d placed close round at double size)",
+                " (first sweep nothing; sweeps: %d cells asked, %d heard, %d patches taken for a dot to ignore, nearest dot to ignore %s; %d placed close round at double size)",
                 (stats.sweepCells or 0) - cells0,
                 (stats.sweepHeard or 0) - heard0,
                 (stats.ignored or 0) - ignored0,
+                nearestIgnore ~= nil and string.format("%.0f units away", nearestIgnore) or "none",
                 close
             ) or ""
         ))
@@ -443,7 +456,11 @@ local function findGroup(ctx, list, known)
     -- with another place of that kind beside it (the full-size question
     -- hears about 20 units round): the others are the neighbours' (2026-12-
     -- 15 simulated city: an innkeeper and a food vendor 13 yards apart were
-    -- swept again on every repeat scan).
+    -- swept again on every repeat scan). A known place whose own kind did
+    -- not answer, every kind it answered for with such a neighbour: it only
+    -- heard the neighbours, its own dot did not show (no entry; 2026-12-16
+    -- Booty Bay: a repairer seen from the flight master answered through an
+    -- auctioneer 15 yards away and was made an auctioneer).
     local function neighbourKinds(cand, entries)
         if not cand.known then
             return entries
@@ -453,9 +470,6 @@ local function findGroup(ctx, list, known)
             if s.pass.category == cand.pass.category then
                 own = s
             end
-        end
-        if own == nil then
-            return entries
         end
         local ox, oy = ctx.offsetOf(cand)
         if ox == nil then
@@ -484,7 +498,9 @@ local function findGroup(ctx, list, known)
     local again, passOrder = {}, {}
     for _, cand in ipairs(order) do
         local entries = neighbourKinds(cand, byCand[cand])
-        if #entries == 1 then
+        if #entries == 0 then
+            info.neighbours = (info.neighbours or 0) + 1
+        elseif #entries == 1 then
             tinsert(results, entries[1])
         else
             info.twoKinds = info.twoKinds + 1
@@ -614,13 +630,16 @@ end
 -- the scan's and the walking round's log.
 local function groupLogText(label, info)
     return string.format(
-        "%s: %d of %d known, %d spots heard, %d new places swept%s%s",
+        "%s: %d of %d known, %d spots heard, %d new places swept%s%s%s",
         label,
         info.still,
         info.known,
         info.spots,
         info.fresh,
         info.twoKinds > 0 and (", " .. info.twoKinds .. " places of two kinds looked at again") or "",
+        (info.neighbours or 0) > 0
+                and (", " .. info.neighbours .. " known places heard only their neighbours (not shown)")
+            or "",
         (info.lost > 0 or info.beside > 0) and string.format(
             ", %d places no single kind answered for, %d beside a dot shown whatever tracking is on (%d checks around them, %d places found there)",
             info.lost,
