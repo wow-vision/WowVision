@@ -380,6 +380,29 @@ if mode == "scan" then
         end
         print(string.format("  entry %-14s nearest truth %-18s %.1f yd off", e.category, best.kind, bestD))
     end
+    -- every real dot the minimap could show: found as its kind within 8
+    -- yards, or missed (a dot under the arrow or past the view left out)
+    local KIND_CATEGORY = { always = "unsorted" }
+    for _, f in ipairs(FILTERS) do
+        KIND_CATEGORY[f[2]] = Scan.FILTER_CATEGORY[f[2]]
+    end
+    local missed = {}
+    for _, dot in ipairs(dots) do
+        local dd = math.sqrt((dot.x - player.x) ^ 2 + (dot.y - player.y) ^ 2)
+        local visible = dd <= VIEW * 0.9 and (dot.upTo == nil or dd <= dot.upTo)
+        if visible then
+            local hit = false
+            for _, e in ipairs(M.store.entries) do
+                if e.category == KIND_CATEGORY[dot.kind] and math.sqrt((dot.x - e.wx) ^ 2 + (dot.y - e.wy) ^ 2) <= 8 then
+                    hit = true
+                end
+            end
+            if not hit then
+                tinsert(missed, string.format("%s at %.0f %.0f", dot.kind, dot.x, dot.y))
+            end
+        end
+    end
+    print("  MISSED: " .. (#missed > 0 and table.concat(missed, "; ") or "none"))
   end
 else
     -- walking: the player's tracking (mailbox, profession trainer) on,
