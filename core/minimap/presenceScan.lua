@@ -816,6 +816,43 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         end,
         sweepNear = function(spots, skip, close)
             local how = close or SCAN_SWEEP
+            -- A lone dot placed by its edges (Presence.edgePlace); the
+            -- rest swept as before.
+            local edgeOut = {}
+            if close == nil and Presence.EDGE_PLACE then
+                local scale = SCAN_SWEEP.scale
+                local read = Engine.reader(state, task.cursorX, task.cursorY, scale)
+                local function ask(x, y)
+                    task.stats.questions = task.stats.questions + 1
+                    return #read(x, y) > 0
+                end
+                local hmax = Presence.HEAR_MAX / scale
+                local guard = 3 * hmax + 2
+                local done, rest = {}, {}
+                for _, s in ipairs(spots) do
+                    local sx, sy = s.x or s[1], s.y or s[2]
+                    if Presence.nearAnyOffset(sx, sy, done, hmax) then
+                        -- the dot placed already
+                    elseif Presence.nearAnyOffset(sx, sy, skip, guard) then
+                        tinsert(rest, s)
+                    else
+                        local x, y, n = Presence.edgePlace(ask, sx, sy, scale)
+                        task.stats.edgeQuestions = (task.stats.edgeQuestions or 0) + n
+                        if x ~= nil then
+                            task.stats.edgePlaced = (task.stats.edgePlaced or 0) + 1
+                            tinsert(done, { x = x, y = y })
+                            tinsert(edgeOut, toCand({ x, y }))
+                        else
+                            task.stats.edgeFallback = (task.stats.edgeFallback or 0) + 1
+                            tinsert(rest, s)
+                        end
+                    end
+                end
+                if #rest == 0 then
+                    return edgeOut
+                end
+                spots = rest
+            end
             local opts = {
                 scale = how.scale,
                 step = how.step,
@@ -825,7 +862,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 cellFilter = Presence.nearSpots(spots, close ~= nil and close.near or Presence.localRadius(SCAN_SWEEP.scale, SCAN_SWEEP.step)),
             }
             local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
-            local out = {}
+            local out = edgeOut
             for _, offset in ipairs(found[Scan.PRESENT] or {}) do
                 tinsert(out, toCand(offset))
             end
@@ -1080,11 +1117,14 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         task.result = task.result .. ", " .. L["far"] .. ": " .. table.concat(farParts, ", ")
     end
     logNote(string.format(
-        "presence scan: view radius %.0f, game indoors %s, %d questions, %d sweep cells, %d places, %d at group members, %d merged patches looked at closer, %d new, %d dropped",
+        "presence scan: view radius %.0f, game indoors %s, %d questions, %d sweep cells, placed by edges %d (%d questions, %d swept instead), %d places, %d at group members, %d merged patches looked at closer, %d new, %d dropped",
         viewRadius,
         tostring(indoors),
         task.stats.questions,
         task.stats.sweepCells or 0,
+        task.stats.edgePlaced or 0,
+        task.stats.edgeQuestions or 0,
+        task.stats.edgeFallback or 0,
         #places,
         task.stats.group or 0,
         task.stats.refined or 0,

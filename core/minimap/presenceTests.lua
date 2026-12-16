@@ -185,6 +185,30 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#out.kinds, 0)
     end,
 
+    ["a lone dot is placed by its edges, two close dots are left to the sweep"] = function(t)
+        local scale = 0.8
+        local function oracle(dots, half)
+            return function(x, y)
+                for _, d in ipairs(dots) do
+                    -- a square icon answering half units each way
+                    if math.abs(x - d[1]) <= half and math.abs(y - d[2]) <= half then
+                        return true
+                    end
+                end
+                return false
+            end
+        end
+        local half = Presence.HEAR_MAX / scale
+        local x, y, n = Presence.edgePlace(oracle({ { 30, -20 } }, half), 22, -12, scale)
+        t:assertTrue(x ~= nil)
+        t:assertTrue(math.abs(x - 30) <= 0.5 and math.abs(y + 20) <= 0.5)
+        t:assertTrue(n <= 50)
+        -- A neighbour 30 units off: swept instead.
+        x, y, n = Presence.edgePlace(oracle({ { 30, -20 }, { 60, -20 } }, half), 22, -12, scale)
+        t:assertNil(x)
+        t:assertTrue(n <= 8)
+    end,
+
     ["which kinds stay put"] = function(t)
         t:assertTrue(Presence.staysPut("mailboxes"))
         t:assertTrue(Presence.staysPut("banker"))

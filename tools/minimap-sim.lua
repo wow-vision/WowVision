@@ -205,6 +205,15 @@ LAYOUTS.city = function()
     add(30, -100, "TrainerClass", 12)
     return d
 end
+-- Open country: lone dots 90 yards and more apart (a farm with a
+-- mailbox, a trainer, a repairer, a quest giver, a flight master).
+LAYOUTS.field = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(100, 50, "Mailbox") add(-80, 120, "TrainerProfession", 12) add(60, -90, "always")
+    add(-120, -60, "Repair", 12) add(170, -40, "TaxiNode", 10) add(-30, -170, "Innkeeper", 10)
+    return d
+end
 -- The open world on a path: nothing but a mailbox ahead and a trainer.
 LAYOUTS.road = function()
     local d = {}

@@ -1137,6 +1137,70 @@ function Presence.sortByKind(list, items, switch, ask, likely)
     return sorted, lost
 end
 
+-- ---- one dot placed by its edges ----
+-- A dot answers in a shape symmetric round its middle (a square or a disc
+-- HEAR_MIN to HEAR_MAX units across each way at full size, / scale): a
+-- line through the shape is cut in half by the middle's perpendicular.
+-- From a point that hears, halving towards the edge east and west gives
+-- the middle's x; halving north and south through that x gives its y. The
+-- textbook search for one shape with a yes/no question (binary search on
+-- its edges): about 7 questions an edge, where a sweep round it asks some
+-- dozens. Only for a lone dot: an edge's far point that answers (another
+-- dot within reach) or a width no single dot has means two dots merged,
+-- and the caller sweeps as before.
+Presence.EDGE_PRECISION = 0.5
+-- On: the scan places a lone dot by its edges before sweeping.
+Presence.EDGE_PLACE = true
+
+-- ask(x, y) -> true when that point (full-size offset units) hears on the
+-- minimap at scale. Returns x, y of the middle and the questions asked, or
+-- nil, nil, questions when the shape is no lone dot.
+function Presence.edgePlace(ask, x0, y0, scale)
+    local hmin, hmax = Presence.HEAR_MIN / scale, Presence.HEAR_MAX / scale
+    local far = 2 * hmax + 2
+    local asked = 0
+    local function hears(x, y)
+        asked = asked + 1
+        return ask(x, y)
+    end
+    -- A lone dot first: the far points straight out and on the diagonals
+    -- stay quiet (another dot within reach: swept instead, after 8
+    -- questions, not halfway through the halving).
+    local d = far * 0.75
+    for _, s in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { d / far, d / far }, { d / far, -d / far }, { -d / far, d / far }, { -d / far, -d / far } }) do
+        if hears(x0 + s[1] * far, y0 + s[2] * far) then
+            return nil, nil, asked
+        end
+    end
+    -- Units from (x, y) along (dx, dy) to where answers stop (the far
+    -- point is quiet).
+    local function edge(x, y, dx, dy)
+        local inside, outside = 0, far
+        while outside - inside > Presence.EDGE_PRECISION do
+            local mid = (inside + outside) / 2
+            if hears(x + dx * mid, y + dy * mid) then
+                inside = mid
+            else
+                outside = mid
+            end
+        end
+        return (inside + outside) / 2
+    end
+    local lo, hi = 2 * hmin * 0.85, 2 * hmax * 1.15
+    local east, west = edge(x0, y0, 1, 0), edge(x0, y0, -1, 0)
+    -- The chord through a point off the middle is shorter: only its upper
+    -- bound tells a merged shape.
+    if east + west > hi then
+        return nil, nil, asked
+    end
+    local cx = x0 + (east - west) / 2
+    local north, south = edge(cx, y0, 0, 1), edge(cx, y0, 0, -1)
+    if north + south > hi or north + south < lo then
+        return nil, nil, asked
+    end
+    return cx, y0 + (north - south) / 2, asked
+end
+
 -- ---- under the player's arrow ----
 -- The minimap does not report a dot within about 3 yards of the player
 -- (2026-12-16 Booty Bay: the bank mailbox 0.6 yards off and the flight
