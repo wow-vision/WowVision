@@ -337,6 +337,9 @@ local SORT_CLEAR = Presence.HEAR_MAX / SORT_SCALE + SORT_RING + 4
 -- The local check's scales: down to 1.6, where a dot to ignore blinds
 -- only about 11 units round it (21 on the check's 0.8).
 local LOCAL_SCALES = { 0.4, 0.8, 1.6 }
+-- Units round a dot to ignore that the check on its finest scale leaves
+-- unasked (Presence.descend), asked again on LOCAL_SCALES by findGroup.
+local IGNORE_REACH = Presence.ignoreRadius(Presence.PROBE_SCALES[#Presence.PROBE_SCALES])
 -- Units round a place beside such a dot that its local check covers: the
 -- last scale's square that hears its dot lies within about 8 units of it,
 -- the place a few units off besides.
@@ -383,6 +386,25 @@ local function findGroup(ctx, list, known)
     end
     local memo = ctx.memo ~= nil and ctx.memo(list) or nil
     local spots = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, skip, memo)
+    -- The check leaves IGNORE_REACH round a dot to ignore unasked: on its
+    -- 0.8 minimap that dot answers there. 2026-12-16 Booty Bay, standing
+    -- 16 yards from a quest giver dot, the bank 41 yards beyond it lay in
+    -- that blind ring: a scan found nothing at all of the banker, the
+    -- auctioneer and the mailbox. That ring is asked again on the local
+    -- check's scales, where the dot blinds only about 11 units round it.
+    -- The scan only: walking, the ring moves with the player and a dot in
+    -- it is heard a few rounds later (asked every round, the rounds near
+    -- quest givers took 15 to 20 percent longer, simulated).
+    if ctx.memo == nil and not list[1].baseline and #ignored > 0 then
+        local near = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, skip, memo,
+            Presence.squaresNear(ignored, IGNORE_REACH), LOCAL_SCALES)
+        info.ringSpots = #near
+        for _, s in ipairs(near) do
+            if not Presence.nearAnyOffset(s.x, s.y, spots, ctx.reach) then
+                tinsert(spots, s)
+            end
+        end
+    end
     info.spots = #spots
     local fresh = #spots > 0 and ctx.sweepNear(spots, skip) or {}
     info.fresh = #fresh
@@ -1589,7 +1611,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.
     local function storeDot(place)
-        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)), true)
+        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)), not place.baseline)
         return entry.id, isNew
     end
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
@@ -1618,8 +1640,9 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             flag = place.flag,
             text = place.text,
             entryId = entryId,
-            -- Placed while walking (settleRough).
-            rough = true,
+            -- Placed while walking (settleRough; a dot shown whatever
+            -- tracking is on is never placed again, see there).
+            rough = not place.baseline or nil,
         })
         local logText = placeLogText(place)
         local why = not isNew and ", in the lists already, not spoken" or ""
