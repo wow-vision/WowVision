@@ -16,23 +16,63 @@ local offsetNow = module._offsetNow
 local Presence = Scan.Presence
 
 -- The minimap scanner where dot names are secret (Forever since 70938,
--- Retail 12.1.7): the scan and the walking rounds by presence, one
--- tracking type at a time, dots known by place (presence.lua).
+-- Retail 12.1.7): the scan and the walking rounds by presence (does a
+-- point of the minimap answer at all), dots known by place.
 
--- ---- presence: the scan and the walking check on secret names ----
--- (see presence.lua for what the game still answers)
+-- ---- map of the scanner by presence ----
+-- Where the code lives:
+-- - engine.lua: the minimap itself (shrink, move, read what lies under the
+--   cursor, tracking switches, restore everything afterwards);
+-- - presence.lua: the pure rules, tested headless (descend, sortByKind,
+--   addPlace, edgePlace, underArrow, the walking memory Presence.Memory);
+-- - sweep.lua: sweepPositions, the grid sweep round heard spots with the
+--   closer look at a merged patch;
+-- - logic.lua: Store, the scanner's lists (F9), and its drop rules;
+-- - this file: the scan and the walking round, built from those;
+-- - tools/minimap-sim.lua: the same code on a fake minimap, with layouts
+--   from tests and the database, and a check of every real dot.
 --
--- Two groups: every filter off (the dots shown whatever tracking is on;
--- while a gathering spell is on, its nodes), then every kind at once
--- (findGroup). Each group: known places asked at their place, a check of
--- where else something shows (findSpots), a sweep only there, then each
--- place's kind asked at the place with half the kinds on, and so down.
--- Where two kinds answer at one place, their dots touch: with every type
--- on, Stormwind's dots merge into a few large patches whose middles hit
--- no dot (2026-12-14), with one type on they stand apart, so such a place
--- is swept again with each kind alone. Until 2026-12-15 every kind was a
--- pass of its own, checked and swept over the whole minimap (Booty Bay
--- 45 s: 19 s sweeps, 24 s checks).
+-- The scan (module:presenceScanBody), in order:
+-- 1. Every filter off: the dots shown whatever tracking is on (quest
+--    givers; a gathering spell's nodes while it is on), by findGroup.
+--    They, and heard spots that gave nothing new, are dots to ignore from
+--    then on: they answer for every kind.
+-- 2. Every kind at once, findGroup:
+--    a. the known places (the lists) asked at their place; the ones that
+--       answer are left out of the search;
+--    b. findSpots: a coarse descent over the whole minimap, the only
+--       search of the whole map (deaf right beside a dot to ignore);
+--    c. round the heard spots: a lone dot placed by its edges
+--       (edgePlace), the rest swept (sweepPositions), a merged patch
+--       looked at closer;
+--    d. each place's kind asked at the place with half the kinds on, and
+--       so down (sortByKind);
+--    e. a place that answered two kinds holds two touching dots: each kind
+--       switched on alone, asked there and swept again (closer); a known
+--       place's extra kinds explained by a neighbour place are dropped
+--       (neighbourKinds);
+--    f. a place no kind answered for, and a new place beside a dot to
+--       ignore: a local check per half of the kinds.
+-- 3. A ring round the player's arrow for a dot under it (underArrow).
+-- 4. Every filter off again: a place that still answers is a dot shown
+--    whatever tracking is on (confirmKinds).
+-- 5. Into the lists: addPlace has decided which places are one dot
+--    (SAME_DOT, the kind's match, exact and known places, dots shown
+--    whatever tracking is on); storePlace merges into the entries; what
+--    was not found again in range is dropped (Store:dropExcept; kinds that
+--    stay put only near, nothing under the arrow).
+--
+-- The walking round (module:presenceWalk): the same findGroup for the
+-- player's own tracking, sweeping at PRESENCE_WALK, empty answers kept 10
+-- seconds (Presence.EmptyMemory); its places are matched with the walking
+-- memory: a new one is spoken when the lists do not hold it, a dot is gone
+-- after GONE_SWEEPS whole rounds missing it near enough to judge.
+--
+-- History in short: until 2026-12-15 every kind was a pass of its own over
+-- the whole minimap (Booty Bay 45 s: 19 s sweeps, 24 s checks). On
+-- 2026-12-16 a prototype placing each kind alone round the spots (no
+-- placing with every kind on) was faster only while it missed dots; with
+-- the points needed to name every kind it cost as much (ee45aa3f).
 
 -- The walking memory by place (Presence.Memory).
 module.presenceMemory = Presence.Memory.new()
