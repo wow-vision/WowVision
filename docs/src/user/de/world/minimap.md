@@ -94,6 +94,8 @@ Jede Ansage ist der Name des Punkts aus dem Spiel, danach seine Art, wo der Name
 
 Jeder Punkt wird einmal pro Sitzung gesprochen: Die Listen des Scanners behalten ihn, sodass Weggehen und Zurückkommen still bleibt. Ein Punkt ganz am Rand der Minikarte wird erst gesprochen, wenn er innerhalb erscheint, weil dort nur seine Richtung bekannt ist.
 
+Ein Punkt, der beim Laufen gefunden wird, ist nur ungefähr platziert, manchmal 10 oder 15 Yards daneben. Bleibst du kurz stehen oder scannst, sieht der Scanner sich solche Punkte noch einmal an und setzt sie an ihre genaue Stelle. Das geschieht still und dauert einige Sekunden.
+
 Wirst du zu einem Punkt geführt (ein Beacon aus dem Scanner) und verschwindet dieser Punkt von der Minikarte, während du noch unterwegs bist, hörst du seinen Namen und "weg", zum Beispiel "Friedensblume, weg": Höchstwahrscheinlich hat ihn jemand anderes gesammelt. Der Beacon läuft weiter; du entscheidest, ob du umkehrst.
 
 Die Ansagen ändern dein Aufspüren nur für die Dauer der Prüfung und stellen danach alles wieder her. Sie werden übersprungen, solange du stehst, im Kampf bist, mit der Maus steuerst, ein Scan läuft oder ein Fenster unter dem Mauszeiger liegt. Beim ersten Mal in einer Sitzung wird der Mauszeiger außerdem in die Bildschirmmitte bewegt (siehe Mauszeiger vor dem Scan zentrieren).

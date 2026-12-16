@@ -914,6 +914,16 @@ function Store:remove(id)
     end
 end
 
+-- The entry with this id, or nil.
+function Store:byId(id)
+    for _, entry in ipairs(self.entries) do
+        if id ~= nil and entry.id == id then
+            return entry
+        end
+    end
+    return nil
+end
+
 function Store:byCategory(category)
     local out = {}
     for _, entry in ipairs(self.entries) do

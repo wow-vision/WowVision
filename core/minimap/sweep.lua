@@ -395,6 +395,7 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         halvings = sweep.halvings,
         cellFilter = sweep.cellFilter,
         ignore = sweep.ignore,
+        refine = sweep.refine,
         reader = function()
             local read = Engine.reader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)

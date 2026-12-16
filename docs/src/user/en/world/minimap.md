@@ -92,6 +92,8 @@ Each announcement is the dot's game name, then its kind where the name does not 
 
 Each dot is spoken once a session: the scanner's lists keep it, so walking out of range and back stays quiet. A dot at the very edge of the minimap is not spoken until it shows inside, since only its direction is known there.
 
+A dot found while you move is placed roughly, sometimes 10 or 15 yards off. When you stop for a moment, or scan, the scanner looks at such dots once more and puts them in their exact place. This is silent and takes a few seconds.
+
 If you are being led to a dot (a beacon from the Scanner) and that dot disappears from the minimap while you are still on the way, you hear its name and "gone", for example "Peacebloom, gone": most likely someone else gathered it. The beacon keeps going; you decide whether to turn back.
 
 The announcements never change your tracking for longer than the check itself, and they put everything back. They are skipped while you stand still, are in combat, are steering with the mouse, a scan is running, or a window sits under the mouse cursor. The first time it runs in a session, the mouse cursor is moved to the screen centre as well (see Centre Mouse Cursor Before Scanning).

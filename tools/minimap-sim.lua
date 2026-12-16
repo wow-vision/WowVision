@@ -18,7 +18,10 @@
 --   START_X / START_Y (the player's first spot), MOVE_X / MOVE_Y (scan:
 --   the spot of the second and later scans), SPOTS="x,y;x,y" (scan: the
 --   spot of each scan in turn), SIM_ARROW=middle and SIM_ARROW_PX (how a
---   dot under the player's arrow answers, see computeMouseover).
+--   dot under the player's arrow answers, see computeMouseover), STOP=1
+--   or STOP=scan (walk: the player stops after the rounds and one standing
+--   round or a scan places the rough places again; each entry before and
+--   after against the nearest real dot of its kind).
 -- Each scan ends with every entry against the nearest real dot and every
 -- real dot in range that no entry found (MISSED).
 local root, layoutName, mode = arg[1] or ".", arg[2] or "bootybay", arg[3] or "scan"
@@ -319,6 +322,7 @@ end
 local Scan = WowVision.minimapScan
 M.store = Scan.Store.new()
 M._storeEntry = function(fields, match) return M.store:upsert(fields, match) end
+M._mapPosition = function() return nil end
 dofile(root .. "/core/minimap/sweep.lua")
 dofile(root .. "/core/minimap/presenceScan.lua")
 local Engine = Scan.engine
@@ -435,8 +439,48 @@ else
         end
         print(string.format("ROUND %d: %d frames (%.2f s), player at %.0f yd", r, frames, frames / FPS, player.x))
     end
+    -- STOP=1: the player stops and one standing round places the rough
+    -- places again (module:walkTick, settleRough); STOP=scan: a scan
+    -- there does.
+    if os.getenv("STOP") == "1" or os.getenv("STOP") == "scan" then
+        local function offs(label)
+            for _, e in ipairs(M.store.entries) do
+                local best = nil
+                for _, dot in ipairs(dots) do
+                    if Scan.FILTER_CATEGORY[dot.kind] == e.category then
+                        local d = math.sqrt((dot.x - e.wx) ^ 2 + (dot.y - e.wy) ^ 2)
+                        best = (best == nil or d < best) and d or best
+                    end
+                end
+                print(string.format("  %s: %s %s, %s yd off the nearest real dot of its kind", label, e.category,
+                    e.rough and "rough" or "placed", best and string.format("%.1f", best) or "?"))
+            end
+        end
+        offs("before stopping")
+        player.speed = 0
+        if os.getenv("STOP") == "scan" then
+            runTask(function(task)
+                task.state = Engine.capture()
+                Engine.guardFrame(task.state)
+                Minimap:SetZoom(0)
+                Engine.shrink(500, 400)
+                Engine.wait()
+                Engine.readFirst(6)
+                M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+            end)
+        else
+            runTask(function(task)
+                local state = Engine.capture(false)
+                task.state = state
+                task.standing = true
+                Engine.guardFrame(state)
+                M:presenceWalk(task, state, 500, 400)
+            end)
+        end
+        offs("after the standing " .. (os.getenv("STOP") == "scan" and "scan" or "round"))
+    end
     for _, l in ipairs(logLines) do
-        if l:find("presence round") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") then print(l) end
+        if l:find("presence round") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") then print(l) end
     end
     print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
 end

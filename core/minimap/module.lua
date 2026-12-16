@@ -478,8 +478,8 @@ end
 
 module.centredOnce = false
 
-function module:walkCheck()
-    local task = {}
+function module:walkCheck(standing)
+    local task = { standing = standing }
     self.walkTask = task
     task.body = function()
         if module.settings.centreCursor and not module.centredOnce then
@@ -549,6 +549,26 @@ function module:walkCheck()
 end
 
 local nextWalk = 0
+-- Seconds standing still before the round that places rough places
+-- again; once a stop.
+local SETTLE_AFTER = 1
+local standingSince, settledThisStop = nil, false
+
+-- True when the walking memory holds a rough place in the walking
+-- round's view.
+function module:roughInView()
+    if not Scan.namesSecret then
+        return false
+    end
+    local px, py, _, continent = UnitPosition("player")
+    if px == nil then
+        return false
+    end
+    -- The round asks known places this far in (zoom 0's radius; the
+    -- player's own zoom shows less until the round sets it).
+    local radius = (module.outdoorRadius or Scan.VIEW_RADIUS) - Scan.Presence.Memory.INNER
+    return self.presenceMemory:anyRough(px, py, continent, radius)
+end
 
 function module:walkTick()
     local now = GetTime()
@@ -564,9 +584,19 @@ function module:walkTick()
         logNote("skip: scan running")
         return
     end
-    if not moving() then
-        logNote("skip: standing")
-        return
+    local standing = false
+    if moving() then
+        standingSince, settledThisStop = nil, false
+    else
+        -- Standing still a moment: one round, only while a place a walking
+        -- round put down roughly is in view (settleRough in
+        -- presenceScan.lua); standing changes nothing else on the minimap.
+        standingSince = standingSince or now
+        if settledThisStop or now - standingSince < SETTLE_AFTER or not self:roughInView() then
+            logNote("skip: standing")
+            return
+        end
+        settledThisStop, standing = true, true
     end
     if InCombatLockdown() then
         logNote("skip: combat")
@@ -581,7 +611,7 @@ function module:walkTick()
         logNote("skip: cursor busy (" .. busy .. ")")
         return
     end
-    local ok, err = pcall(self.walkCheck, self)
+    local ok, err = pcall(self.walkCheck, self, standing)
     if not ok then
         self.walkTask = nil
         geterrorhandler()(err)
@@ -653,6 +683,7 @@ module:registerBinding({
 module._logNote = logNote
 module._dotAlert = dotAlert
 module._storeEntry = storeEntry
+module._mapPosition = mapPosition
 module._newTally = newTally
 module._summary = summary
 module._guardTracking = guardTracking

@@ -56,7 +56,9 @@ local Presence = Scan.Presence
 -- 3. A ring round the player's arrow for a dot under it (underArrow).
 -- 4. Every filter off again: a place that still answers is a dot shown
 --    whatever tracking is on (confirmKinds).
--- 5. Into the lists: which places are one dot is decided by the same-dot
+-- 5. A rough place (put down by a walking round) found again: swept with
+--    its kind alone and moved (settleRough).
+-- 6. Into the lists: which places are one dot is decided by the same-dot
 --    rules in presence.lua (samePlace in addPlace and confirmKinds,
 --    kindReach against the entries, onSameSpot for an old entry under a
 --    dot shown whatever tracking is on); storePlace merges; what
@@ -67,7 +69,9 @@ local Presence = Scan.Presence
 -- player's own tracking, sweeping at PRESENCE_WALK, empty answers kept 10
 -- seconds (Presence.EmptyMemory); its places are matched with the walking
 -- memory: a new one is spoken when the lists do not hold it, a dot is gone
--- after GONE_SWEEPS rounds missing it near enough to judge.
+-- after GONE_SWEEPS rounds missing it near enough to judge. Its new places
+-- are rough; once the player stops a moment, one round places the rough
+-- ones in view again (module:walkTick, settleRough).
 --
 -- History in short: until 2026-12-15 every kind was a pass of its own over
 -- the whole minimap (Booty Bay 45 s: 19 s sweeps, 24 s checks). On
@@ -725,6 +729,67 @@ local function groupPoints()
     return points
 end
 
+-- ---- rough places placed again ----
+-- A walking round places a new dot while the player moves: two halvings,
+-- and the player drifts between questions. 2026-12-16 Booty Bay: the bank
+-- mailbox, first found by a round 106 yards off, was put 15 yards east of
+-- its place, and the scans at the bank only confirmed it there (a known
+-- place is asked at its place, never placed again). Such a place is rough
+-- until a standing check (the scan, or the walking round once the player
+-- stops, module:walkTick) sweeps round it with its kind alone at the
+-- scan's precision; the nearest dot within the match for its distance is
+-- where it is. Nothing found: it stays as it was (whether it is still
+-- there is the round's or the scan's own judgement).
+local SETTLE_SWEEP = {
+    scale = SCAN_SWEEP.scale,
+    step = SCAN_SWEEP.step,
+    halvings = SCAN_SWEEP.halvings,
+    refine = true,
+    near = Presence.localRadius(SCAN_SWEEP.scale, SCAN_SWEEP.step),
+}
+
+-- places: the scan's or round's places; passes: every pass asked (its
+-- kind's filters switched on alone); px, py: the player. Moves each rough
+-- known place found again (place.settled = yards moved); returns how
+-- many moved.
+local function settleRough(ctx, places, passes, px, py)
+    local moved = 0
+    for _, place in ipairs(places) do
+        local ox, oy = ctx.offsetOf(place)
+        if place.rough and place.known and not place.baseline and ox ~= nil then
+            local group = {}
+            for _, pass in ipairs(passes) do
+                if pass.category == place.category and not pass.baseline then
+                    tinsert(group, pass)
+                end
+            end
+            if #group > 0 then
+                switchTo(ctx.filters, group)
+                local best, bestD = nil, place.match or Scan.matchFor(Scan.distance(place.wx, place.wy, px, py))
+                for _, c in ipairs(ctx.sweepNear({ { x = ox, y = oy } }, ctx.ignoreNow(), SETTLE_SWEEP)) do
+                    local d = Scan.distance(c.wx, c.wy, place.wx, place.wy)
+                    if d <= bestD then
+                        best, bestD = c, d
+                    end
+                end
+                if best ~= nil then
+                    logNote(string.format(
+                        "presence placed again: %s moved %.1f yd to world %.1f %.1f",
+                        place.label or place.category,
+                        bestD,
+                        best.wx,
+                        best.wy
+                    ))
+                    place.wx, place.wy, place.ox, place.oy = best.wx, best.wy, best.ox, best.oy
+                    place.settled = bestD
+                    moved = moved + 1
+                end
+            end
+        end
+    end
+    return moved
+end
+
 -- What a found dot is called in lists: its kind (the tracking type's own
 -- name); the game's name of it is secret.
 local function placeName(place)
@@ -737,10 +802,11 @@ local LIST_ENTRY = { known = true }
 
 -- A found dot with a real place into the list, known by place (its kind
 -- as the name, the game's secret name kept as text to speak). match:
--- yards within which an entry of its kind is this one. Returns the entry
--- and whether it is new.
-local function storePlace(place, continent, mapId, indoors, match)
-    local entry, isNew = storeEntry({
+-- yards within which an entry of its kind is this one. rough: placed by
+-- a walking round (settleRough); a known place keeps the entry's mark.
+-- Returns the entry and whether it is new.
+local function storePlace(place, continent, mapId, indoors, match, rough)
+    local fields = {
         name = placeName(place),
         byPlace = true,
         category = place.category,
@@ -750,9 +816,22 @@ local function storePlace(place, continent, mapId, indoors, match)
         wy = place.wy,
         continent = continent,
         mapId = mapId,
-    }, match)
+    }
+    if not place.known then
+        fields.rough = rough == true
+    end
+    local entry, isNew = storeEntry(fields, match)
     entry.text = place.text
     return entry, isNew
+end
+
+-- A list entry placed again (settleRough): moved, no longer rough.
+local function moveEntry(entryId, wx, wy)
+    local entry = module.store:byId(entryId)
+    if entry ~= nil then
+        entry.wx, entry.wy, entry.rough = wx, wy, false
+        entry.x, entry.y = module._mapPosition(entry.mapId, entry.continent, wx, wy)
+    end
 end
 
 -- The kind a dot's spoken name is followed by, nil where the game's name
@@ -933,7 +1012,18 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             if ((e.indoors == true) == indoors or e.seenBoth == true) and not knownTaken[e] then
                 knownTaken[e] = true
                 local ox, oy = Scan.worldToOffset(e.wx - px, e.wy - py, yardsPerUnit, facing)
-                tinsert(into, { wx = e.wx, wy = e.wy, ox = ox, oy = oy, known = true, pass = pass, label = e.name, flag = e.flag })
+                tinsert(into, {
+                    wx = e.wx,
+                    wy = e.wy,
+                    ox = ox,
+                    oy = oy,
+                    known = true,
+                    pass = pass,
+                    label = e.name,
+                    flag = e.flag,
+                    rough = e.rough,
+                    entryId = e.id,
+                })
             end
         end
         return into
@@ -956,6 +1046,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 otherLevel = c.otherLevel,
                 known = c.known,
                 exact = c.exact,
+                rough = c.rough,
+                entryId = c.entryId,
                 text = nameAt(r.dots or {}),
             }, group, px, py)
             if (pass.baseline and why == nil) or why == "same" then
@@ -1071,6 +1163,10 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
+    local settled = settleRough(ctx, places, passes, px, py)
+    if settled > 0 then
+        tinsert(passLog, string.format("%d rough places placed again", settled))
+    end
     task.stats.passes = passLog
 
     local tally, kept, far = newTally(), {}, {}
@@ -1088,7 +1184,12 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             -- is its own entry only, a place a kind's own sweep put down
             -- takes over an entry of its kind within SAME_KIND_EXACT only.
             local own = Presence.kindReach(place, LIST_ENTRY, match)
-            local entry, isNew = storePlace(place, continent, mapId, indoors, own)
+            if place.settled then
+                -- Placed again: its entry and remembered dot move with it.
+                moveEntry(place.entryId, place.wx, place.wy)
+                self.presenceMemory:moveEntry(place.entryId, place.wx, place.wy)
+            end
+            local entry, isNew = storePlace(place, continent, mapId, indoors, own, false)
             kept[entry.id] = true
             if isNew then
                 tally.add(place.category)
@@ -1105,7 +1206,11 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                     seenBoth = entry.seenBoth,
                 })
             else
-                -- The remembered dot stands for this entry from now on.
+                -- The remembered dot stands for this entry from now on, a
+                -- new place at the scan's own place (a rough one moves).
+                if not place.known then
+                    near.wx, near.wy, near.rough = place.wx, place.wy, nil
+                end
                 near.entryId = entry.id
                 near.indoors = entry.indoors
                 near.seenBoth = entry.seenBoth
@@ -1306,6 +1411,9 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 scale = how.scale,
                 step = how.step,
                 halvings = how.halvings,
+                -- The closer look at a merged patch as the scan's (standing
+                -- only: SETTLE_SWEEP).
+                refine = how.refine,
                 ignore = #skip > 0 and skip or nil,
                 cellFilter = Presence.nearSpots(spots, close ~= nil and close.near + WALK_DRIFT or reach),
             }
@@ -1326,7 +1434,16 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         for _, dot in ipairs(self.presenceMemory:placedWithin(px, py, continent, viewRadius - Presence.Memory.INNER, pass.category, false)) do
             if not knownTaken[dot] then
                 knownTaken[dot] = true
-                tinsert(into, { wx = dot.wx, wy = dot.wy, match = dot.match, known = true, pass = pass, label = dot.name, flag = dot.flag })
+                tinsert(into, {
+                    wx = dot.wx,
+                    wy = dot.wy,
+                    match = dot.match,
+                    known = true,
+                    pass = pass,
+                    label = dot.name,
+                    flag = dot.flag,
+                    rough = dot.rough,
+                })
             end
         end
         return into
@@ -1344,6 +1461,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 label = c.label or pass.label,
                 flag = c.known and c.flag or pass.flag,
                 baseline = pass.baseline,
+                rough = c.rough,
                 text = nameAt(r.dots or {}),
             }
             local why = addPlace(places, place, group, px, py)
@@ -1390,6 +1508,10 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     if changed > 0 then
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
+    -- Standing: the rough places placed again (settleRough).
+    if task.standing and settleRough(ctx, places, passes, px, py) > 0 then
+        tinsert(passLog, "rough places placed again")
+    end
     -- The kinds this round asked about, and whether the minimap is in its
     -- small scale (Engine.minimapIndoors), which hides parts of a city.
     local judged = {}
@@ -1405,6 +1527,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         -- The walking rounds skip while the game says indoors.
         indoors = false,
     })
+    for _, m in ipairs(result.matched) do
+        if m.place.settled then
+            m.dot.rough = nil
+            moveEntry(m.dot.entryId, m.dot.wx, m.dot.wy)
+        end
+    end
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
@@ -1428,7 +1556,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.
     local function storeDot(place)
-        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)))
+        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)), true)
         return entry.id, isNew
     end
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
@@ -1450,6 +1578,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             flag = place.flag,
             text = place.text,
             entryId = entryId,
+            -- Placed while walking (settleRough).
+            rough = true,
         })
         local logText = placeLogText(place)
         local why = not isNew and ", in the lists already, not spoken" or ""

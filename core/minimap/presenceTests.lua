@@ -76,6 +76,34 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#r.matched, 1)
     end,
 
+    ["a rough dot is seen in range, and placed again it moves and is no longer rough"] = function(t)
+        local m = Memory.new()
+        m:add(place(100, 0), 1, 233, { category = "mailboxes", entryId = 7, rough = true })
+        m:add(place(30, 0), 1, 233, { category = "repair", entryId = 8 })
+        t:assertTrue(m:anyRough(0, 0, 1, 218))
+        t:assertFalse(m:anyRough(0, 0, 1, 90), "out of range")
+        t:assertFalse(m:anyRough(0, 0, 2, 218), "another continent")
+        m:moveEntry(7, 85, 2)
+        local dot = m:nearest(85, 2, 1, "mailboxes")
+        t:assertEqual(dot.wx, 85)
+        t:assertEqual(dot.wy, 2)
+        t:assertNil(dot.rough)
+        t:assertFalse(m:anyRough(0, 0, 1, 218))
+        -- nil touches nothing
+        m:moveEntry(nil, 0, 0)
+        t:assertEqual(m:nearest(30, 0, 1, "repair").wx, 30)
+    end,
+
+    ["the lists find an entry by id"] = function(t)
+        local store = Scan.Store.new()
+        local a = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 0, wy = 0 }, 5)
+        local b = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 100, wy = 0 }, 5)
+        t:assertTrue(store:byId(b.id) == b)
+        t:assertTrue(store:byId(a.id) == a)
+        t:assertNil(store:byId(99))
+        t:assertNil(store:byId(nil))
+    end,
+
     ["nearest can look at one kind only"] = function(t)
         local m = Memory.new()
         m:add(place(0, 0), 1, 233, { category = "mailboxes" })
