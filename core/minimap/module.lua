@@ -466,16 +466,22 @@ function module:scan()
         task.stats.outcome = ok and "done" or tostring(reason or "error")
         self.lastStats = task.stats
         logNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
-        -- Give the filters a second, then say so if one did not come
-        -- back. A walking round started in that second switches filters
-        -- itself (and restores them): no check then.
-        if task.state ~= nil then
+        -- Give the filters a second, then check they came back; no
+        -- walking round starts before that. A round reads the tracking it
+        -- finds as the player's own and puts it back so when it ends:
+        -- 2026-12-16 a round started right after a scan in Booty Bay, and
+        -- the player's mailbox tracking stayed off until we looked (the
+        -- check used to be skipped while a round ran).
+        if task.state ~= nil and task.state.tracking ~= nil and #task.state.tracking > 0 then
+            self.walkPauseUntil = math.max(self.walkPauseUntil or 0, GetTime() + 1.5)
             C_Timer.After(1, function()
-                if self.walkTask ~= nil then
-                    logNote("tracking check skipped: a walking round is running")
-                    return
-                end
                 local restored, name = Engine.trackingRestored(task.state)
+                if not restored then
+                    -- Once more, then say so if it still did not come back.
+                    Engine.restoreTracking(task.state)
+                    restored, name = Engine.trackingRestored(task.state)
+                    logNote("tracking restored again after the scan: " .. (restored and "now right" or ("still not: " .. tostring(name))))
+                end
                 if not restored then
                     speak(L["Tracking not restored"] .. ": " .. tostring(name))
                 end
