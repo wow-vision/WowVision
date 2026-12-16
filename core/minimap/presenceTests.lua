@@ -203,6 +203,10 @@ testRunner:addSuite("MinimapPresence", {
         t:assertTrue(x ~= nil)
         t:assertTrue(math.abs(x - 30) <= 0.5 and math.abs(y + 20) <= 0.5)
         t:assertTrue(n <= 50)
+        -- Two dots side by side 11 units apart pass the width bound but are
+        -- wider than high: swept instead.
+        x = Presence.edgePlace(oracle({ { 30, -20 }, { 41, -20 } }, half), 35, -20, scale)
+        t:assertNil(x)
         -- A neighbour 30 units off: swept instead.
         x, y, n = Presence.edgePlace(oracle({ { 30, -20 }, { 60, -20 } }, half), 22, -12, scale)
         t:assertNil(x)
@@ -930,6 +934,16 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(q[1].size, 20)
         t:assertEqual(q[1].x, -10)
         t:assertEqual(q[4].y, 10)
+    end,
+
+    ["two dots shown whatever tracking is on, each swept, stay two 27 yards apart"] = function(t)
+        local places = {}
+        local a = { wx = 100, wy = 0, category = "unsorted", baseline = true, exact = true }
+        local b = { wx = 127, wy = 0, category = "unsorted", baseline = true, exact = true }
+        t:assertEqual(Presence.addPlace(places, a, {}, 0, 0), nil)
+        t:assertEqual(Presence.addPlace(places, b, {}, 0, 0), nil)
+        -- A place of another kind 15 yards from one is that dot.
+        t:assertEqual(Presence.addPlace(places, { wx = 115, wy = 0, category = "repair" }, {}, 0, 0), "same")
     end,
 
     ["places of two kinds each swept alone, or a mailbox, stay two dots however close"] = function(t)

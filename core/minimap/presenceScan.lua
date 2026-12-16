@@ -363,7 +363,13 @@ local function findGroup(ctx, list, known)
 
     if #list == 1 then
         -- One kind: every place is that kind; the game's name read at it.
+        -- A new one is put down by that kind's own sweep (exact: two dots
+        -- of it 27 yards apart stay two; simulated 2026-12-16, two quest
+        -- givers fell under the match for the distance).
         for _, it in ipairs(items) do
+            if not it.cand.known then
+                it.cand.exact = true
+            end
             tinsert(results, { cand = it.cand, pass = list[1], dots = it.dots or ctx.askAt(it.cand) })
         end
         return results, info, quiet

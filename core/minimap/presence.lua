@@ -1198,7 +1198,19 @@ function Presence.edgePlace(ask, x0, y0, scale)
     if north + south > hi or north + south < lo then
         return nil, nil, asked
     end
-    return cx, y0 + (north - south) / 2, asked
+    local cy = y0 + (north - south) / 2
+    -- One dot is as wide as it is high through its middle: east and west
+    -- answer just inside that half width and not just outside it. Two
+    -- dots side by side are wider (simulated 2026-12-16: two quest givers
+    -- 27 yards apart passed the width bound and came out as one place
+    -- between them).
+    local half = (north + south) / 2
+    if not hears(cx + half - 1, cy) or not hears(cx - half + 1, cy)
+        or hears(cx + half + 1, cy) or hears(cx - half - 1, cy)
+    then
+        return nil, nil, asked
+    end
+    return cx, cy, asked
 end
 
 -- ---- under the player's arrow ----
@@ -1340,7 +1352,7 @@ function Presence.addPlace(places, place, group, px, py, readName)
         local kindReach = place.exact and math.min(sameKind, Presence.SAME_KIND_EXACT) or sameKind
         if (gap <= Presence.SAME_DOT and not Presence.twoDots(place, other))
             or (not bothKnown and other.category == place.category and gap <= kindReach)
-            or (not bothKnown and other.baseline and gap <= Presence.BASELINE_SAME)
+            or (not bothKnown and other.baseline and not place.baseline and gap <= Presence.BASELINE_SAME)
         then
             return "same"
         end
