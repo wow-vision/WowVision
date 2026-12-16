@@ -209,7 +209,7 @@ end
 -- skips combat right after).
 local function moving()
     local speed = GetUnitSpeed("player")
-    if speed == nil or WowVision.isSecret(speed) then
+    if WowVision.isSecret(speed) or speed == nil then
         return false
     end
     return speed > 0
@@ -438,9 +438,14 @@ function module:scan()
         self.lastStats = task.stats
         logNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
         -- Give the filters a second, then say so if one did not come
-        -- back.
+        -- back. A walking round started in that second switches filters
+        -- itself (and restores them): no check then.
         if task.state ~= nil then
             C_Timer.After(1, function()
+                if self.walkTask ~= nil then
+                    logNote("tracking check skipped: a walking round is running")
+                    return
+                end
                 local restored, name = Engine.trackingRestored(task.state)
                 if not restored then
                     speak(L["Tracking not restored"] .. ": " .. tostring(name))

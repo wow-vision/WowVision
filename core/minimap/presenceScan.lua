@@ -101,7 +101,7 @@ local SCAN_SWEEP = { scale = 0.8, step = 10, halvings = 3 }
 
 local presenceFilters = Presence.kindFilters
 -- (defined with the guidance helpers below)
-local isGoal
+local goalDot
 
 -- The passes for the tracking now (Presence.kindPasses); the tracking
 -- spells' names label their categories.
@@ -223,8 +223,12 @@ end
 local function confirmKinds(places, filters, firstPass, ask)
     local toCheck = {}
     for _, place in ipairs(places) do
-        -- A dot under the arrow had this check where it was found.
-        if not place.baseline and not place.under then
+        -- A dot under the arrow had this check where it was found. A known
+        -- place answered at its place with its own kind on; asked with
+        -- every filter off it can hear a neighbour shown whatever tracking
+        -- is on (the kinds' check keeps it apart from one within
+        -- SORT_CLEAR on purpose), and would be renamed or dropped.
+        if not place.baseline and not place.under and not place.known then
             tinsert(toCheck, place)
         end
     end
@@ -286,7 +290,9 @@ end
 -- - memo(list) -> the walking rounds' empty answers (optional);
 -- - likely(pass) -> true when that kind was found near before.
 -- known: places of the group's kinds from the lists or the walking memory
--- ({ wx, wy, ox?, oy?, match?, known = true, pass }).
+-- ({ wx, wy, ox?, oy?, match?, known = true, pass, label?, flag? }): a
+-- known place keeps its own name and flag (label, flag), since pass is
+-- only the first pass of its kind (four vendor filters share a kind).
 -- 1. The known places are asked at their place; the ones that answer
 --    are left out of the check (2026-12-15 Stormwind: a pass whose only
 --    dot was known swept 3 s to find it again).
@@ -713,8 +719,8 @@ local function groupPoints()
     for i = 1, inRaid and 40 or 4 do
         local unit = (inRaid and "raid" or "party") .. i
         if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-            local ok, x, y = pcall(UnitPosition, unit)
-            if ok and x ~= nil and not WowVision.isSecret(x) and not WowVision.isSecret(y) then
+            local x, y = UnitPosition(unit)
+            if not WowVision.isSecret(x) and not WowVision.isSecret(y) and x ~= nil and y ~= nil then
                 tinsert(points, { wx = x, wy = y })
             end
         end
@@ -926,7 +932,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             if ((e.indoors == true) == indoors or e.seenBoth == true) and not knownTaken[e] then
                 knownTaken[e] = true
                 local ox, oy = Scan.worldToOffset(e.wx - px, e.wy - py, yardsPerUnit, facing)
-                tinsert(into, { wx = e.wx, wy = e.wy, ox = ox, oy = oy, known = true, pass = pass })
+                tinsert(into, { wx = e.wx, wy = e.wy, ox = ox, oy = oy, known = true, pass = pass, label = e.name, flag = e.flag })
             end
         end
         return into
@@ -943,8 +949,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 ox = c.ox,
                 oy = c.oy,
                 category = pass.category,
-                label = pass.label,
-                flag = pass.flag,
+                label = c.label or pass.label,
+                flag = c.known and c.flag or pass.flag,
                 baseline = pass.baseline,
                 otherLevel = c.otherLevel,
                 known = c.known,
@@ -1349,7 +1355,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         for _, dot in ipairs(self.presenceMemory:placedWithin(px, py, continent, viewRadius - Presence.Memory.INNER, pass.category, false)) do
             if not knownTaken[dot] then
                 knownTaken[dot] = true
-                tinsert(into, { wx = dot.wx, wy = dot.wy, match = dot.match, known = true, pass = pass })
+                tinsert(into, { wx = dot.wx, wy = dot.wy, match = dot.match, known = true, pass = pass, label = dot.name, flag = dot.flag })
             end
         end
         return into
@@ -1364,8 +1370,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 match = c.match or Scan.matchFor(Scan.distance(c.wx, c.wy, px, py)),
                 known = c.known,
                 category = pass.category,
-                label = pass.label,
-                flag = pass.flag,
+                label = c.label or pass.label,
+                flag = c.known and c.flag or pass.flag,
                 baseline = pass.baseline,
                 text = nameAt(r.dots or {}),
             }
@@ -1420,6 +1426,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         judged[pass.category] = true
     end
     local frozen = Scan.isSmallScale(viewRadius)
+    -- The dot the player is led to, taken before the update drops it.
+    local goal = goalDot(continent)
     local result = self.presenceMemory:update(places, px, py, continent, viewRadius, {
         partial = not full,
         judged = judged,
@@ -1427,13 +1435,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         -- The walking rounds skip while the game says indoors.
         indoors = false,
         watch = function(dot)
-            return isGoal(dot)
+            return dot == goal
         end,
     })
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
-        self:goalGone(dot, px, py)
+        if dot == goal then
+            self:goalGone(dot, px, py)
+        end
     end
     for _, dot in ipairs(result.left) do
         -- A kind that stays put keeps its list entry for the session: back
@@ -1470,6 +1480,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         self.presenceMemory:add(place, continent, viewRadius, {
             category = place.category,
             name = placeName(place),
+            flag = place.flag,
             text = place.text,
             entryId = entryId,
         })
@@ -1547,24 +1558,28 @@ local function guidanceGoal()
     return Presence.pathGoal(maps.path ~= nil and maps.path.waypoints or nil)
 end
 
--- True when the player is led to this remembered dot.
--- Only the remembered dot nearest the goal is it (2026-12-15 Booty Bay:
--- led to the banker, a dot 11 yards from it went missing and "gone" was
--- said).
-function isGoal(dot)
+-- The remembered dot the player is led to, or nil: the one nearest the
+-- guidance's goal, within GOAL_YARDS of it (2026-12-15 Booty Bay: led to
+-- the banker, a dot 11 yards from it went missing and "gone" was said).
+-- Taken before the round's update, which drops a gone dot from the memory.
+function goalDot(continent)
     local gx, gy = guidanceGoal()
-    if gx == nil or Scan.distance(gx, gy, dot.wx, dot.wy) > GOAL_YARDS then
-        return false
+    if gx == nil then
+        return nil
     end
-    return module.presenceMemory:nearest(gx, gy, dot.continent) == dot
+    local dot, yards = module.presenceMemory:nearest(gx, gy, continent)
+    if dot == nil or yards > GOAL_YARDS then
+        return nil
+    end
+    return dot
 end
 
--- A dot gone from the minimap while the player was led to it and is not
--- there: someone else most likely gathered it. Its name and "gone" are
+-- The dot the player was led to (goalDot), gone from the minimap while the
+-- player is not there: someone else most likely gathered it. Its name and "gone" are
 -- said (the game's name where known); the guidance goes on, the player
 -- decides (user 2026-12-15).
 function module:goalGone(dot, px, py)
-    if not isGoal(dot) or Scan.distance(px, py, dot.wx, dot.wy) <= AT_GOAL_YARDS then
+    if Scan.distance(px, py, dot.wx, dot.wy) <= AT_GOAL_YARDS then
         return
     end
     logNote(string.format("presence gone: the guidance's goal, %s", dot.name or "?"))

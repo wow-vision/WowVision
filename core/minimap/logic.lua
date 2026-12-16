@@ -205,7 +205,7 @@ function Scan.parseMouseover(data, isSecret)
     end
     for _, line in ipairs(data.lines) do
         local text = line.leftText
-        if text ~= nil and not (isSecret ~= nil and isSecret(text)) then
+        if not (isSecret ~= nil and isSecret(text)) and text ~= nil then
             local detailLine = isWhite(line.leftColor) and not isGold(line.leftColor) and #dots > 0
             local carried = nil
             for part in tostring(text):gmatch("[^\n]+") do
@@ -249,7 +249,7 @@ function Scan.rawLines(data, isSecret)
     end
     for _, line in ipairs(data.lines) do
         local text, color = line.leftText, line.leftColor
-        if text ~= nil and isSecret ~= nil and isSecret(text) then
+        if isSecret ~= nil and isSecret(text) then
             tinsert(out, "(secret value)")
         elseif text ~= nil then
             local hex = "none"

@@ -50,7 +50,7 @@ function module:learnName(entryId)
     logNote(string.format(
         "arrival at %s: %s (%d NPCs around, soft target %s)",
         entry.name,
-        name ~= nil and ("name " .. (WowVision.isSecret(name) and "(secret)" or name)) or ("no name: " .. tostring(reason)),
+        WowVision.isSecret(name) and "name (secret)" or name ~= nil and ("name " .. name) or ("no name: " .. tostring(reason)),
         #candidates,
         soft and "yes" or "no"
     ))

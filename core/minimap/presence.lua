@@ -35,7 +35,8 @@ function Scan.presenceDots(data, isSecret)
     end
     if isSecret ~= nil then
         for _, line in ipairs(data.lines) do
-            if line.leftText ~= nil and isSecret(line.leftText) then
+            -- Secret first: a secret is never compared, not even with nil.
+            if isSecret(line.leftText) then
                 return { { name = Scan.PRESENT, text = line.leftText } }, true
             end
         end

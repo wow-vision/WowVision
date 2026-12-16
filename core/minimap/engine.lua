@@ -225,8 +225,10 @@ function Engine.clearWay()
     pcall(Minimap.SetMouseClickEnabled, Minimap, false)
     MinimapCluster:SetFrameStrata("HIGH")
     MinimapCluster:SetFrameLevel(9002)
+    -- A protected child is left alone: shown again in a fight (a round
+    -- ended by combat) it would be a blocked action.
     for _, child in ipairs({ Minimap:GetChildren() }) do
-        if child:IsShown() and child:IsMouseEnabled() then
+        if child:IsShown() and child:IsMouseEnabled() and not (child.IsProtected ~= nil and child:IsProtected()) then
             tinsert(hidden, child)
             child:Hide()
         end
@@ -625,14 +627,14 @@ function Engine.nearbyNpcs()
         if UnitExists(unit) and not UnitIsPlayer(unit) then
             local guid = UnitGUID(unit)
             local name = UnitName(unit)
-            if guid ~= nil and not isSecret(guid) and not seen[guid] and name ~= nil and not isSecret(name) then
+            if not isSecret(guid) and not isSecret(name) and guid ~= nil and name ~= nil and not seen[guid] then
                 seen[guid] = true
                 local lines = {}
                 local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
                 if ok and type(data) == "table" and type(data.lines) == "table" then
                     for i = 2, #data.lines do
                         local text = data.lines[i].leftText
-                        if text ~= nil and not isSecret(text) then
+                        if not isSecret(text) and text ~= nil then
                             tinsert(lines, text)
                         end
                     end
