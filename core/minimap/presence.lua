@@ -1137,6 +1137,110 @@ function Presence.sortByKind(list, items, switch, ask, likely)
     return sorted, lost
 end
 
+-- ---- under the player's arrow ----
+-- The minimap does not report a dot within about 3 yards of the player
+-- (2026-12-16 Booty Bay: the bank mailbox 0.6 yards off and the flight
+-- master 1.6 to 2.9 yards off were never found, the flight master 4 yards
+-- off was). A dot answers 9 to 13 units round its middle, far past the
+-- arrow, so points beside the arrow may hear it: a ring of points
+-- UNDER_RING units from the middle on the full-size minimap. Such a dot
+-- answers at every point of the ring, so a ring with a quiet point holds
+-- none. Otherwise its kind is asked at the ring point farthest from the
+-- places found, as sortByKind does, and a kind with no found place of it
+-- within HEAR_MAX + 1 units of that point is the dot under the arrow (by
+-- kind: at the bank every point heard the auctioneer and banker beside the
+-- mailbox, simulated). Every filter off first: a ring that answers all
+-- round then, with no dot to ignore or unsorted place near, is a dot shown
+-- whatever tracking is on.
+Presence.UNDER_RING = 7
+Presence.UNDER_DIRECTIONS = 8
+
+-- how: { all(), none(), switch(group), kinds = passes, ask(x, y) -> dots,
+-- placed = { x, y, category } offsets of the places found,
+-- ignore = offsets of the dots to ignore }. all() turns every kind on,
+-- none() every filter off. Returns { asked, heardNone, heardAll, kinds =
+-- passes of the dots under the arrow, baseline = true for one shown
+-- whatever tracking is on }.
+function Presence.underArrow(how)
+    local out = { asked = 0, heardNone = 0, heardAll = 0, kinds = {} }
+    local reach = Presence.HEAR_MAX + 1
+    local points = {}
+    for i = 0, Presence.UNDER_DIRECTIONS - 1 do
+        local a = 2 * math.pi * i / Presence.UNDER_DIRECTIONS
+        tinsert(points, { x = Presence.UNDER_RING * math.cos(a), y = Presence.UNDER_RING * math.sin(a) })
+    end
+    local function explained(p, category)
+        for _, q in ipairs(how.placed or {}) do
+            if q.category == category and distanceSq(p.x, p.y, q.x, q.y) <= reach * reach then
+                return true
+            end
+        end
+        return false
+    end
+    -- The point of a list farthest from every place found and dot to
+    -- ignore.
+    local function farthest(list)
+        local best, bestD = nil, -1
+        for _, p in ipairs(list) do
+            local d = math.huge
+            for _, q in ipairs(how.placed or {}) do
+                d = math.min(d, distanceSq(p.x, p.y, q.x, q.y))
+            end
+            for _, q in ipairs(how.ignore or {}) do
+                d = math.min(d, distanceSq(p.x, p.y, q.x, q.y))
+            end
+            if d > bestD then
+                best, bestD = p, d
+            end
+        end
+        return best
+    end
+    -- Every filter off: the points that stay quiet. A point that answers
+    -- hears a dot shown whatever tracking is on, which answers for every
+    -- kind: no kind can be told there (simulated: 8 yards from such dots
+    -- every kind came out as under the arrow).
+    how.none()
+    local quiet = {}
+    for _, p in ipairs(points) do
+        out.asked = out.asked + 1
+        if #how.ask(p.x, p.y) > 0 then
+            out.heardNone = out.heardNone + 1
+        else
+            tinsert(quiet, p)
+        end
+    end
+    if #quiet == 0 then
+        local best = farthest(points)
+        if not Presence.nearAnyOffset(best.x, best.y, how.ignore, reach) and not explained(best, "unsorted") then
+            out.baseline = true
+        end
+        return out
+    end
+    if #how.kinds == 0 then
+        return out
+    end
+    how.all()
+    for _, p in ipairs(points) do
+        out.asked = out.asked + 1
+        if #how.ask(p.x, p.y) == 0 then
+            -- A dot under the arrow answers all round.
+            return out
+        end
+        out.heardAll = out.heardAll + 1
+    end
+    local best = farthest(quiet)
+    local sorted = Presence.sortByKind(how.kinds, { { cand = best } }, how.switch, function(cand)
+        out.asked = out.asked + 1
+        return how.ask(cand.x, cand.y)
+    end)
+    for _, s in ipairs(sorted) do
+        if not explained(best, s.pass.category) then
+            tinsert(out.kinds, s.pass)
+        end
+    end
+    return out
+end
+
 -- The game's name of the dot at a place: the first dot's text (secret)
 -- or name (plain), nil when the place does not answer.
 function Presence.nameAt(dots)

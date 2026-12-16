@@ -245,7 +245,15 @@ local function computeMouseover()
     for _, dot in ipairs(dots) do
         -- A dot under the player's arrow does not answer (2026-12-16
         -- Booty Bay: none found within 3 yards, one at 4 yards was).
+        -- SIM_ARROW=middle: such a dot answers except within SIM_ARROW_PX
+        -- pixels (3) of the middle (the arrow on top), not at all
+        -- otherwise.
         local under = (dot.x - player.x) ^ 2 + (dot.y - player.y) ^ 2 < 3 ^ 2
+        if under and os.getenv("SIM_ARROW") == "middle" then
+            -- the arrow keeps its size in pixels, like the dots
+            local mx, my = 500 - cx, 400 - cy
+            under = mx * mx + my * my <= tonumber(os.getenv("SIM_ARROW_PX") or "3") ^ 2
+        end
         if shown(dot) and not under then
             local north, west = dot.x - player.x, dot.y - player.y
             -- Scan.worldToOffset with facing 0

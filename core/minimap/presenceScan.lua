@@ -183,7 +183,8 @@ end
 local function confirmKinds(places, filters, firstPass, ask)
     local toCheck = {}
     for _, place in ipairs(places) do
-        if not place.baseline then
+        -- A dot under the arrow had this check where it was found.
+        if not place.baseline and not place.under then
             tinsert(toCheck, place)
         end
     end
@@ -920,6 +921,59 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         q0, t0 = task.stats.questions, GetTime()
         results, info = findGroup(ctx, rest, known)
         groupDone(#rest .. " kinds at once", info, addResults(results), q0, t0)
+    end
+    -- Under the player's arrow: a ring beside it (Presence.underArrow).
+    do
+        q0, t0 = task.stats.questions, GetTime()
+        local read = Engine.reader(state, task.cursorX, task.cursorY, Presence.PLACE_SCALE)
+        local placed = {}
+        for _, place in ipairs(places) do
+            if place.ox ~= nil then
+                tinsert(placed, { x = place.ox, y = place.oy, category = place.category })
+            end
+        end
+        local under = Presence.underArrow({
+            all = function()
+                switchTo(filters, rest)
+            end,
+            none = function()
+                switchTo(filters, { passes[1] })
+            end,
+            kinds = rest or {},
+            switch = function(g)
+                switchTo(filters, g)
+            end,
+            ask = function(x, y)
+                task.stats.questions = task.stats.questions + 1
+                return read(x, y)
+            end,
+            placed = placed,
+            ignore = ignore,
+        })
+        local found = {}
+        for _, pass in ipairs(under.baseline and { passes[1] } or under.kinds) do
+            local why = addPlace(places, {
+                wx = px,
+                wy = py,
+                ox = 0,
+                oy = 0,
+                category = pass.category,
+                label = pass.label,
+                flag = pass.flag,
+                baseline = pass.baseline,
+                under = true,
+            }, group, px, py)
+            tinsert(found, (pass.log or pass.label) .. (why ~= nil and (" (" .. why .. ")") or ""))
+        end
+        logNote(string.format(
+            "presence under the arrow: %d questions, the ring of %d points answered at %d with every filter off, at %d with every kind on; %s; %.1f s",
+            task.stats.questions - q0,
+            Presence.UNDER_DIRECTIONS,
+            under.heardNone,
+            under.heardAll,
+            #found > 0 and ("found " .. table.concat(found, ", ")) or "nothing there",
+            GetTime() - t0
+        ))
     end
     local changed = confirmKinds(places, filters, passes[1], function(place)
         return ctx.askAt(place, SORT_SCALE, SORT_RING)

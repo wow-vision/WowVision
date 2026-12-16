@@ -149,6 +149,42 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(m.dots[1].missing, 0)
     end,
 
+    ["the ring beside the arrow finds a dot under it by kind, not one a place explains"] = function(t)
+        local banker = { category = "banker" }
+        local mailbox = { category = "mailboxes" }
+        local function run(placed)
+            local on, none = {}, false
+            return Presence.underArrow({
+                none = function()
+                    none, on = true, {}
+                end,
+                all = function()
+                    none, on = false, { [banker] = true, [mailbox] = true }
+                end,
+                switch = function(g)
+                    none, on = false, {}
+                    for _, pass in ipairs(g) do
+                        on[pass] = true
+                    end
+                end,
+                kinds = { banker, mailbox },
+                -- A banker under the arrow: every ring point hears it.
+                ask = function()
+                    return (not none and on[banker]) and { { name = "x" } } or {}
+                end,
+                placed = placed,
+                ignore = {},
+            })
+        end
+        local out = run({})
+        t:assertEqual(#out.kinds, 1)
+        t:assertEqual(out.kinds[1], banker)
+        t:assertEqual(out.heardAll, 8)
+        -- A banker place found beside the arrow explains it.
+        out = run({ { x = 5, y = 0, category = "banker" } })
+        t:assertEqual(#out.kinds, 0)
+    end,
+
     ["which kinds stay put"] = function(t)
         t:assertTrue(Presence.staysPut("mailboxes"))
         t:assertTrue(Presence.staysPut("banker"))
