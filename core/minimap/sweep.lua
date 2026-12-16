@@ -372,7 +372,8 @@ end
 -- Inside a running task: name -> list of { wx, wy } for the work items
 -- ({ name, count }), and the continent.
 -- sweep (optional): { scale, step, halvings, cellFilter? } instead of
--- SWEEP_WALK (the presence round's third size and band).
+-- SWEEP_WALK (the name path's walking sweep; the presence round always
+-- passes its own).
 function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
     sweep = sweep or SWEEP_WALK
     local radius = state.width / 2

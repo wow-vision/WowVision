@@ -9,10 +9,18 @@
 --
 -- usage (from the addon repo): luajit tools/minimap-sim.lua [root] [layout] [mode] [n]
 --   root: folder holding core/minimap (default "."; an export of another
---         commit to compare); layout: bootybay, city, road;
+--         commit to compare);
+--   layout: bootybay, bootyrows, bootymail, bootyreal (Booty Bay's bank
+--         from WowNav's positions), city, field, road (see LAYOUTS);
 --   mode scan (n scans in a row at one spot) or walk (n rounds walking
---   north at 7 yards a second, mailbox and profession trainer tracked;
---   SPEED=0 in the environment stands still).
+--   north at 7 yards a second, mailbox and profession trainer tracked).
+-- Environment (optional): SPEED (walk, yards a second; 0 stands still),
+--   START_X / START_Y (the player's first spot), MOVE_X / MOVE_Y (scan:
+--   the spot of the second and later scans), SPOTS="x,y;x,y" (scan: the
+--   spot of each scan in turn), SIM_ARROW=middle and SIM_ARROW_PX (how a
+--   dot under the player's arrow answers, see computeMouseover).
+-- Each scan ends with every entry against the nearest real dot and every
+-- real dot in range that no entry found (MISSED).
 local root, layoutName, mode = arg[1] or ".", arg[2] or "bootybay", arg[3] or "scan"
 
 tinsert = table.insert

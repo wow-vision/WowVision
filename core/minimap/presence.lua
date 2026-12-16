@@ -13,10 +13,13 @@ local Scan = WowVision.minimapScan
 -- what a sighted player reads when hovering the dot.
 --
 -- What the scanner rebuilds from that:
--- - where: the sweep (module.lua) finds each dot's patch by presence alone;
--- - what kind: the sweep runs with one tracking type on at a time (the
---   icon a sighted player sees tells the same); while a gathering spell is
---   on, what shows with every other type off is its node;
+-- - where: a coarse descent (Presence.descend) finds where the minimap
+--   shows something, the sweep (sweep.lua) places each dot by presence
+--   alone;
+-- - what kind: each place asked with half the tracking types on, then
+--   half of the half that answered, down to one (sortByKind; the icon a
+--   sighted player sees tells the same); while a gathering spell is on,
+--   what shows with every other type off is its node;
 -- - which one: a dot is known by its place (Memory below), not its name.
 
 local Presence = {}
@@ -587,8 +590,8 @@ function Presence.kindFilters(filters, activeOnly)
     return sortable
 end
 
--- The passes, one kind each: every filter off first, then each filter
--- alone. Some dots show whatever tracking is on (2026-12-14 Stormwind: one
+-- The passes, one kind each: every filter off first, then the filters,
+-- asked together and split by halving (sortByKind). Some dots show whatever tracking is on (2026-12-14 Stormwind: one
 -- answered in all 18 passes of a scan, and the walking check called it an
 -- innkeeper): quest givers, and others such as the ley lines a Skyborne
 -- character always sees (2026-12-15: called quest givers on a flight);

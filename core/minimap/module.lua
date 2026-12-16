@@ -18,20 +18,30 @@ local settings = module:hasSettings()
 --     the shrunk minimap, every tracking type at once, then one at a time
 --     when that showed anything; names still to place are swept on a
 --     half-size minimap every 16 units, each dot's edges found by halving.
---   - Presence path (names secret: Forever since 70938, Retail 12.1.7,
---     presence.lua): one tracking type at a time, the list's known dots
---     asked at their place, then a sweep where the minimap shows anything
---     new; the game's own (secret) name is spoken, never compared.
+--   - Presence path (names secret: Forever since 70938, Retail 12.1.7;
+--     the map of it at the top of presenceScan.lua): every filter off,
+--     then every kind at once; the list's known dots asked at their
+--     place, a coarse search where else the minimap shows something, a
+--     sweep only there, each place's kind found by halving the kinds
+--     switched on; the game's own (secret) name is spoken, never
+--     compared.
 -- - The walking check (a setting), while moving:
 --   - Name path: twice a second one read of the shrunk minimap with the
 --     player's own tracking; a name that comes into range is announced
 --     once, with its kind when a scan sorted it, and gets a place while
 --     walking on, only to tell dots of one name apart (Scan.Walk).
 --   - Presence path: a round over the player's own tracking every couple
---     of seconds (known dots asked at their place, the band ahead swept,
---     the whole minimap every few rounds), dots known by place for the
---     session (Scan.Presence.Memory); a new one is spoken by its game name
---     and kind.
+--     of seconds, built the same way as the scan (known dots asked at
+--     their place, a sweep only round what else is heard), dots known by
+--     place for the session (Scan.Presence.Memory); a dot new to the
+--     lists is spoken by its game name and kind.
+--
+-- Until the presence path the scanner was switched off on Forever
+-- (module.BLOCKED, 2026-11-13): the names went secret and the name path
+-- found nothing. The presence path needs no readable name, so the switch
+-- is gone; parity holds because a point only answers what the minimap
+-- draws there now, a kind is what its icon shows, and the game's name is
+-- only spoken (see presence.lua).
 --
 -- Entries live for the session. Quest givers go to the quest system's
 -- seen givers (Quests > Nearby, NPCs > Quest Givers), other NPCs to the
