@@ -239,13 +239,10 @@ end
 -- The rim: the minimap pins some dots to its edge while the real one lies
 -- further out (2026-12-14 Stormwind: a mailbox read 171 and 172 yards
 -- south-west from two spots 75 yards apart). Such a place says where, not
--- how far. A place beyond RIM_SHARE of the view radius is a rim place: it
--- matches a rim dot of its kind by direction (within RIM_ANGLE degrees),
--- and so does a remembered dot that is leaving view (beyond LEAVING_SHARE)
--- and stays drawn at the edge. A rim dot found again inside the view
--- (beyond ARRIVING_SHARE, in its direction) has arrived: it gets its real
--- place (inRange). A rim dot missing GONE_SWEEPS rounds is dropped
--- silently (left): its distance was never known.
+-- how far, so a place beyond RIM_SHARE of the view radius is not
+-- remembered at all (update leaves it out, returned as rim): the dot
+-- counts once it shows inside, as any new dot. A remembered dot leaving
+-- view and drawn at the edge keeps its real place.
 --
 -- Kinds that stay put (staysPut: mailboxes and the town NPCs, not quest
 -- givers, gathering nodes or the dots shown whatever tracking is on) are
@@ -290,28 +287,9 @@ Memory.FORGET = 1500
 -- mailboxes 210 yards out went "gone" and were announced again).
 Memory.JUDGE_SHARE = 0.75
 Memory.RIM_SHARE = 0.9
-Memory.RIM_ANGLE = 20
-Memory.LEAVING_SHARE = 0.8
-Memory.ARRIVING_SHARE = 0.6
--- Direction matches sort after every place match.
-local DIRECTION_COST = 100000
 
 function Memory.new()
     return setmetatable({ dots = {}, nextId = 1 }, Memory)
-end
-
--- Degrees from the player to a point (any fixed frame; only differences
--- count).
-local function bearing(px, py, wx, wy)
-    return math.deg(math.atan2(wy - py, wx - px))
-end
-
-local function angleBetween(a, b)
-    local d = (a - b) % 360
-    if d > 180 then
-        d = 360 - d
-    end
-    return d
 end
 
 -- True when a place this far lies at the minimap's rim.
@@ -321,10 +299,7 @@ end
 
 -- found: list of { wx, wy, match, category? } (match: yards); player px,
 -- py, continent; radius: the view radius of this round. Each place gets
--- distance and rim. opts (optional):
--- - partial: the round swept only the band; nothing counts as missing in
---   it (a known dot behind is only asked at its place, and the city's
---   minimap drops dots now and then: missing counts in whole rounds);
+-- distance; one at the rim (isRim) is left out. opts (optional):
 -- - judged: set of the kinds this round asked about (nil: every kind). A
 --   dot of another kind (a scan sorts every kind, a walking round only the
 --   player's own tracking) is neither missing nor left by distance: 2026-
@@ -335,28 +310,29 @@ end
 --   only while the player is indoors or outdoors as the dot is (2026-12-15
 --   Stormwind, see Store:dropExcept), unless it was seen both ways
 --   (dot.seenBoth, Store:upsert);
--- - watch(dot): true for a dot asked at its place this round whatever
---   the round swept (the one the player is led to): it counts as missing
---   in a band round too, so a node someone else gathered goes gone in
---   GONE_SWEEPS rounds, not GONE_SWEEPS whole ones;
 -- - frozen: nothing counts as missing this round (the minimap's small
 --   scale hides parts of a city: a trainer went "gone" in Stormwind and
 --   came back "new" at the same place two minutes later).
 -- Returns { new = found places matching no dot, matched = { { dot, place } },
--- inRange = rim dots found inside the view now, gone = dots dropped as
--- missing, left = dots dropped as out of range (rim dots too) }.
+-- rim = places at the rim (left out), gone = dots dropped as missing,
+-- left = dots dropped as out of range, recategorized = dots now of the
+-- kind shown whatever tracking is on }.
 function Memory:update(found, px, py, continent, radius, opts)
     opts = opts or {}
-    local partial, judged, frozen = opts.partial, opts.judged, opts.frozen
-    local out = { new = {}, matched = {}, inRange = {}, gone = {}, left = {}, recategorized = {} }
+    local judged, frozen = opts.judged, opts.frozen
+    local out = { new = {}, matched = {}, rim = {}, gone = {}, left = {}, recategorized = {} }
+    local inside = {}
     for _, place in ipairs(found) do
         place.distance = math.sqrt(distanceSq(place.wx, place.wy, px, py))
-        place.rim = Memory.isRim(place.distance, radius)
-        place.bearing = bearing(px, py, place.wx, place.wy)
+        if Memory.isRim(place.distance, radius) then
+            tinsert(out.rim, place)
+        else
+            tinsert(inside, place)
+        end
     end
+    found = inside
     for _, dot in ipairs(self.dots) do
         dot.distance = math.sqrt(distanceSq(dot.wx, dot.wy, px, py))
-        dot.bearing = bearing(px, py, dot.wx, dot.wy)
     end
     local candidates = {}
     for pi, place in ipairs(found) do
@@ -367,23 +343,10 @@ function Memory:update(found, px, py, continent, radius, opts)
             if dot.continent == continent
                 and (place.category == nil or dot.category == nil or place.category == dot.category or place.baseline)
             then
-                local cost = nil
-                local angle = angleBetween(place.bearing, dot.bearing)
-                if not place.rim and not dot.rim then
-                    local match = math.max(place.match or Scan.MATCH, dot.match or 0)
-                    local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
-                    if d <= match * match then
-                        cost = math.sqrt(d)
-                    end
-                elseif place.rim then
-                    if (dot.rim or dot.distance >= radius * Memory.LEAVING_SHARE) and angle <= Memory.RIM_ANGLE then
-                        cost = DIRECTION_COST + angle
-                    end
-                elseif place.distance >= radius * Memory.ARRIVING_SHARE and angle <= Memory.RIM_ANGLE then
-                    cost = DIRECTION_COST + angle
-                end
-                if cost ~= nil then
-                    tinsert(candidates, { pi = pi, di = di, cost = cost })
+                local match = math.max(place.match or Scan.MATCH, dot.match or 0)
+                local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
+                if d <= match * match then
+                    tinsert(candidates, { pi = pi, di = di, cost = math.sqrt(d) })
                 end
             end
         end
@@ -408,18 +371,8 @@ function Memory:update(found, px, py, continent, radius, opts)
                 dot.name = place.label or dot.name
                 tinsert(out.recategorized, dot)
             end
-            if not place.rim then
-                if dot.rim then
-                    dot.rim = false
-                    tinsert(out.inRange, dot)
-                end
-                dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
-                dot.reach = math.max(dot.reach or radius, radius)
-            elseif dot.rim or dot.distance > (dot.reach or radius) + Memory.MARGIN then
-                -- Pinned to the edge: only its direction is known.
-                dot.rim = true
-                dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
-            end
+            dot.wx, dot.wy, dot.match = place.wx, place.wy, place.match
+            dot.reach = math.max(dot.reach or radius, radius)
             tinsert(out.matched, { dot = dot, place = place })
         end
     end
@@ -437,12 +390,6 @@ function Memory:update(found, px, py, continent, radius, opts)
             if dot.continent ~= continent then
                 keep = false
                 tinsert(out.left, dot)
-            elseif dot.rim then
-                dot.missing = (dot.missing or 0) + ((partial or frozen or not asked) and 0 or 1)
-                if dot.missing >= Memory.GONE_SWEEPS then
-                    keep = false
-                    tinsert(out.left, dot)
-                end
             else
                 local d = dot.distance
                 dot.reach = math.max(dot.reach or radius, radius)
@@ -455,7 +402,6 @@ function Memory:update(found, px, py, continent, radius, opts)
                 elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen
                     and d > Presence.UNDER_ARROW
                     and (not Presence.staysPut(dot.category) or d <= Presence.STAY_NEAR)
-                    and (not partial or (opts.watch ~= nil and opts.watch(dot)))
                 then
                     dot.missing = (dot.missing or 0) + 1
                     if dot.missing >= Memory.GONE_SWEEPS then
@@ -473,8 +419,7 @@ function Memory:update(found, px, py, continent, radius, opts)
     return out
 end
 
--- Remembers a new dot at place (a rim place stays a rim dot) with its
--- kind; returns it.
+-- Remembers a new dot at place with its kind; returns it.
 function Memory:add(place, continent, radius, fields)
     local dot = {
         id = self.nextId,
@@ -484,7 +429,6 @@ function Memory:add(place, continent, radius, fields)
         continent = continent,
         reach = radius,
         missing = 0,
-        rim = place.rim == true,
     }
     self.nextId = self.nextId + 1
     for key, value in pairs(fields or {}) do
@@ -494,13 +438,12 @@ function Memory:add(place, continent, radius, fields)
     return dot
 end
 
--- The remembered dots of one kind with a real place (not at the rim) on
--- the continent within radius yards of (px, py); with indoors given, only
+-- The remembered dots of one kind on the continent within radius yards of (px, py); with indoors given, only
 -- the ones found that way or seen both ways (the others do not show now).
 function Memory:placedWithin(px, py, continent, radius, category, indoors)
     local out = {}
     for _, dot in ipairs(self.dots) do
-        if dot.continent == continent and not dot.rim and dot.category == category
+        if dot.continent == continent and dot.category == category
             and (indoors == nil or (dot.indoors == true) == indoors or dot.seenBoth == true)
             and distanceSq(dot.wx, dot.wy, px, py) <= radius * radius
         then
@@ -508,20 +451,6 @@ function Memory:placedWithin(px, py, continent, radius, category, indoors)
         end
     end
     return out
-end
-
--- True when a rim dot of the kind lies toward (wx, wy) as seen from the
--- player (within RIM_ANGLE degrees).
-function Memory:rimToward(px, py, continent, wx, wy, category)
-    local want = bearing(px, py, wx, wy)
-    for _, dot in ipairs(self.dots) do
-        if dot.rim and dot.continent == continent and dot.category == category
-            and angleBetween(bearing(px, py, dot.wx, dot.wy), want) <= Memory.RIM_ANGLE
-        then
-            return true
-        end
-    end
-    return false
 end
 
 -- The remembered dot nearest (wx, wy) on the continent, of one kind
@@ -555,7 +484,7 @@ function Memory:forgetEntry(entryId)
 end
 
 -- One line per remembered dot, nearest first, for /wv mscan walk: its
--- kind, where it is (a rim dot: only the direction), rounds missing and
+-- kind, where it is, rounds missing and
 -- the largest view radius it was seen with.
 function Memory:describe(px, py, continent)
     local list = {}
@@ -572,8 +501,6 @@ function Memory:describe(px, py, continent)
         local where
         if item.d == nil then
             where = "elsewhere"
-        elseif dot.rim then
-            where = "at the rim, " .. Scan.fromPlayer(px, py, dot.wx, dot.wy):match("%S+ yd (.*)") .. " (distance not known)"
         else
             where = Scan.fromPlayer(px, py, dot.wx, dot.wy)
         end
@@ -591,27 +518,6 @@ end
 
 function Memory:clear()
     self.dots = {}
-end
-
--- ---- the walking round's whole rounds ----
--- Every round checks the whole minimap and sweeps only where it heard a
--- dot (Presence.descend, Presence.nearSpots). Missing dots still count
--- only in whole rounds: every FULL_EVERY rounds, after a turn or without
--- a walking direction (the city's minimap drops dots now and then; a
--- shorter count announced them gone and new again, 2026-12-14).
-Presence.FULL_EVERY = 4
-Presence.TURN_DEGREES = 45
-
--- Whether this round counts missing dots: round number (1 on), walking
--- heading now and at the last whole round (degrees, nil unknown).
-function Presence.fullRound(round, heading, lastFullHeading)
-    if heading == nil or lastFullHeading == nil then
-        return true
-    end
-    if (round - 1) % Presence.FULL_EVERY == 0 then
-        return true
-    end
-    return angleBetween(heading, lastFullHeading) > Presence.TURN_DEGREES
 end
 
 -- The world place a guidance leads to: the last of its waypoints ({ x, y }

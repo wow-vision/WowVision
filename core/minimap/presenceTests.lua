@@ -223,22 +223,18 @@ testRunner:addSuite("MinimapPresence", {
         t:assertFalse(Presence.staysPut(nil))
     end,
 
-    ["the dot the player is led to goes gone in band rounds too"] = function(t)
+    ["a gone dot is handed back the same, for the goal check taken before"] = function(t)
         local m = Memory.new()
         m:add(place(100, 0), 1, 233, { category = "spell:2383" })
         m:add(place(-100, 0), 1, 233, { category = "spell:2383" })
-        local led = m.dots[1]
-        local function watch(dot)
-            return dot == led
-        end
-        t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true, watch = watch }).gone, 0)
-        t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true, watch = watch }).gone, 0)
-        local r = m:update({}, 0, 0, 1, 233, { partial = true, watch = watch })
+        local led = m:nearest(100, 0, 1)
+        t:assertEqual(#m:update({ place(-100, 0) }, 0, 0, 1, 233).gone, 0)
+        t:assertEqual(#m:update({ place(-100, 0) }, 0, 0, 1, 233).gone, 0)
+        local r = m:update({ place(-100, 0) }, 0, 0, 1, 233)
         t:assertEqual(#r.gone, 1)
         t:assertTrue(r.gone[1] == led)
-        -- The other one, not watched, is not judged in band rounds.
-        t:assertEqual(#m.dots, 1)
-        t:assertEqual(m.dots[1].missing, 0)
+        -- The update dropped it: asked now, the goal would be another dot.
+        t:assertFalse(m:nearest(100, 0, 1) == led)
     end,
 
     ["kinds are checked in halves, their filters on together"] = function(t)
@@ -354,69 +350,27 @@ testRunner:addSuite("MinimapPresence", {
         t:assertNil((m:nearest(0, 0, 2)))
     end,
 
-    ["a dot pinned to the rim is matched by direction from a new spot"] = function(t)
+    ["a place at the rim is left out, the dot counts once inside"] = function(t)
         local m = Memory.new()
         -- 171 yards south-west of the player (radius 150): a rim place.
         local r = m:update({ place(-121, 121) }, 0, 0, 1, 150)
+        t:assertEqual(#r.new, 0)
+        t:assertEqual(#r.rim, 1)
+        t:assertEqual(#m.dots, 0)
+        -- Walked closer, it shows inside: new.
+        r = m:update({ place(-121, 121) }, -50, 50, 1, 150)
         t:assertEqual(#r.new, 1)
-        t:assertTrue(r.new[1].rim)
-        m:add(r.new[1], 1, 150, { category = "mailboxes" })
-        t:assertTrue(m.dots[1].rim)
-        -- 75 yards further on, again 171 yards south-west.
-        local p = place(-121 + 75, 121)
-        p.category = "mailboxes"
-        r = m:update({ p }, 75, 0, 1, 150)
-        t:assertEqual(#r.new, 0)
-        t:assertEqual(#r.matched, 1)
-        t:assertTrue(m.dots[1].rim)
-    end,
-
-    ["a rim dot found inside the view has arrived and gets its place"] = function(t)
-        local m = Memory.new()
-        local rim = place(0, 160)
-        m:update({ rim }, 0, 0, 1, 150)
-        m:add(rim, 1, 150)
-        local r = m:update({ place(0, 110) }, 0, 0, 1, 150)
-        t:assertEqual(#r.inRange, 1)
-        t:assertEqual(#r.new, 0)
-        t:assertFalse(m.dots[1].rim)
-        t:assertEqual(m.dots[1].wy, 110)
-    end,
-
-    ["a rim dot no longer drawn is left quietly, never gone"] = function(t)
-        local m = Memory.new()
-        local rim = place(0, 160)
-        m:update({ rim }, 0, 0, 1, 150)
-        m:add(rim, 1, 150)
-        local left = 0
-        for _ = 1, 3 do
-            local r = m:update({}, 0, 0, 1, 150)
-            t:assertEqual(#r.gone, 0)
-            left = left + #r.left
-        end
-        t:assertEqual(left, 1)
-    end,
-
-    ["a band-only round does not count a rim dot missing"] = function(t)
-        local m = Memory.new()
-        local rim = place(0, 160)
-        m:update({ rim }, 0, 0, 1, 150)
-        m:add(rim, 1, 150)
-        for _ = 1, 5 do
-            local r = m:update({}, 0, 0, 1, 150, { partial = true })
-            t:assertEqual(#r.left, 0)
-        end
-        t:assertEqual(#m.dots, 1)
+        t:assertEqual(#r.rim, 0)
     end,
 
     ["a dot leaving view and drawn at the rim keeps its real place"] = function(t)
         local m = Memory.new()
         m:add(place(0, 130), 1, 150)
         local r = m:update({ place(0, 140) }, 0, 0, 1, 150)
-        t:assertEqual(#r.matched, 1)
+        t:assertEqual(#r.rim, 1)
         t:assertEqual(#r.new, 0)
+        t:assertEqual(#r.gone + #r.left, 0)
         t:assertEqual(m.dots[1].wy, 130)
-        t:assertFalse(m.dots[1].rim)
     end,
 
     ["the descent finds every dot, the smallest too, near the rim as well"] = function(t)
@@ -609,24 +563,6 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(asked, 0)
     end,
 
-    ["a full round every fourth, after a turn, or without a heading"] = function(t)
-        t:assertTrue(Presence.fullRound(1, 0, 0))
-        t:assertFalse(Presence.fullRound(2, 10, 0))
-        t:assertTrue(Presence.fullRound(5, 10, 0))
-        t:assertTrue(Presence.fullRound(2, 90, 0))
-        t:assertTrue(Presence.fullRound(2, nil, 0))
-        t:assertTrue(Presence.fullRound(2, 0, nil))
-        t:assertTrue(Presence.fullRound(3, 350, 20) == false)
-    end,
-
-    ["a rim dot is found by its direction"] = function(t)
-        local m = Memory.new()
-        m:add({ wx = 0, wy = 160, rim = true }, 1, 150, { category = "mailboxes" })
-        t:assertTrue(m:rimToward(0, 0, 1, 10, 150, "mailboxes"))
-        t:assertFalse(m:rimToward(0, 0, 1, 150, 0, "mailboxes"))
-        t:assertFalse(m:rimToward(0, 0, 1, 10, 150, "repair"))
-    end,
-
     ["offsets near a dot to ignore are found"] = function(t)
         local ignore = { { x = 10, y = 0 } }
         t:assertTrue(Presence.nearAnyOffset(15, 0, ignore, 6))
@@ -651,15 +587,6 @@ testRunner:addSuite("MinimapPresence", {
         m:add(place(50, 0), 1, 150)
         for _ = 1, 5 do
             t:assertEqual(#m:update({}, 0, 0, 1, 150, { frozen = true }).gone, 0)
-        end
-        t:assertEqual(#m.dots, 1)
-    end,
-
-    ["only a whole round counts a dot missing"] = function(t)
-        local m = Memory.new()
-        m:add(place(100, 0), 1, 233)
-        for _ = 1, 5 do
-            t:assertEqual(#m:update({}, 0, 0, 1, 233, { partial = true }).gone, 0)
         end
         t:assertEqual(#m.dots, 1)
     end,
@@ -764,14 +691,12 @@ testRunner:addSuite("MinimapPresence", {
     ["the walking memory describes each dot, nearest first"] = function(t)
         local m = Memory.new()
         m:add(place(100, 0), 1, 233, { category = "mailboxes", name = "Mailbox", entryId = 1 })
-        local rim = place(0, 220)
-        rim.rim = true
-        m:add(rim, 1, 233, { category = "repair", name = "Repair" })
+        m:add(place(0, 150), 1, 233, { category = "repair", name = "Repair" })
         m:add(place(30, 0), 2, 233, { category = "repair", name = "Far away" })
         local lines = m:describe(0, 0, 1)
         t:assertEqual(#lines, 3)
         t:assertTrue(lines[1]:find("Mailbox: 100 yd north", 1, true) ~= nil)
-        t:assertTrue(lines[2]:find("at the rim, west", 1, true) ~= nil)
+        t:assertTrue(lines[2]:find("Repair: 150 yd west", 1, true) ~= nil)
         t:assertTrue(lines[2]:find("no list entry", 1, true) ~= nil)
         t:assertTrue(lines[3]:find("elsewhere", 1, true) ~= nil)
     end,

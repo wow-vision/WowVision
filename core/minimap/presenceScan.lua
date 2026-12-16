@@ -1078,15 +1078,9 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         local match = Scan.matchFor(d)
         place.rim = Presence.Memory.isRim(d, viewRadius)
         if place.rim then
-            -- At the minimap's edge: where, not how far; no list entry.
+            -- At the minimap's edge: where, not how far; counted as far,
+            -- no list entry, not remembered.
             far[place.category] = (far[place.category] or 0) + 1
-            if not self.presenceMemory:rimToward(px, py, continent, place.wx, place.wy, place.category) then
-                self.presenceMemory:add({ wx = place.wx, wy = place.wy, match = match, rim = true }, continent, viewRadius, {
-                    category = place.category,
-                    name = placeName(place),
-                    text = place.text,
-                })
-            end
         else
             -- A known place is its own entry (asked at the entry's place):
             -- with the match for its distance it could take over another
@@ -1263,24 +1257,6 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local size = state.width / 2
     self.presenceEmpty:prune(roundStart)
 
-    -- The walking direction since the last round (world: x north, y west):
-    -- whether this round counts missing dots (Presence.fullRound).
-    local heading = nil
-    local last = self.presenceLast
-    if last ~= nil and last.continent == continent then
-        local dirN, dirW = px - last.px, py - last.py
-        if dirN * dirN + dirW * dirW >= 4 then
-            heading = math.deg(math.atan2(dirW, dirN))
-        end
-    end
-    self.presenceLast = { px = px, py = py, continent = continent }
-    self.presenceRound = (self.presenceRound or 0) + 1
-    local full = Presence.fullRound(self.presenceRound, heading, self.presenceFullHeading)
-    if full then
-        self.presenceRound = 1
-        self.presenceFullHeading = heading
-    end
-
     local viewRadius = Engine.viewRadius() or module.outdoorRadius
     -- The dots shown whatever tracking is on (world), left out of the
     -- kinds' check.
@@ -1429,14 +1405,10 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- The dot the player is led to, taken before the update drops it.
     local goal = goalDot(continent)
     local result = self.presenceMemory:update(places, px, py, continent, viewRadius, {
-        partial = not full,
         judged = judged,
         frozen = frozen,
         -- The walking rounds skip while the game says indoors.
         indoors = false,
-        watch = function(dot)
-            return dot == goal
-        end,
     })
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
@@ -1450,9 +1422,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         -- in range, the walk finds it in the lists and stays quiet.
         local keepEntry = Presence.staysPut(dot.category)
         logNote(string.format(
-            "presence left range: %s%s%s",
+            "presence left range: %s%s",
             dot.name or "?",
-            dot.rim and " (at the rim)" or "",
             keepEntry and ", list entry kept" or ""
         ))
         if not keepEntry then
@@ -1468,15 +1439,16 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
     -- dot the memory dropped and found again (gone in a city's patchy
     -- minimap, back a minute later) stays quiet (2026-12-14: many mailbox
-    -- announcements in Stormwind). A rim
-    -- dot is never spoken: only its direction is known, and in the city's
-    -- small scale the minimap pins dots far out to its edge, so they come
-    -- and go with the scale.
+    -- announcements in Stormwind). A rim place is left out (Memory:update):
+    -- only its direction is known, and in the city's small scale the
+    -- minimap pins dots far out to its edge, so they come and go with the
+    -- scale; the dot counts once it shows inside.
+    for _, place in ipairs(result.rim) do
+        place.rim = true
+        logNote(string.format("presence at the rim, not kept: %s", placeLogText(place)))
+    end
     for _, place in ipairs(result.new) do
-        local entryId, isNew = nil, false
-        if not place.rim then
-            entryId, isNew = storeDot(place)
-        end
+        local entryId, isNew = storeDot(place)
         self.presenceMemory:add(place, continent, viewRadius, {
             category = place.category,
             name = placeName(place),
@@ -1485,7 +1457,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             entryId = entryId,
         })
         local logText = placeLogText(place)
-        local why = place.rim and ", at the rim, not spoken" or (not isNew and ", in the lists already, not spoken") or ""
+        local why = not isNew and ", in the lists already, not spoken" or ""
         logNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, why))
         if isNew then
             dotAlert:fire({ text = placeSpeech(place), logText = logText })
@@ -1495,21 +1467,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- tracking is on: its list entry moves to that kind, silently.
     for _, dot in ipairs(result.recategorized) do
         self.store:remove(dot.entryId)
-        if not dot.rim then
-            dot.entryId = storeDot({ wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text })
-        end
+        dot.entryId = storeDot({ wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text })
         logNote(string.format("presence now %s: the dot at world %.1f %.1f", dot.name or "?", dot.wx, dot.wy))
     end
-    -- A dot first seen at the rim, now inside the view: its real place.
-    for _, dot in ipairs(result.inRange) do
-        local place = { wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text }
-        dot.entryId = storeDot(place)
-        local logText = placeLogText(place)
-        logNote(string.format("presence in range: %s at world %.1f %.1f", logText, dot.wx, dot.wy))
-    end
     logNote(string.format(
-        "presence round (%s): %d questions, %d squares known empty, %d sweep cells, %.2f s, view radius %.0f, passes: %s; %d found, %d known again, %d new, %d gone, %d left, %d remembered",
-        full and "counts missing" or "missing not counted",
+        "presence round%s: %d questions, %d squares known empty, %d sweep cells, %.2f s, view radius %.0f, passes: %s; %d found, %d known again, %d new, %d gone, %d left, %d remembered",
+        frozen and " (small scale, missing not counted)" or "",
         task.stats.questions,
         task.stats.knownEmpty or 0,
         task.stats.sweepCells or 0,
@@ -1591,7 +1554,6 @@ end
 function module:resetPresence()
     self.presenceMemory:clear()
     self.presenceEmpty:clear()
-    self.presenceLast, self.presenceRound, self.presenceFullHeading = nil, nil, nil
     arrivalNoted = {}
 end
 
