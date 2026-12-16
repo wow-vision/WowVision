@@ -4,7 +4,6 @@ local module = WowVision.base.minimap
 local L = module.L
 local setFilters = Engine.setFilters
 local logLines = module._logLines
-local logNote = module._logNote
 local speak = module._speak
 local canceled = module._canceled
 local busyWord = module._busyWord
@@ -14,17 +13,13 @@ local saveDump = module._saveDump
 local SWEEP = module._SWEEP
 local sweepPositions = module._sweepPositions
 local SWEEP_WALK = module._SWEEP_WALK
-local SWITCH_FRAMES = module._SWITCH_FRAMES
-local presenceFilters = module._presenceFilters
-local kindPasses = module._kindPasses
-local anyBeyond = module._anyBeyond
 local displayName = module._displayName
 local displayTitle = module._displayTitle
 local TURN_IN_RADIUS = module._TURN_IN_RADIUS
 local turnInPoints = module._turnInPoints
 
 -- The minimap scanner's reports and probes: /wv mscan list, log, walk,
--- raw, sku and sizes.
+-- raw and sku.
 
 -- Lines of the log /wv mscan log shows (all of them stay in the saved variable).
 local LOG_SHOWN = 300
@@ -544,176 +539,3 @@ function module:skuTest()
     end
     Engine.run(task)
 end
-
--- ---- /wv mscan sizes: how large each kind's dot answers ----
--- Dot icons differ by kind (2026-12-14: a repairer lit 30 to 35 points of
--- the half-size sweep, a mailbox 4 to 9); the scanner's constants
--- (Scan.Presence.HEAR_MIN, HEAR_MAX, DOT_ACROSS) come from this probe.
--- Standing still, each kind with something in range is swept once (half
--- size); up to SIZE_SPOTS of its dots are then measured on the full-size
--- minimap: from the dot's middle outward in four directions, a unit at a
--- time until no answer, then three halvings. Width and height go to the
--- log in minimap units (full size) and yards. (Minimap:SetIconScale
--- changed no size, 2026-12-14, so the probe no longer tries it.)
-local SIZE_SPOTS = 3
-local SIZE_MAX_UNITS = 30
-
--- Inside a running task: units from (cx, cy) in direction (dx, dy) to
--- where the dot stops answering, nil when it still answers at maxUnits.
-local function sizeExtent(read, cx, cy, dx, dy)
-    local inside, outside = 0, nil
-    for d = 1, SIZE_MAX_UNITS do
-        if #read(cx + dx * d, cy + dy * d) == 0 then
-            outside = d
-            break
-        end
-        inside = d
-    end
-    if outside == nil then
-        return nil
-    end
-    for _ = 1, 3 do
-        local m = (inside + outside) / 2
-        if #read(cx + dx * m, cy + dy * m) > 0 then
-            inside = m
-        else
-            outside = m
-        end
-    end
-    return (inside + outside) / 2
-end
-
--- Inside a running task: one dot's size at a sweep's spot, as a log text,
--- and its width (nil when not measured).
-local function measureDot(read, spot, yardsPerUnit)
-    -- The middle as the sweep placed it, else a unit beside it.
-    local cx, cy = nil, nil
-    for _, d in ipairs({ { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-        if #read(spot[1] + d[1], spot[2] + d[2]) > 0 then
-            cx, cy = spot[1] + d[1], spot[2] + d[2]
-            break
-        end
-    end
-    if cx == nil then
-        return "no answer at its middle"
-    end
-    local right = sizeExtent(read, cx, cy, 1, 0)
-    local left = sizeExtent(read, cx, cy, -1, 0)
-    local up = sizeExtent(read, cx, cy, 0, 1)
-    local down = sizeExtent(read, cx, cy, 0, -1)
-    if right == nil or left == nil or up == nil or down == nil then
-        return string.format("wider than %d units (touching dots?)", SIZE_MAX_UNITS)
-    end
-    local w, h = left + right, up + down
-    return string.format(
-        "%.1f by %.1f units (%.0f by %.0f yd), middle off by %.1f %.1f",
-        w,
-        h,
-        w * yardsPerUnit,
-        h * yardsPerUnit,
-        (right - left) / 2,
-        (up - down) / 2
-    ),
-        w
-end
-
-function module:sizeProbe()
-    if not self:canStart(true) then
-        return
-    end
-    local task = { lines = {}, stats = { started = GetTime(), questions = 0, dots = 0, merged = 0 } }
-    self.task = task
-    local function add(line)
-        tinsert(task.lines, line)
-    end
-    task.body = function()
-        speak("Minimap size probe, keep still")
-        Engine.centreCursor()
-        Engine.wait(10)
-        task.cursorX, task.cursorY = GetCursorPosition()
-        local state = Engine.capture()
-        task.state = state
-        Engine.guardFrame(state)
-        guardTracking(state)
-        Minimap:SetZoom(0)
-        Engine.shrink(task.cursorX, task.cursorY)
-        Engine.wait(2)
-        local viewRadius = Engine.viewRadius()
-        if viewRadius == nil then
-            Engine.abort(L["Minimap scan failed"])
-        end
-        local radius = state.width / 2
-        local yardsPerUnit = viewRadius / radius
-        add(string.format(
-            "view radius %.0f yd, minimap %.0f units across, %.2f yd a unit",
-            viewRadius,
-            state.width,
-            yardsPerUnit
-        ))
-        local filters, spells = Scan.splitTracking(state.tracking)
-        local passes = kindPasses(presenceFilters(filters, false), spells)
-        local ignore = {}
-        local opts = { scale = SWEEP.scale, step = SWEEP.step, halvings = SWEEP.halvings }
-        local spoken = {}
-        for _, pass in ipairs(passes) do
-            setFilters(filters, pass.on)
-            Engine.wait(SWITCH_FRAMES)
-            opts.ignore = not pass.baseline and ignore or nil
-            local label = pass.log or pass.label
-            if anyBeyond(task, state, task.cursorX, task.cursorY, opts.ignore) then
-                local found = sweepPositions(task, { { name = Scan.PRESENT } }, radius, opts) or {}
-                local spots = found[Scan.PRESENT] or {}
-                if pass.baseline then
-                    for _, spot in ipairs(spots) do
-                        tinsert(ignore, { x = spot[1], y = spot[2] })
-                    end
-                end
-                add(string.format("%s: %d dots in the half-size sweep", label, #spots))
-                local widths = {}
-                local read = #spots > 0 and Engine.pointReader(state, task.cursorX, task.cursorY, 1) or nil
-                for index = 1, math.min(#spots, SIZE_SPOTS) do
-                    local spot = spots[index]
-                    local north, west = Scan.offsetToWorld(spot[1], spot[2], yardsPerUnit, 0)
-                    local text, width = measureDot(read, spot, yardsPerUnit)
-                    if width ~= nil then
-                        tinsert(widths, string.format("%.0f", width))
-                    end
-                    add(string.format("  dot %d, %.0f yd north %.0f yd west: %s", index, north, west, text))
-                end
-                if #widths > 0 then
-                    tinsert(spoken, label .. " " .. table.concat(widths, ", "))
-                end
-            else
-                add(label .. ": nothing in range")
-            end
-        end
-        task.spoken = spoken
-    end
-    task.check = function()
-        return standingCheck(task)
-    end
-    task.finish = function(ok, reason, err)
-        self.task = nil
-        local lines = { "WowVision minimap size probe, " .. string.format("%.0f s", GetTime() - task.stats.started) }
-        for _, line in ipairs(task.lines) do
-            tinsert(lines, line)
-        end
-        if not ok then
-            tinsert(lines, "stopped: " .. tostring(reason or err or "error"))
-        end
-        saveDump("minimapSizes", lines)
-        for _, line in ipairs(lines) do
-            logNote("sizes: " .. line)
-        end
-        if not ok then
-            speak(tostring(reason or L["Minimap scan failed"]))
-            if err ~= nil then
-                geterrorhandler()(err)
-            end
-            return
-        end
-        speak("Size probe done, widths in units: " .. table.concat(task.spoken or {}, "; "))
-    end
-    Engine.run(task)
-end
-

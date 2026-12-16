@@ -202,12 +202,6 @@ local function findSpots(task, state, cursorX, cursorY, ignore, memo, within, sc
     return spots
 end
 
--- True when the minimap shows anything apart from the dots to ignore
--- (/wv mscan sizes).
-local function anyBeyond(task, state, cursorX, cursorY, ignore)
-    return #findSpots(task, state, cursorX, cursorY, ignore) > 0
-end
-
 -- Inside a running task: places a filter pass found that still answer with
 -- every filter off show whatever tracking is on: one that came into range
 -- after the first pass (2026-12-14: a dot 90 yards out answered from the
@@ -1571,9 +1565,3 @@ function module:presenceArrival(px, py, continent)
     arrivalNoted[dot.id] = true
     logNote(string.format("presence arrival: soft target here, nearest remembered dot %s %.1f yd away", dot.name or "?", d))
 end
-
--- Shared with the scanner's other files (loaded after this one).
-module._SWITCH_FRAMES = SWITCH_FRAMES
-module._presenceFilters = presenceFilters
-module._kindPasses = kindPasses
-module._anyBeyond = anyBeyond

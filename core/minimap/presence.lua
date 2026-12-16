@@ -45,9 +45,9 @@ function Scan.presenceDots(data, isSecret)
 end
 
 -- Dot sizes are fixed by kind of icon, in minimap units at full size
--- (the dots keep their size when the minimap shrinks). Measured with /wv
--- mscan sizes, 2026-12-14 Stormwind, Forever 71346: two mailboxes and a
--- dot shown whatever tracking is on 18.8 by 18.8 units each, a trainer
+-- (the dots keep their size when the minimap shrinks). Measured with a
+-- size probe (not shipped), 2026-12-14 Stormwind, Forever 71346: two
+-- mailboxes and a dot shown whatever tracking is on 18.8 by 18.8 units each, a trainer
 -- 24.1 by 24.8; Minimap:SetIconScale (1, 0.5, 0.25) changed none of them.
 -- (2026-11-10: about 9 units each way.) A dot answers within HEAR_MIN to
 -- HEAR_MAX units of its middle.
@@ -115,7 +115,7 @@ function Presence.nearAnyOffset(x, y, points, radius)
 end
 
 -- Full-size units around a dot to ignore that the presence check
--- (anyBeyond) leaves unasked on a minimap at scale. The dot answers
+-- (findSpots, Presence.descend) leaves unasked on a minimap at scale. The dot answers
 -- within HEAR_MAX / scale there; IGNORE_SLACK more covers a place a few
 -- units off and an icon larger than the ones measured, both grown with
 -- the scale like the dot. The margin was a fixed 2 units, a fraction of
@@ -672,7 +672,7 @@ function Presence.halves(list)
     return a, b
 end
 
--- The presence check's first points (anyBeyond): squares of size units
+-- The presence check's first points (Presence.descend): squares of size units
 -- covering the minimap (radius, full-size units), { x, y, size }.
 function Presence.probeCells(radius, size)
     local cells = {}
@@ -1273,7 +1273,7 @@ end
 
 -- Known dots of a pass's kind, each asked at its place (one question),
 -- whatever the presence check said: that check cannot hear right beside a
--- dot every pass shows (anyBeyond), and a known dot there would count as
+-- dot every pass shows (Presence.descend), and a known dot there would count as
 -- missing and drop out of the lists. known: { wx, wy, ox?, oy?, match? }
 -- list; ask(k) -> dots there now. Each known dot that answered goes to
 -- onAnswer(place, added) (added: kept as a new place of this scan), so

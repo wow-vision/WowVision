@@ -589,9 +589,6 @@ end
 -- ---- commands ----
 
 local COMMANDS = {
-    sizes = function()
-        module:sizeProbe()
-    end,
     sku = function()
         module:skuTest()
     end,
@@ -620,7 +617,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sizes' how large each kind's dot answers, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil
