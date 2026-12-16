@@ -480,7 +480,15 @@ local function findGroup(ctx, list, known)
             if s ~= own then
                 local explained = false
                 for _, other in ipairs(sorted) do
-                    if other.cand ~= cand and other.pass.category == s.pass.category then
+                    -- Only a place that is of that kind explains it: a
+                    -- known one of that kind, or a new one that heard that
+                    -- kind alone. Two known places that both heard a third
+                    -- kind explained it to each other (2026-12-16 simulated
+                    -- Booty Bay bank: the mailbox beside the auctioneer and
+                    -- the banker was never swept).
+                    local ofThatKind = other.cand.known and other.cand.pass.category == s.pass.category
+                        or (not other.cand.known and #byCand[other.cand] == 1)
+                    if other.cand ~= cand and other.pass.category == s.pass.category and ofThatKind then
                         local x, y = ctx.offsetOf(other.cand)
                         if x ~= nil and Scan.distance(x, y, ox, oy) <= reach then
                             explained = true
@@ -972,13 +980,36 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
             end
         end
     end
+    -- An entry of another kind on a dot this scan found showing whatever
+    -- tracking is on is that dot, sorted wrongly once (2026-12-16 Booty
+    -- Bay: a quest giver 114 yards off, not found by the every-filter-off
+    -- pass, was swept as a banker; kept as a place that stays put, it
+    -- stayed in the lists).
+    local baselineDropped = 0
+    for _, place in ipairs(places) do
+        if place.baseline and not place.rim then
+            for _, near in ipairs(store:around(place.wx, place.wy, continent, Presence.SAME_DOT)) do
+                local e = near.entry
+                if e.category ~= place.category and not kept[e.id] then
+                    store:remove(e.id)
+                    self.presenceMemory:forgetEntry(e.id)
+                    baselineDropped = baselineDropped + 1
+                end
+            end
+        end
+    end
+    if baselineDropped > 0 then
+        logNote(string.format("presence scan: %d entries on a dot shown whatever tracking is on dropped", baselineDropped))
+    end
     -- What the minimap shows in range and the scan did not find is gone,
     -- from the lists and the walking memory alike.
-    -- Kinds that stay put: judged only near (Presence.staysPut).
+    -- Kinds that stay put: judged only near (Presence.staysPut); nothing
+    -- under the player's arrow (Presence.UNDER_ARROW).
     local dropped = store:dropExcept(kept, px, py, continent, viewRadius * 0.9, indoors, {
         staysPut = Presence.staysPut,
         near = Presence.STAY_NEAR,
         scans = Presence.STAY_SCANS,
+        under = Presence.UNDER_ARROW,
     })
     for _, entry in ipairs(dropped) do
         self.presenceMemory:forgetEntry(entry.id)

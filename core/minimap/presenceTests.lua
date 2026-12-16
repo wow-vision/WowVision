@@ -140,6 +140,15 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(m.dots[1].missing, 0)
     end,
 
+    ["a dot under the player's arrow is not judged missing"] = function(t)
+        local m = Memory.new()
+        m:add(place(2, 0), 1, 233, { category = "questGiver" })
+        m:update({}, 0, 0, 1, 233)
+        m:update({}, 0, 0, 1, 233)
+        t:assertEqual(#m:update({}, 0, 0, 1, 233).gone, 0)
+        t:assertEqual(m.dots[1].missing, 0)
+    end,
+
     ["which kinds stay put"] = function(t)
         t:assertTrue(Presence.staysPut("mailboxes"))
         t:assertTrue(Presence.staysPut("banker"))
@@ -713,6 +722,16 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(#dropped, 1)
         t:assertEqual(dropped[1].wx, 90)
         t:assertEqual(#store.entries, 3)
+    end,
+
+    ["a scan does not judge an entry under the player's arrow"] = function(t)
+        local store = Scan.Store.new()
+        local stay = { staysPut = Presence.staysPut, near = 50, scans = 2, under = 4 }
+        local mailbox = store:upsert({ name = "Mailbox", category = "mailboxes", wx = 1, wy = 0, continent = 1 }, 15)
+        store:upsert({ name = "Quest", category = "questGiver", wx = 0, wy = 2, continent = 1 }, 15)
+        t:assertEqual(#store:dropExcept({}, 0, 0, 1, 200, false, stay), 0)
+        t:assertEqual(#store:dropExcept({}, 0, 0, 1, 200, false, stay), 0)
+        t:assertEqual(mailbox.missed, nil)
     end,
 
     ["a scan drops a kind that stays put only near, after two scans missing it"] = function(t)

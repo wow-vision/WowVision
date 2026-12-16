@@ -868,7 +868,8 @@ end
 -- (Store:upsert) is judged either way. stay (optional): { staysPut =
 -- function(category) -> bool, near = yards, scans = count }: an entry of
 -- a kind that stays put is judged only within near yards, and dropped
--- after scans scans in a row there that did not find it (entry.missed).
+-- after scans scans in a row there that did not find it (entry.missed);
+-- an entry within under yards (optional) is not judged at all.
 -- Returns the dropped entries.
 function Store:dropExcept(kept, wx, wy, continent, radius, indoors, stay)
     local entries, dropped = {}, {}
@@ -880,7 +881,7 @@ function Store:dropExcept(kept, wx, wy, continent, radius, indoors, stay)
         local drop = false
         if kept[entry.id] then
             entry.missed = nil
-        elseif inRange then
+        elseif inRange and not (stay ~= nil and stay.under ~= nil and d2 <= stay.under * stay.under) then
             if stay ~= nil and stay.staysPut(entry.category) then
                 if d2 <= stay.near * stay.near then
                     entry.missed = (entry.missed or 0) + 1

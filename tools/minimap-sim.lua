@@ -243,7 +243,10 @@ local function computeMouseover()
     local ypu = VIEW / (WIDTH / 2)
     local hit = false
     for _, dot in ipairs(dots) do
-        if shown(dot) then
+        -- A dot under the player's arrow does not answer (2026-12-16
+        -- Booty Bay: none found within 3 yards, one at 4 yards was).
+        local under = (dot.x - player.x) ^ 2 + (dot.y - player.y) ^ 2 < 3 ^ 2
+        if shown(dot) and not under then
             local north, west = dot.x - player.x, dot.y - player.y
             -- Scan.worldToOffset with facing 0
             local ox, oy = -west / ypu, north / ypu

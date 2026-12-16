@@ -260,6 +260,11 @@ end
 Presence.STAY_NEAR = 50
 -- Scans in a row near it that must miss a place that stays put.
 Presence.STAY_SCANS = 2
+-- Yards: a dot this close to the player does not answer (under the
+-- player's arrow: 2026-12-16 Booty Bay, the bank mailbox 0.6 yards off
+-- and the flight master 1.6 and 2.6 yards off were not found, the flight
+-- master 4 yards off was). Such a remembered place is not judged.
+Presence.UNDER_ARROW = 4
 
 -- True for a kind whose places do not move (mailboxes, bankers,
 -- trainers...): kept while far, see above.
@@ -447,6 +452,7 @@ function Memory:update(found, px, py, continent, radius, opts)
                     -- Out of range: kept, not judged.
                     dot.missing = 0
                 elseif d <= radius * Memory.JUDGE_SHARE and asked and not frozen
+                    and d > Presence.UNDER_ARROW
                     and (not Presence.staysPut(dot.category) or d <= Presence.STAY_NEAR)
                     and (not partial or (opts.watch ~= nil and opts.watch(dot)))
                 then
