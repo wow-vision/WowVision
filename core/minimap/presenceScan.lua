@@ -1570,6 +1570,10 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         place.rim = true
         logNote(string.format("presence at the rim, not kept: %s", placeLogText(place)))
     end
+    -- One utterance for the round: the game's speech does not queue, and
+    -- 2026-12-16 Booty Bay the mailbox, fourth of four new dots in one
+    -- round, was not heard. The sorted kinds first, Unsorted after.
+    local speech, spokenLog = { {}, {} }, { {}, {} }
     for _, place in ipairs(result.new) do
         local entryId, isNew = storeDot(place)
         self.presenceMemory:add(place, continent, viewRadius, {
@@ -1585,8 +1589,21 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         local why = not isNew and ", in the lists already, not spoken" or ""
         logNote(string.format("presence new: %s at world %.1f %.1f%s", logText, place.wx, place.wy, why))
         if isNew then
-            dotAlert:fire({ text = placeSpeech(place), logText = logText })
+            local slot = place.category == "unsorted" and 2 or 1
+            tinsert(speech[slot], placeSpeech(place))
+            tinsert(spokenLog[slot], logText)
         end
+    end
+    local text, logText = nil, {}
+    for slot = 1, 2 do
+        for i, said in ipairs(speech[slot]) do
+            -- A secret name joins as the game's own text (never compared).
+            text = text == nil and said or (text .. ", " .. said)
+            tinsert(logText, spokenLog[slot][i])
+        end
+    end
+    if text ~= nil then
+        dotAlert:fire({ text = text, logText = table.concat(logText, "; ") })
     end
     -- A dot sorted by a filter pass that turned out to show whatever
     -- tracking is on: its list entry moves to that kind, silently.
