@@ -27,6 +27,7 @@
 local root, layoutName, mode = arg[1] or ".", arg[2] or "bootybay", arg[3] or "scan"
 
 tinsert = table.insert
+date = date or os.date
 unpack = unpack or table.unpack
 local SECRET = "<secret name>"
 
@@ -302,6 +303,14 @@ WowVision = { base = { minimap = M }, minimapScan = {} }
 function WowVision.isSecret(v) return v == SECRET end
 function M:categoryLabel(c) return c end
 M._logNote = function(text) tinsert(logLines, string.format("%6.1f %s", GetTime(), text)) end
+-- One line for a run of quiet rounds, as module.lua's logRun.
+local runLine = nil
+M._logRunGoing = function() return runLine ~= nil and logLines[#logLines] == runLine end
+M._logRun = function(text)
+    if M._logRunGoing() then table.remove(logLines) end
+    M._logNote(text)
+    runLine = logLines[#logLines]
+end
 M._dotAlert = { fire = function(_, a) tinsert(logLines, "SPOKEN: " .. tostring(a.logText or a.text)) end }
 -- As the module: the tracking comes back however the task ends.
 M._guardTracking = function(state)
@@ -480,7 +489,7 @@ else
         offs("after the standing " .. (os.getenv("STOP") == "scan" and "scan" or "round"))
     end
     for _, l in ipairs(logLines) do
-        if l:find("presence round") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") then print(l) end
+        if l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") then print(l) end
     end
     print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
 end

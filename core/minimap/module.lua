@@ -96,6 +96,25 @@ local function logNote(text)
     end
 end
 
+-- A run of like events (quiet walking rounds) on one line: while that
+-- line is still the log's last, the next one replaces it.
+local runLine = nil
+
+local function logRunGoing()
+    local lines = logLines()
+    return runLine ~= nil and lines[#lines] == runLine
+end
+
+local function logRun(text)
+    local lines = logLines()
+    if logRunGoing() then
+        tremove(lines)
+        lastLogNote = nil
+    end
+    logNote(text)
+    runLine = lines[#lines]
+end
+
 local dotAlert = module:addAlert({
     key = "newDot",
     label = L["New Minimap Dot Alert"],
@@ -581,7 +600,10 @@ function module:walkTick()
         return
     end
     if self.task ~= nil or self.walkTask ~= nil then
-        logNote("skip: scan running")
+        -- A walking round running is the usual case, not a skip.
+        if self.task ~= nil then
+            logNote("skip: scan running")
+        end
         return
     end
     local standing = false
@@ -681,6 +703,8 @@ module:registerBinding({
 
 -- Shared with the scanner's other files (loaded after this one).
 module._logNote = logNote
+module._logRun = logRun
+module._logRunGoing = logRunGoing
 module._dotAlert = dotAlert
 module._storeEntry = storeEntry
 module._mapPosition = mapPosition

@@ -4,6 +4,7 @@ local module = WowVision.base.minimap
 local L = module.L
 local setFilters = Engine.setFilters
 local logNote = module._logNote
+local logRun, logRunGoing = module._logRun, module._logRunGoing
 local dotAlert = module._dotAlert
 local guardTracking = module._guardTracking
 local storeEntry = module._storeEntry
@@ -237,14 +238,19 @@ local function confirmKinds(places, filters, firstPass, px, py, ask)
     end
     setFilters(filters, nil)
     Engine.wait(SWITCH_FRAMES)
-    local changed, renamed = 0, {}
+    local changed, renamed, said = 0, {}, {}
     for _, place in ipairs(toCheck) do
-        if #ask(place) > 0 then
+        local heard = #ask(place) > 0
+        tinsert(said, string.format("%s at %.0f %.0f %s", place.label or place.category, place.wx, place.wy, heard and "answers" or "quiet"))
+        if heard then
             place.category, place.label, place.flag, place.baseline = firstPass.category, firstPass.label, nil, true
             changed = changed + 1
             renamed[place] = true
         end
     end
+    -- Each new place's answer (answers: shown whatever tracking is on,
+    -- now unsorted).
+    logNote("presence every filter off again: " .. table.concat(said, "; "))
     if changed > 0 then
         local kept = {}
         for _, place in ipairs(places) do
@@ -436,13 +442,22 @@ local function findGroup(ctx, list, known)
     -- sorting and its sweep is left out (2026-12-15 20:57 Booty Bay: a
     -- stable master, a repairer and a trainer swept by the flight master
     -- for nothing, about 1 s each).
+    -- Per place of two kinds, what it answered (logged once all kinds
+    -- were asked alone): which kind a place really is shows only here
+    -- (2026-12-16 Booty Bay: a spot by the flight master answered the
+    -- mailbox and the trainer each alone and became a mailbox).
+    local twoKinds, twoKindOrder = {}, {}
     local function closer(pass, cands)
         switchTo(ctx.filters, { pass })
         local at = {}
         for _, cand in ipairs(cands) do
             local ox, oy = ctx.offsetOf(cand)
-            if ox ~= nil and #ctx.askAt(cand, SORT_SCALE, SORT_RING) > 0 then
+            local heard = ox ~= nil and #ctx.askAt(cand, SORT_SCALE, SORT_RING) > 0
+            if heard then
                 tinsert(at, { x = ox, y = oy })
+            end
+            if twoKinds[cand] ~= nil then
+                tinsert(twoKinds[cand].alone, (pass.log or pass.label) .. (heard and " yes" or " no"))
             end
         end
         local stats = ctx.task.stats
@@ -566,6 +581,12 @@ local function findGroup(ctx, list, known)
             tinsert(results, entries[1])
         else
             info.twoKinds = info.twoKinds + 1
+            local together = {}
+            for _, s in ipairs(entries) do
+                tinsert(together, s.pass.log or s.pass.label)
+            end
+            twoKinds[cand] = { together = together, alone = {} }
+            tinsert(twoKindOrder, cand)
             for _, s in ipairs(entries) do
                 if again[s.pass] == nil then
                     again[s.pass] = {}
@@ -601,6 +622,17 @@ local function findGroup(ctx, list, known)
     end
     for _, pass in ipairs(ordered) do
         closer(pass, again[pass])
+    end
+    for _, cand in ipairs(twoKindOrder) do
+        local t = twoKinds[cand]
+        logNote(string.format(
+            "presence place of two kinds at world %.1f %.1f (%s): with the group on %s; each alone: %s",
+            cand.wx or 0,
+            cand.wy or 0,
+            cand.known and ("known " .. (cand.label or cand.pass.label)) or "new",
+            table.concat(t.together, ", "),
+            table.concat(t.alone, ", ")
+        ))
     end
     for _, l in ipairs(lost) do
         info.lost = info.lost + 1
@@ -1509,7 +1541,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         tinsert(passLog, string.format("every filter off again: %d shown whatever tracking is on", changed))
     end
     -- Standing: the rough places placed again (settleRough).
-    if task.standing and settleRough(ctx, places, passes, px, py) > 0 then
+    local settled = task.standing and settleRough(ctx, places, passes, px, py) or 0
+    if settled > 0 then
         tinsert(passLog, "rough places placed again")
     end
     -- The kinds this round asked about, and whether the minimap is in its
@@ -1566,9 +1599,12 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- only its direction is known, and in the city's small scale the
     -- minimap pins dots far out to its edge, so they come and go with the
     -- scale; the dot counts once it shows inside.
+    -- Logged with a full round line only (a dot at the rim stays there for
+    -- many rounds).
+    local rimTexts = {}
     for _, place in ipairs(result.rim) do
         place.rim = true
-        logNote(string.format("presence at the rim, not kept: %s", placeLogText(place)))
+        tinsert(rimTexts, placeLogText(place))
     end
     -- One utterance for the round: the game's speech does not queue, and
     -- 2026-12-16 Booty Bay the mailbox, fourth of four new dots in one
@@ -1612,13 +1648,50 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         dot.entryId = storeDot({ wx = dot.wx, wy = dot.wy, category = dot.category, label = dot.name, text = dot.text })
         logNote(string.format("presence now %s: the dot at world %.1f %.1f", dot.name or "?", dot.wx, dot.wy))
     end
+    -- A quiet round (nothing heard but the known dots, nothing new, gone
+    -- or moved) joins one line for the run of them: the walking log held
+    -- two long lines every 4 s of walking.
+    local seconds = GetTime() - started
+    local quiet = (task.stats.sweepCells or 0) == 0 and #result.new == 0 and #result.gone == 0
+        and #result.left == 0 and #result.recategorized == 0
+        and changed == 0 and settled == 0 and not frozen
+    if quiet then
+        local run = self.quietRun
+        if run == nil or not logRunGoing() then
+            run = { since = date("%H:%M:%S"), rounds = 0 }
+            self.quietRun = run
+        end
+        run.rounds = run.rounds + 1
+        run.minS = math.min(run.minS or seconds, seconds)
+        run.maxS = math.max(run.maxS or seconds, seconds)
+        run.minQ = math.min(run.minQ or task.stats.questions, task.stats.questions)
+        run.maxQ = math.max(run.maxQ or task.stats.questions, task.stats.questions)
+        logRun(string.format(
+            "presence quiet rounds since %s: %d (the last: %d known again, %d at the rim, %d remembered); %.1f to %.1f s, %d to %d questions each",
+            run.since,
+            run.rounds,
+            #result.matched,
+            #result.rim,
+            #self.presenceMemory.dots,
+            run.minS,
+            run.maxS,
+            run.minQ,
+            run.maxQ
+        ))
+        self.presenceLastEnd = { at = GetTime(), memory = collectgarbage("count") }
+        return
+    end
+    self.quietRun = nil
+    if #rimTexts > 0 then
+        logNote("presence at the rim, not kept: " .. table.concat(rimTexts, "; "))
+    end
     logNote(string.format(
         "presence round%s: %d questions, %d squares known empty, %d sweep cells, %.2f s, view radius %.0f, passes: %s; %d found, %d known again, %d new, %d gone, %d left, %d remembered",
         frozen and " (small scale, missing not counted)" or "",
         task.stats.questions,
         task.stats.knownEmpty or 0,
         task.stats.sweepCells or 0,
-        GetTime() - started,
+        seconds,
         viewRadius,
         #passLog > 0 and table.concat(passLog, "; ") or "no tracking on",
         #places,
@@ -1631,14 +1704,14 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- The round's cost (the task's frames so far; the restore after it
     -- is not counted).
     local memoryAfter = collectgarbage("count")
-    local seconds = math.max(GetTime() - roundStart, 0.01)
+    local roundSeconds = math.max(GetTime() - roundStart, 0.01)
     logNote(string.format(
         "presence cost: %s; %d tracking switches %.1f ms; Lua memory %+.0f KB (%+.0f KB/s, between rounds %s)",
         Engine.perfText(task.perf),
         Engine.trackingCost.calls,
         Engine.trackingCost.ms,
         memoryAfter - memoryBefore,
-        (memoryAfter - memoryBefore) / seconds,
+        (memoryAfter - memoryBefore) / roundSeconds,
         between ~= nil and string.format("%+.0f KB/s", between) or "not known"
     ))
     self.presenceLastEnd = { at = GetTime(), memory = memoryAfter }
