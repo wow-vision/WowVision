@@ -591,9 +591,9 @@ function Presence.kindFilters(filters, activeOnly)
 end
 
 -- The passes, one kind each: every filter off first, then the filters,
--- asked together and split by halving (sortByKind). Some dots show whatever tracking is on (2026-12-14 Stormwind: one
--- answered in all 18 passes of a scan, and the walking check called it an
--- innkeeper): quest givers, and others such as the ley lines a Skyborne
+-- asked together and split by halving (sortByKind). Some dots show
+-- whatever tracking is on (2026-12-14 Stormwind: one answered in all 18
+-- passes of a scan, and the walking check called it an innkeeper): quest givers, and others such as the ley lines a Skyborne
 -- character always sees (2026-12-15: called quest givers on a flight);
 -- with a tracking spell on, its dots too. The first pass finds them
 -- (baseline): the active tracking spell's kind (the others then stand

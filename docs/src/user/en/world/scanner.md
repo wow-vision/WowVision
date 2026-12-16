@@ -95,11 +95,15 @@ How many show depends on the data. With a quest database (Questie, see [Quests](
 
 ### Points of Interest
 
-The towns and landmarks the last minimap scan saw on the minimap. These are names only, without a position, so Enter does nothing on them. Empty until a scan found some. See [Minimap Scanner](minimap.md).
+The towns and landmarks the last minimap scan saw on the minimap. These are names only, without a position, so Enter does nothing on them. Empty until a scan found some. Since the game keeps minimap names secret (WoW: Forever and Retail), the scan no longer reads these arrows, so this category stays empty there. See [Minimap Scanner](minimap.md).
 
 ### Gathering
 
-Herb, ore and treasure nodes found by the minimap scan, with one group for each tracking ability, named after it, such as "Find Herbs" or "Find Minerals". A group "Unsorted" holds dots from other tracking abilities that could not be sorted. Empty until a scan found some. Each node is marked "seen" and "indoors" where it applies. See [Minimap Scanner](minimap.md).
+Herb, ore and treasure nodes found by the minimap scan, with one group for each tracking ability, named after it, such as "Find Herbs" or "Find Minerals". Empty until a scan found some. Each node is marked "seen" and "indoors" where it applies. See [Minimap Scanner](minimap.md).
+
+### Unsorted
+
+Dots the minimap scan found that show whatever tracking is on, so no tracking type can sort them: mostly quest givers. Each is marked "seen" and "indoors" where it applies; walking past one, you hear its name from the game. Empty until a scan found some. See [Minimap Scanner](minimap.md).
 
 ### Tracking
 
@@ -159,6 +163,6 @@ The related quest settings live in the Quests module: see [Quests](quests.md).
 
 ## Related pages
 
-- [Minimap Scanner](minimap.md), which fills Gathering, Points of Interest and the "seen" entries.
+- [Minimap Scanner](minimap.md), which fills Gathering, Unsorted and the "seen" entries.
 - [Quests](quests.md), for quest data and Questie.
 - [Navigation](navigation.md), where Enter takes you.
