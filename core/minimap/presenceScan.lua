@@ -15,6 +15,8 @@ local REFINE = module._REFINE
 local sweepPositions = module._sweepPositions
 local offsetNow = module._offsetNow
 local Presence = Scan.Presence
+-- (defined below the scan's helpers)
+local askUnderArrow
 
 -- The minimap scanner where dot names are secret (Forever since 70938,
 -- Retail 12.1.7): the scan and the walking rounds by presence (does a
@@ -392,10 +394,12 @@ local function findGroup(ctx, list, known)
     -- that blind ring: a scan found nothing at all of the banker, the
     -- auctioneer and the mailbox. That ring is asked again on the local
     -- check's scales, where the dot blinds only about 11 units round it.
-    -- The scan only: walking, the ring moves with the player and a dot in
-    -- it is heard a few rounds later (asked every round, the rounds near
-    -- quest givers took 15 to 20 percent longer, simulated).
-    if ctx.memo == nil and not list[1].baseline and #ignored > 0 then
+    -- Not while walking: the ring moves with the player and a dot in it is
+    -- heard a few rounds later (asked every round, the rounds near quest
+    -- givers took 15 to 20 percent longer, simulated).
+    -- Standing, the ring stays where it is: asked in the standing rounds
+    -- too (2026-12-17).
+    if (ctx.memo == nil or ctx.task.standing) and not list[1].baseline and #ignored > 0 then
         local near = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, skip, memo,
             Presence.squaresNear(ignored, IGNORE_REACH), LOCAL_SCALES)
         info.ringSpots = #near
@@ -656,6 +660,26 @@ local function findGroup(ctx, list, known)
             table.concat(t.alone, ", ")
         ))
     end
+    -- Asked once more with the whole group on: a place that answers again
+    -- holds dots no single kind reached (two merged, or one under the
+    -- arrow); one that stays quiet now answered the group only by a
+    -- stale read (the tracking switch not shown yet: SWITCH_FRAMES, under
+    -- a city's load), which the log tells apart (2026-12-17).
+    local lostNew = {}
+    for _, l in ipairs(lost) do
+        if not l.cand.known then
+            tinsert(lostNew, l.cand)
+        end
+    end
+    if #lostNew > 0 then
+        switchTo(ctx.filters, list)
+        info.lostAgain = 0
+        for _, cand in ipairs(lostNew) do
+            if #ctx.askAt(cand, SORT_SCALE, SORT_RING) > 0 then
+                info.lostAgain = info.lostAgain + 1
+            end
+        end
+    end
     for _, l in ipairs(lost) do
         info.lost = info.lost + 1
         if l.cand.known then
@@ -800,8 +824,9 @@ local function groupLogText(label, info)
                 and (", " .. info.neighbours .. " known places heard only their neighbours (not shown)")
             or "",
         (info.lost > 0 or info.beside > 0) and string.format(
-            ", %d places no single kind answered for, %d beside a dot shown whatever tracking is on (%d placed close round them at double size, %d checks around them, %d places found there)",
+            ", %d places no single kind answered for (%s answered the group again), %d beside a dot shown whatever tracking is on (%d placed close round them at double size, %d checks around them, %d places found there)",
             info.lost,
+            info.lostAgain ~= nil and tostring(info.lostAgain) or "none asked",
             info.beside,
             info.lostClose or 0,
             info.lostChecks or 0,
@@ -971,6 +996,78 @@ local function placeLogText(place)
 end
 
 local nameAt, addPlace = Presence.nameAt, Presence.addPlace
+
+-- Inside a running scan or standing walking round: a dot under the
+-- player's arrow, which answers only round the arrow (Presence.UNDER_ARROW),
+-- asked on a ring beside it (Presence.underArrow) and added to places at
+-- the player. passes[1]: the pass of every filter off; rest: the kinds'
+-- group. The scan's step until 2026-12-17; a walking round moves on and
+-- soon hears such a dot, but standing beside a mailbox the rounds never
+-- did (Stormwind, the mailbox the player stood at).
+function askUnderArrow(ctx, places, passes, rest, group, px, py)
+    local task = ctx.task
+    local q0, t0 = task.stats.questions, GetTime()
+    local read = Engine.reader(ctx.state, ctx.cx, ctx.cy, Presence.PLACE_SCALE)
+    local placed = {}
+    for _, place in ipairs(places) do
+        local ox, oy = ctx.offsetOf(place)
+        if ox ~= nil then
+            tinsert(placed, { x = ox, y = oy, category = place.category })
+        end
+    end
+    local under = Presence.underArrow({
+        all = function()
+            switchTo(ctx.filters, rest)
+        end,
+        none = function()
+            switchTo(ctx.filters, { passes[1] })
+        end,
+        kinds = rest or {},
+        switch = function(g)
+            switchTo(ctx.filters, g)
+        end,
+        ask = function(x, y)
+            task.stats.questions = task.stats.questions + 1
+            return read(x, y)
+        end,
+        placed = placed,
+        ignore = ctx.ignoreNow(),
+    })
+    local found, added = {}, 0
+    for _, pass in ipairs(under.baseline and { passes[1] } or under.kinds) do
+        local why = addPlace(places, {
+            wx = px,
+            wy = py,
+            ox = 0,
+            oy = 0,
+            match = Presence.MATCH,
+            category = pass.category,
+            label = pass.label,
+            flag = pass.flag,
+            baseline = pass.baseline,
+            under = true,
+        }, group, px, py)
+        if why == nil then
+            added = added + 1
+        end
+        tinsert(found, (pass.log or pass.label) .. (why ~= nil and (" (" .. why .. ")") or ""))
+    end
+    -- The scan logs it always; the standing rounds, which ask it every
+    -- round, only when it found something (else every round broke the
+    -- quiet rounds' one line).
+    if #found > 0 or ctx.memo == nil then
+        logNote(string.format(
+            "presence under the arrow: %d questions, the ring of %d points answered at %d with every filter off, at %d with every kind on; %s; %.1f s",
+            task.stats.questions - q0,
+            Presence.UNDER_DIRECTIONS,
+            under.heardNone,
+            under.heardAll,
+            #found > 0 and ("found " .. table.concat(found, ", ")) or "nothing there",
+            GetTime() - t0
+        ))
+    end
+    return added
+end
 
 -- The kinds found near before (the lists' entries and the walking memory
 -- within radius): checked apart from the rest when sorting, so the kinds
@@ -1202,59 +1299,8 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
         results, info = findGroup(ctx, rest, known)
         groupDone(#rest .. " kinds at once", info, addResults(results), q0, t0)
     end
-    -- Under the player's arrow: a ring beside it (Presence.underArrow).
-    do
-        q0, t0 = task.stats.questions, GetTime()
-        local read = Engine.reader(state, task.cursorX, task.cursorY, Presence.PLACE_SCALE)
-        local placed = {}
-        for _, place in ipairs(places) do
-            if place.ox ~= nil then
-                tinsert(placed, { x = place.ox, y = place.oy, category = place.category })
-            end
-        end
-        local under = Presence.underArrow({
-            all = function()
-                switchTo(filters, rest)
-            end,
-            none = function()
-                switchTo(filters, { passes[1] })
-            end,
-            kinds = rest or {},
-            switch = function(g)
-                switchTo(filters, g)
-            end,
-            ask = function(x, y)
-                task.stats.questions = task.stats.questions + 1
-                return read(x, y)
-            end,
-            placed = placed,
-            ignore = ignore,
-        })
-        local found = {}
-        for _, pass in ipairs(under.baseline and { passes[1] } or under.kinds) do
-            local why = addPlace(places, {
-                wx = px,
-                wy = py,
-                ox = 0,
-                oy = 0,
-                category = pass.category,
-                label = pass.label,
-                flag = pass.flag,
-                baseline = pass.baseline,
-                under = true,
-            }, group, px, py)
-            tinsert(found, (pass.log or pass.label) .. (why ~= nil and (" (" .. why .. ")") or ""))
-        end
-        logNote(string.format(
-            "presence under the arrow: %d questions, the ring of %d points answered at %d with every filter off, at %d with every kind on; %s; %.1f s",
-            task.stats.questions - q0,
-            Presence.UNDER_DIRECTIONS,
-            under.heardNone,
-            under.heardAll,
-            #found > 0 and ("found " .. table.concat(found, ", ")) or "nothing there",
-            GetTime() - t0
-        ))
-    end
+    -- Under the player's arrow: a ring beside it (askUnderArrow).
+    askUnderArrow(ctx, places, passes, rest, group, px, py)
     local changed = confirmKinds(places, filters, passes[1], px, py, function(place)
         return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
@@ -1616,6 +1662,10 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         logNote("presence: lost the player position")
         return
     end
+    -- Standing: a dot under the arrow, as the scan asks it.
+    if task.standing and #rest > 0 then
+        askUnderArrow(ctx, places, passes, rest, group, px, py)
+    end
     local changed = confirmKinds(places, filters, passes[1], px, py, function(place)
         return ctx.askAt(place, SORT_SCALE, SORT_RING)
     end)
@@ -1675,8 +1725,15 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     end
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.
+    -- A new place is rough when a walking round put it down moving: a
+    -- standing round looks at merged patches closer, as the scan does
+    -- (marked rough, each was placed again next round for nothing:
+    -- moved 0.0 yards, 2.5 s each, simulated 2026-12-17).
+    local function placedRough(place)
+        return not place.baseline and not task.standing
+    end
     local function storeDot(place)
-        local entry, isNew = storePlace(place, continent, mapId, false, Presence.MATCH, not place.baseline)
+        local entry, isNew = storePlace(place, continent, mapId, false, Presence.MATCH, placedRough(place))
         return entry.id, isNew
     end
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
@@ -1707,7 +1764,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             entryId = entryId,
             -- Placed while walking (settleRough; a dot shown whatever
             -- tracking is on is never placed again, see there).
-            rough = not place.baseline or nil,
+            rough = placedRough(place) or nil,
         })
         local logText = placeLogText(place)
         local why = not isNew and ", in the lists already, not spoken" or ""

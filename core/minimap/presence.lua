@@ -95,6 +95,21 @@ function Presence.dotsInLength(comp, scale, step)
     return 1 + math.ceil((span - one) / Presence.DOT_SMALL)
 end
 
+-- True for a patch counted one dot that two touching dots make as well:
+-- as long as the longest single dot can light (DOT_ALONE). Two mailboxes
+-- 33 yards apart in Stormwind's small scale (about 17 units) made one
+-- patch 20 units long, exactly one trainer's; counted one dot, it was
+-- placed between them, where neither answered (2026-12-17, simulated).
+-- A closer look tells them apart (sweep.lua, refine).
+function Presence.mayBeTwo(comp, scale, step)
+    if comp.minX == nil then
+        return false
+    end
+    local span = math.max(comp.maxX - comp.minX, comp.maxY - comp.minY) * step
+    local one = math.floor(Presence.DOT_ALONE / scale / step) * step
+    return one > 0 and span >= one
+end
+
 function Presence.dotsInPatch(comp, scale, step)
     local byLength = Presence.dotsInLength(comp, scale, step)
     local one = Presence.expectedCells(scale, step)

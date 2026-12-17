@@ -281,6 +281,10 @@ local function sweepPositions(task, work, radius, opts)
                 grey = grey or c.grey == true
             end
             local k = ks[index]
+            -- One dot by its size, but as long as two touching dots: looked
+            -- at closer too (Presence.mayBeTwo).
+            local maybeTwo = k == 1 and opts.refine and name == Scan.PRESENT
+                and Scan.Presence.mayBeTwo(comp, opts.scale, SWEEP_STEP)
             local e = k == 1 and edges(name, comp) or nil
             if e ~= nil then
                 tinsert(halves, (e.right - e.left) / 2)
@@ -288,6 +292,16 @@ local function sweepPositions(task, work, radius, opts)
                 local spot = { otherLevel = grey }
                 tinsert(found[name], spot)
                 tinsert(measured, { spot = spot, e = e })
+                if maybeTwo then
+                    -- Placed by its edges (a lone dot to a unit or two,
+                    -- closer than the closer look); replaced only when the
+                    -- closer look hears two dots.
+                    stats.maybeTwo = (stats.maybeTwo or 0) + 1
+                    tinsert(toRefine, { name = name, comp = comp, k = 1, grey = grey, single = spot })
+                end
+            elseif maybeTwo then
+                stats.maybeTwo = (stats.maybeTwo or 0) + 1
+                tinsert(toRefine, { name = name, comp = comp, k = 1, grey = grey })
             elseif k == 1 then
                 -- The edges did not behave: the middle of the patch.
                 tinsert(found[name], {
@@ -320,21 +334,43 @@ local function sweepPositions(task, work, radius, opts)
         m.spot[1] = Scan.edgeCentre(m.e.left, m.e.right, half)
         m.spot[2] = Scan.edgeCentre(m.e.bottom, m.e.top, half)
     end
+    local dropped = {}
     for _, r in ipairs(toRefine) do
         local spots = refineMerged(task, r.comp, SWEEP_STEP, opts.scale, opts.readerAt)
-        if #spots > 0 and r.comp.ignored ~= nil then
-            -- The closer look places each dot to a few units.
-            spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)
-        elseif #spots == 0 then
-            spots = Scan.splitComponent(r.comp, r.k, SWEEP_STEP)
-            if r.comp.ignored ~= nil then
-                spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, ignoreReach + SWEEP_STEP)
+        -- Placed by its edges already (r.single): kept as placed unless the
+        -- closer look heard two dots.
+        if r.single ~= nil and #spots >= 2 then
+            dropped[r.single] = true
+        end
+        if r.single == nil or #spots >= 2 then
+            if #spots > 0 and r.comp.ignored ~= nil then
+                -- The closer look places each dot to a few units.
+                spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)
+            elseif #spots == 0 and r.k == 1 then
+                -- Nothing heard closer: one dot at the middle of the patch.
+                spots = { { (r.comp.minX + r.comp.maxX) / 2 * SWEEP_STEP, (r.comp.minY + r.comp.maxY) / 2 * SWEEP_STEP } }
+            elseif #spots == 0 then
+                spots = Scan.splitComponent(r.comp, r.k, SWEEP_STEP)
+                if r.comp.ignored ~= nil then
+                    spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, ignoreReach + SWEEP_STEP)
+                end
+            end
+            stats.merged = stats.merged + #spots
+            stats.dots = stats.dots - r.k + #spots
+            for _, spot in ipairs(spots) do
+                tinsert(found[r.name], { spot[1], spot[2], otherLevel = r.grey })
             end
         end
-        stats.merged = stats.merged + #spots
-        stats.dots = stats.dots - r.k + #spots
-        for _, spot in ipairs(spots) do
-            tinsert(found[r.name], { spot[1], spot[2], otherLevel = r.grey })
+    end
+    if next(dropped) ~= nil then
+        for name, list in pairs(found) do
+            local kept = {}
+            for _, spot in ipairs(list) do
+                if not dropped[spot] then
+                    tinsert(kept, spot)
+                end
+            end
+            found[name] = kept
         end
     end
     return found
@@ -441,7 +477,10 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
                 task.stats.pulledIn = (task.stats.pulledIn or 0) + 1
                 d = rim
             end
-            tinsert(found[name], { wx = wx, wy = wy, match = Scan.matchFor(d) })
+            -- The match for the distance is the name path's (places 30 to 90
+            -- yards off); a presence place takes Presence.MATCH (until
+            -- 2026-12-17 this one reached the walking memory too).
+            tinsert(found[name], { wx = wx, wy = wy, match = name ~= Scan.PRESENT and Scan.matchFor(d) or nil })
         end
     end
     return found, continent
