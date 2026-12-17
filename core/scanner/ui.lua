@@ -268,7 +268,8 @@ local function vtableFor(node, screen, id)
         end
         return vtable
     end
-    local announcements = { { text = node.label, kind = kinds.label } }
+    -- (A spoken label may be secret: the announcer joins it, never reads it.)
+    local announcements = { { text = node.spokenLabel or node.label, kind = kinds.label } }
     if node.nameDetail ~= nil then
         -- A label part: it reads right after the name, before the role word.
         tinsert(announcements, { text = node.nameDetail, kind = kinds.label })

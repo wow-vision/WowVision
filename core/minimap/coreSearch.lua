@@ -491,9 +491,13 @@ end
 
 -- ---- 4. the kinds of each place ----
 
--- A place asked at its own size: the middle, then four points round it.
--- Second result: true when the middle itself answered.
-local function askPlace(probe, place)
+-- A place asked at its own size: the middle, then four points round it,
+-- each but one another dot could answer at (neighbours: { wx, wy, err },
+-- the known dots and the round's other places; 2026-12-17 Stormwind, the
+-- mailbox under the arrow was named after a quest giver 11 yards off: a
+-- point round the arrow lay within that one's reach). Second result: true
+-- when the middle itself answered.
+local function askPlace(probe, place, neighbours)
     local dots = probe.ask(place.wx, place.wy, place.size)
     if heard(dots) then
         return dots, true
@@ -507,13 +511,26 @@ local function askPlace(probe, place)
         size = math.min(size, Model.RING_SIZE)
         r = math.max(r, (Model.ARROW / size + 0.5) * v.ypu)
     end
+    local reach = Model.reach(size) * v.ypu
     for _, d in ipairs({ { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
-        dots = probe.ask(place.wx + d[1], place.wy + d[2], size)
-        if heard(dots) then
-            return dots
+        local x, y = place.wx + d[1], place.wy + d[2]
+        local other = false
+        for _, n in ipairs(neighbours or {}) do
+            -- (Not one that may be this very dot.)
+            local same = distance(place.wx, place.wy, n.wx, n.wy) <= (place.err or 0) + (n.err or 0) + Model.SLACK
+            if n ~= place and not same and distance(x, y, n.wx, n.wy) <= reach + (n.err or 0) then
+                other = true
+                break
+            end
+        end
+        if not other then
+            dots = probe.ask(x, y, size)
+            if heard(dots) then
+                return dots
+            end
         end
     end
-    return dots
+    return {}
 end
 
 local function halves(list)
@@ -534,7 +551,7 @@ end
 -- single kind on, the game's name there belongs to that kind's dot.
 -- Returns results ({ place, pass, text }) and unresolved (places that
 -- answered no kind: a stale read or dots no single kind showed).
-function Search.classify(probe, places, baseline, kinds)
+function Search.classify(probe, places, baseline, kinds, neighbours)
     local results, unresolved = {}, {}
     if #places == 0 then
         return results, unresolved
@@ -542,7 +559,7 @@ function Search.classify(probe, places, baseline, kinds)
     probe.switch({})
     local rest = {}
     for _, place in ipairs(places) do
-        local dots, direct = askPlace(probe, place)
+        local dots, direct = askPlace(probe, place, neighbours)
         if heard(dots) then
             tinsert(results, { place = place, pass = baseline, text = dots[1].text, direct = direct })
         else
@@ -557,7 +574,7 @@ function Search.classify(probe, places, baseline, kinds)
                 probe.switch(half)
                 local hit = {}
                 for _, place in ipairs(list) do
-                    local dots, direct = askPlace(probe, place)
+                    local dots, direct = askPlace(probe, place, neighbours)
                     if heard(dots) then
                         tinsert(hit, place)
                         if #half == 1 then
@@ -704,7 +721,13 @@ function Search.round(probe, world, how)
         end
     end
     stats.places = #kept
-    local results, unresolved = Search.classify(probe, kept, how.baseline, how.kinds)
+    local neighbours = {}
+    for _, list in ipairs({ known, kept }) do
+        for _, n in ipairs(list) do
+            tinsert(neighbours, n)
+        end
+    end
+    local results, unresolved = Search.classify(probe, kept, how.baseline, how.kinds, neighbours)
     -- (One at the rim that went quiet left the view while walking.)
     for _, place in ipairs(unresolved) do
         if not place.rim then

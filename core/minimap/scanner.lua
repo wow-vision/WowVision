@@ -10,7 +10,8 @@ local L = module.L
 -- the dots of no kind: on the name path the names no list sorts while
 -- another tracking spell (hunter tracking) is on; where names are secret
 -- the dots shown whatever tracking is on (quest givers, a Skyborne
--- character's ley lines), each spoken with the game's own name.
+-- character's ley lines), each spoken with the game's own name (the
+-- node's spokenLabel; the route window gets the kind's name).
 -- The Points of Interest category below holds the town markers.
 -- Quest givers and other NPCs feed the Quests and NPCs categories instead
 -- (see module.lua).
@@ -27,6 +28,10 @@ local function entryNodes(category, ctx)
         tinsert(out, {
             key = "seen:" .. entry.id,
             label = entry.name,
+            -- The game's own name where it is secret (known by place): an
+            -- Unsorted dot says who it is, not "Unsorted". Only tested for
+            -- being there, never compared.
+            spokenLabel = entry.byPlace and entry.text or nil,
             detail = entry.indoors and (L["seen"] .. ", " .. L["indoors"]) or L["seen"],
             x = entry.wx,
             y = entry.wy,

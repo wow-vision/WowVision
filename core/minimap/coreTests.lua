@@ -210,6 +210,22 @@ testRunner:addSuite("MinimapCore", {
         t:assertEqual(#world.dots, 0)
     end,
 
+    ["a mailbox under the arrow is not named after a quest giver beside it"] = function(t)
+        -- 2026-12-17 Stormwind: standing on the mailbox, a quest giver 11
+        -- yards off answered at a point round the arrow with every filter
+        -- off, and the arrow's place was announced as Unsorted.
+        local m = fakeMinimap({ { wx = 1, wy = 1, kind = "Mailbox" }, { wx = 8.5, wy = -6.9, kind = "always", hear = 10 } })
+        local world = World.new()
+        for _ = 1, 4 do
+            round(m, world, { MAIL }, false)
+        end
+        t:assertEqual(countOf(world, "unsorted"), 1)
+        local _, off = nearestOf(world, "unsorted", 8.5, -6.9)
+        t:assertTrue(off <= 4, "the quest giver at its own place")
+        local _, mail = nearestOf(world, "mailboxes", 1, 1)
+        t:assertTrue(mail <= 5, "the mailbox under the arrow")
+    end,
+
     ["a mailbox silent on the minimap is never removed, scanning or walking"] = function(t)
         local m = fakeMinimap({ { wx = 30, wy = 20, kind = "Mailbox" }, { wx = 100, wy = 0, kind = "Mailbox" } })
         local world = World.new()
