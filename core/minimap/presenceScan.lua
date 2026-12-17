@@ -1680,12 +1680,17 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     end
     -- A quiet round (nothing heard but the known dots, nothing new, gone
     -- or moved) joins one line for the run of them: the walking log held
-    -- two long lines every 4 s of walking.
+    -- two long lines every 4 s of walking. The minimap's small scale (a
+    -- city) is quiet the same: until 2026-12-17 it never was, and in
+    -- Stormwind every round wrote its full lines.
     local seconds = GetTime() - started
-    local quiet = (task.stats.sweepCells or 0) == 0 and #result.new == 0 and #result.gone == 0
-        and #result.left == 0 and #result.recategorized == 0
-        and changed == 0 and settled == 0 and not frozen
-    if quiet then
+    local changedAny = #result.new > 0 or #result.gone > 0 or #result.left > 0
+        or #result.recategorized > 0 or changed > 0 or settled > 0
+    if changedAny then
+        -- Standing still, the rounds go on (module:walkTick).
+        self:roundChanged()
+    end
+    if (task.stats.sweepCells or 0) == 0 and not changedAny then
         local run = self.quietRun
         if run == nil or not logRunGoing() then
             run = { since = date("%H:%M:%S"), rounds = 0 }
@@ -1697,7 +1702,8 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         run.minQ = math.min(run.minQ or task.stats.questions, task.stats.questions)
         run.maxQ = math.max(run.maxQ or task.stats.questions, task.stats.questions)
         logRun(string.format(
-            "presence quiet rounds since %s: %d (the last: %d known again, %d at the rim, %d remembered); %.1f to %.1f s, %d to %d questions each",
+            "presence quiet rounds%s since %s: %d (the last: %d known again, %d at the rim, %d remembered); %.1f to %.1f s, %d to %d questions each",
+            frozen and " (small scale)" or "",
             run.since,
             run.rounds,
             #result.matched,
@@ -1712,7 +1718,6 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         return
     end
     self.quietRun = nil
-    self:roundChanged()
     if #rimTexts > 0 then
         logNote("presence at the rim, not kept: " .. table.concat(rimTexts, "; "))
     end
