@@ -334,10 +334,11 @@ local function mapPosition(mapId, continent, wx, wy)
 end
 
 -- Into the list (module.store): an entry's fields with its map position
--- added; returns the entry and whether it is new.
-local function storeEntry(fields, match)
+-- added; returns the entry and whether it is new. taken (optional): entry
+-- ids held by other dots of the same scan or round (Store:upsert).
+local function storeEntry(fields, match, taken)
     fields.x, fields.y = mapPosition(fields.mapId, fields.continent, fields.wx, fields.wy)
-    return module.store:upsert(fields, match)
+    return module.store:upsert(fields, match, taken)
 end
 
 -- New entries per category, in the order first met, for the summary.
@@ -638,6 +639,19 @@ function module:walkTick()
     if not ok then
         self.walkTask = nil
         geterrorhandler()(err)
+    end
+end
+
+-- After a login, reload or loading screen the minimap shows no dots for
+-- a second or two: a round then hears nothing, even the dots shown
+-- whatever tracking is on (2026-12-17 Stormwind: the first round right at
+-- the login found only the mailbox under the arrow, placed 7 yards off).
+local LOAD_SETTLE = 5
+module:registerEvent("event", "PLAYER_ENTERING_WORLD")
+
+function module:onEvent(event)
+    if event == "PLAYER_ENTERING_WORLD" then
+        self.walkPauseUntil = math.max(self.walkPauseUntil or 0, GetTime() + LOAD_SETTLE)
     end
 end
 

@@ -355,7 +355,7 @@ for _, f in ipairs({ "logic", "presence", "gatheringNames", "engine" }) do
 end
 local Scan = WowVision.minimapScan
 M.store = Scan.Store.new()
-M._storeEntry = function(fields, match) return M.store:upsert(fields, match) end
+M._storeEntry = function(fields, match, taken) return M.store:upsert(fields, match, taken) end
 M._mapPosition = function() return nil end
 M.roundChanged = function() end
 dofile(root .. "/core/minimap/sweep.lua")

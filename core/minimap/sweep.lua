@@ -115,7 +115,14 @@ function refineMerged(task, comp, sweepStep, sweepScale, readerAt)
         tinsert(spots, { baseX + sx / #c.cells * last, baseY + sy / #c.cells * last })
     end
     task.stats.refined = (task.stats.refined or 0) + 1
-    logNote(string.format("closer look at a merged patch: %d questions, %d dots", asked, #spots))
+    -- Where (units from the player), to tell two dots from one cut by
+    -- the player's arrow in a log.
+    local at = {}
+    for _, s in ipairs(spots) do
+        tinsert(at, string.format("%.0f %.0f", s[1], s[2]))
+    end
+    logNote(string.format("closer look at a merged patch: %d questions, %d dots%s", asked, #spots,
+        #at > 0 and (" at " .. table.concat(at, "; ")) or ""))
     return spots
 end
 

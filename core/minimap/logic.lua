@@ -768,27 +768,40 @@ function Store.new()
 end
 
 -- Insert a dot, or move the entry of that name and category already
--- within matchRadius yards onto it. Returns the entry and whether it is new.
+-- within matchRadius yards onto it (the nearest; taken: entry id -> true,
+-- entries another dot of the same scan or round holds already, never
+-- taken over). Returns the entry and whether it is new. Until 2026-12-17
+-- the first entry in reach was taken, held or not: Stormwind, a mailbox
+-- 18 yards from the one a round had just matched moved that entry onto
+-- itself, and the two mailboxes were one list entry.
 -- An entry found indoors and then outdoors or the other way shows both
 -- ways (seenBoth, kept from then on): 2026-12-15 Booty Bay, the quest
 -- givers and the banker showed from inside a building and from the
 -- street, and an indoor scan made them indoor dots the outdoor walking
 -- rounds no longer knew (swept again every round).
-function Store:upsert(dot, matchRadius)
+function Store:upsert(dot, matchRadius, taken)
+    local best, bestD = nil, matchRadius * matchRadius
     for _, entry in ipairs(self.entries) do
         if entry.name == dot.name
             and entry.category == dot.category
             and entry.continent == dot.continent
-            and distanceSq(entry.wx, entry.wy, dot.wx, dot.wy) <= matchRadius * matchRadius
+            and not (taken ~= nil and taken[entry.id])
         then
-            if dot.indoors ~= nil and (entry.indoors == true) ~= (dot.indoors == true) then
-                entry.seenBoth = true
+            local d = distanceSq(entry.wx, entry.wy, dot.wx, dot.wy)
+            if d <= bestD then
+                best, bestD = entry, d
             end
-            for key, value in pairs(dot) do
-                entry[key] = value
-            end
-            return entry, false
         end
+    end
+    if best ~= nil then
+        local entry = best
+        if dot.indoors ~= nil and (entry.indoors == true) ~= (dot.indoors == true) then
+            entry.seenBoth = true
+        end
+        for key, value in pairs(dot) do
+            entry[key] = value
+        end
+        return entry, false
     end
     local entry = {}
     for key, value in pairs(dot) do

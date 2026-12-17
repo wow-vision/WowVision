@@ -100,6 +100,22 @@ testRunner:addSuite("MinimapPresence", {
         t:assertNil(store:byId(nil))
     end,
 
+    ["the lists never hand a held entry to another dot"] = function(t)
+        local store = Scan.Store.new()
+        local held = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 0, wy = 0 }, 20)
+        -- 18 yards on, the entry held by the dot met again this round:
+        -- a second mailbox, its own entry; the held one stays put.
+        local other, isNew = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 18, wy = 0 }, 20, { [held.id] = true })
+        t:assertTrue(isNew)
+        t:assertTrue(other ~= held)
+        t:assertEqual(held.wx, 0)
+        -- Not held: the nearest entry in reach is the one.
+        local far = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 40, wy = 0 }, 20)
+        local again = store:upsert({ name = "Mailbox", category = "mailboxes", continent = 1, wx = 30, wy = 0 }, 20)
+        t:assertTrue(again == far)
+        t:assertEqual(other.wx, 18)
+    end,
+
     ["nearest can look at one kind only"] = function(t)
         local m = Memory.new()
         m:add(place(0, 0), 1, 233, { category = "mailboxes" })

@@ -927,8 +927,10 @@ local LIST_ENTRY = { known = true }
 -- as the name, the game's secret name kept as text to speak). match:
 -- yards within which an entry of its kind is this one. rough: placed by
 -- a walking round (settleRough); a known place keeps the entry's mark.
--- Returns the entry and whether it is new.
-local function storePlace(place, continent, mapId, indoors, match, rough)
+-- taken: entry ids other places of the same scan or round hold, each
+-- added to once stored (Store:upsert). Returns the entry and whether it
+-- is new.
+local function storePlace(place, continent, mapId, indoors, match, rough, taken)
     local fields = {
         name = placeName(place),
         byPlace = true,
@@ -943,8 +945,11 @@ local function storePlace(place, continent, mapId, indoors, match, rough)
     if not place.known then
         fields.rough = rough == true
     end
-    local entry, isNew = storeEntry(fields, match)
+    local entry, isNew = storeEntry(fields, match, taken)
     entry.text = place.text
+    if taken ~= nil then
+        taken[entry.id] = true
+    end
     return entry, isNew
 end
 
@@ -1333,8 +1338,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
                 moveEntry(place.entryId, place.wx, place.wy)
                 self.presenceMemory:moveEntry(place.entryId, place.wx, place.wy)
             end
-            local entry, isNew = storePlace(place, continent, mapId, indoors, own, false)
-            kept[entry.id] = true
+            local entry, isNew = storePlace(place, continent, mapId, indoors, own, false, kept)
             if isNew then
                 tally.add(place.category)
             end
@@ -1728,12 +1732,24 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     -- A new place is rough when a walking round put it down moving: a
     -- standing round looks at merged patches closer, as the scan does
     -- (marked rough, each was placed again next round for nothing:
-    -- moved 0.0 yards, 2.5 s each, simulated 2026-12-17).
+    -- moved 0.0 yards, 2.5 s each, simulated 2026-12-17). A dot under
+    -- the arrow is put at the player but lies anywhere up to about 6 units
+    -- off, and asked there it never answers (the arrow covers it): rough
+    -- always, so it is placed again (2026-12-17 Stormwind, a mailbox 7
+    -- yards off kept at the player, its neighbour 20 yards on lost).
     local function placedRough(place)
-        return not place.baseline and not task.standing
+        return not place.baseline and (not task.standing or place.under == true)
+    end
+    -- The entries the dots met again this round hold: a new place beside
+    -- one never takes it over.
+    local taken = {}
+    for _, m in ipairs(result.matched) do
+        if m.dot.entryId ~= nil then
+            taken[m.dot.entryId] = true
+        end
     end
     local function storeDot(place)
-        local entry, isNew = storePlace(place, continent, mapId, false, Presence.MATCH, placedRough(place))
+        local entry, isNew = storePlace(place, continent, mapId, false, Presence.MATCH, placedRough(place), taken)
         return entry.id, isNew
     end
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a
