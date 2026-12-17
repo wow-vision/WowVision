@@ -187,7 +187,11 @@ function Search.detect(probe, opts)
                     tinsert(empties, { wx = c.wx, wy = c.wy, r = r })
                     if Search.atArrow(c, now) then
                         -- Silent says nothing under the arrow: split on,
-                        -- and not remembered for later rounds.
+                        -- and not remembered for later rounds (this
+                        -- round's covered() never covers a point under
+                        -- the arrow; quarters beside it are vouched for:
+                        -- not vouching them placed a dot 2 yards from the
+                        -- player by its uncovered side, 7 yards off).
                         if not last then
                             for _, q in ipairs(quarters(c, level + 1)) do
                                 tinsert(nextCells, q)
@@ -389,7 +393,12 @@ function Search.refine(probe, places)
     for _, place in ipairs(places) do
         if place.box ~= nil and not place.arrow and place.size == Model.finest() then
             local size = place.size
-            local reach = Model.reach(size) * probe.view().ypu + place.box.side
+            local view = probe.view()
+            local reach = Model.reach(size) * view.ypu + place.box.side
+            -- Yards round the player the arrow covers at this size: an
+            -- edge found there may be the arrow's, not the dot's.
+            local covers = Model.ARROW / size * view.ypu
+            local cut = false
             -- Yards out from (x0, y0) along (dx, dy) where the answer stops.
             local function edge(x0, y0, dx, dy)
                 if hears(x0 + dx * reach, y0 + dy * reach, size) then
@@ -404,8 +413,12 @@ function Search.refine(probe, places)
                         hi = mid
                     end
                 end
+                if distance(x0 + dx * hi, y0 + dy * hi, view.px, view.py) <= covers then
+                    cut = true
+                end
                 return (lo + hi) / 2
             end
+            local boxX, boxY = place.wx, place.wy
             -- The middle, or (a place of several kinds, one kind on) the
             -- first of four points round it that answers.
             local x0, y0 = nil, nil
@@ -425,8 +438,14 @@ function Search.refine(probe, places)
                 if north ~= nil and south ~= nil then
                     place.wy = y0 + (north - south) / 2
                 end
-                if east ~= nil and west ~= nil and north ~= nil and south ~= nil then
-                    place.err = reach / 2 ^ Search.EDGE_HALVINGS
+                if cut then
+                    -- An edge met the arrow (a dot beside or under it):
+                    -- the box's middle, rough, placed again once the player
+                    -- moved on (2026-12-17 review: a dot 2 yards from the
+                    -- player came out 5 yards off and counted exact).
+                    place.wx, place.wy, place.arrow = boxX, boxY, true
+                elseif east ~= nil and west ~= nil and north ~= nil and south ~= nil then
+                    place.err = math.max(reach / 2 ^ Search.EDGE_HALVINGS, Model.PLACED_ERR)
                     place.refined = true
                     local ypu = probe.view().ypu
                     local widest = 2 * Model.HEAR_MAX / size * ypu * 1.05
@@ -684,9 +703,13 @@ function Search.round(probe, world, how)
     for _, dot in ipairs(known) do
         if verified[dot] ~= nil then
             stats.verified = stats.verified + 1
-            -- A dot placed roughly is not explained: the descent finds
-            -- it and places it anew.
-            if dot.err <= exactYards then
+            -- A dot placed roughly (under the arrow too) is not
+            -- explained: the descent finds it and places it anew. In a
+            -- scan only one a scan searched round before (every kind on):
+            -- beside one a walking round placed, an answer may be another
+            -- kind's dot (a banker 8 yards from such a mailbox was never
+            -- found, review 2026-12-17).
+            if dot.err <= exactYards and not dot.arrow and (not how.isScan or dot.scanned) then
                 tinsert(explain, dot)
             end
         end
@@ -750,6 +773,7 @@ function Search.round(probe, world, how)
             baseline = r.pass.baseline,
             text = r.text,
             refined = r.place.refined,
+            arrow = r.place.arrow,
             direct = r.direct,
         })
       end
@@ -798,6 +822,9 @@ function Search.round(probe, world, how)
         seenNow[dot] = true
         world:seen(dot, { text = dots[1] and dots[1].text }, how.indoors)
     end
+    -- Where the player is for judging what went missing: read before the
+    -- world changes (the read may end the task; nothing half-stored).
+    local after = probe.view()
     local pairs_, fresh = world:match(found, how.continent)
     for _, p in ipairs(pairs_) do
         seenNow[p.dot] = true
@@ -813,7 +840,6 @@ function Search.round(probe, world, how)
     end
     -- Missing: asked at its place, silent, not found by the descent, and
     -- where the minimap shows it.
-    local after = probe.view()
     local judge = {
         px = after.px,
         py = after.py,
@@ -827,6 +853,12 @@ function Search.round(probe, world, how)
             if world:miss(dot, Model.missWeight(how.isScan)) then
                 tinsert(out.gone, dot)
             end
+        end
+    end
+    if how.isScan then
+        -- Searched round with every kind on: later scans may explain them.
+        for _, dot in ipairs(world:within(v.px, v.py, how.continent, v.radius * Model.RIM_SHARE)) do
+            dot.scanned = true
         end
     end
     return out

@@ -226,6 +226,33 @@ testRunner:addSuite("MinimapCore", {
         t:assertTrue(mail <= 5, "the mailbox under the arrow")
     end,
 
+    ["a dot placed roughly under the arrow is placed exactly once the player walks away"] = function(t)
+        -- Review 2026-12-17: the rough place explained the answers round
+        -- it, so the descent never placed it again.
+        local m = fakeMinimap({ { wx = 2, wy = 2, kind = "Mailbox" } }, { radius = 233 })
+        local world = World.new()
+        round(m, world, { MAIL }, false)
+        m.px = 25
+        for _ = 1, 3 do
+            round(m, world, { MAIL }, false)
+        end
+        local _, off = nearestOf(world, "mailboxes", 2, 2)
+        t:assertTrue(off <= 1.5, "placed " .. tostring(off) .. " yards off")
+        t:assertEqual(countOf(world, "mailboxes"), 1)
+    end,
+
+    ["a scan finds a banker beside a mailbox a walking round placed"] = function(t)
+        -- Review 2026-12-17: the known mailbox explained the banker's
+        -- answers, and no scan ever found it.
+        local m = fakeMinimap({ { wx = 40, wy = 0, kind = "Mailbox" }, { wx = 48, wy = 0, kind = "Banker", hear = 10 } }, { radius = 233 })
+        local world = World.new()
+        round(m, world, { MAIL }, false)
+        t:assertEqual(countOf(world, "banker"), 0)
+        round(m, world, { MAIL, BANK })
+        t:assertEqual(countOf(world, "banker"), 1)
+        t:assertEqual(countOf(world, "mailboxes"), 1)
+    end,
+
     ["a mailbox silent on the minimap is never removed, scanning or walking"] = function(t)
         local m = fakeMinimap({ { wx = 30, wy = 20, kind = "Mailbox" }, { wx = 100, wy = 0, kind = "Mailbox" } })
         local world = World.new()

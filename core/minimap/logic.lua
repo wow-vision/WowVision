@@ -27,6 +27,13 @@ local function distanceSq(ax, ay, bx, by)
 end
 Scan.distanceSq = distanceSq
 
+-- True when UnitPosition's values can be used: not secret (checked first:
+-- a secret is never compared, not even with nil) and there.
+function Scan.usablePosition(px, py, continent)
+    return not WowVision.isSecret(px) and not WowVision.isSecret(py) and not WowVision.isSecret(continent)
+        and type(px) ~= "nil" and type(py) ~= "nil"
+end
+
 function Scan.distance(ax, ay, bx, by)
     return math.sqrt(distanceSq(ax, ay, bx, by))
 end
@@ -881,49 +888,6 @@ function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
         end
     end
     self.entries = kept
-    return dropped
-end
-
--- Drop entries within radius that a scan by place did not find again
--- (kept: id -> true). Only entries found the way the scan ran (indoors:
--- the game's IsIndoors) are judged: on Forever the minimap shows a dot
--- only while the player is indoors or outdoors the way the dot is
--- (2026-12-15 Stormwind: from the street the innkeeper, bank and
--- auctioneer did not show; from inside the inn the bank and auctioneer in
--- other buildings did, the street's mailboxes not); one seen both ways
--- (Store:upsert) is judged either way. stay (optional): { staysPut =
--- function(category) -> bool, near = yards, scans = count }: an entry of
--- a kind that stays put is judged only within near yards, and dropped
--- after scans scans in a row there that did not find it (entry.missed);
--- an entry within under yards (optional) is not judged at all.
--- Returns the dropped entries.
-function Store:dropExcept(kept, wx, wy, continent, radius, indoors, stay)
-    local entries, dropped = {}, {}
-    for _, entry in ipairs(self.entries) do
-        local d2 = entry.continent == continent and distanceSq(entry.wx, entry.wy, wx, wy) or nil
-        local inRange = d2 ~= nil
-            and d2 <= radius * radius
-            and ((entry.indoors == true) == (indoors == true) or entry.seenBoth == true)
-        local drop = false
-        if kept[entry.id] then
-            entry.missed = nil
-        elseif inRange and not (stay ~= nil and stay.under ~= nil and d2 <= stay.under * stay.under) then
-            if stay ~= nil and stay.staysPut(entry.category) then
-                if d2 <= stay.near * stay.near then
-                    entry.missed = (entry.missed or 0) + 1
-                    drop = entry.missed >= stay.scans
-                end
-            else
-                drop = true
-            end
-        end
-        if drop then
-            tinsert(dropped, entry)
-        else
-            tinsert(entries, entry)
-        end
-    end
-    self.entries = entries
     return dropped
 end
 

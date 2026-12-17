@@ -34,11 +34,7 @@ local EMPTY_SLACK = 2
 -- ten minutes of walking rounds, 55 bytes a line).
 local TRACE_SIZE = 30000
 
--- True when UnitPosition's values can be used (secret checked first).
-local function usablePosition(px, py, continent)
-    return not WowVision.isSecret(px) and not WowVision.isSecret(py) and not WowVision.isSecret(continent)
-        and type(px) ~= "nil" and type(py) ~= "nil"
-end
+local usablePosition = Scan.usablePosition
 
 -- ---- the trace ----
 
@@ -246,6 +242,9 @@ end
 local function runRound(task, state, cx, cy, how)
     local filters, spells = Scan.splitTracking(state.tracking)
     local px, py, _, continent = UnitPosition("player")
+    if not usablePosition(px, py, continent) then
+        Engine.abort("no player position")
+    end
     local radius = Engine.viewRadius() or module.outdoorRadius
     local indoors = IsIndoors ~= nil and IsIndoors() == true
     local baseline, kinds = passesFor(filters, spells, how.activeOnly, px, py, continent, radius)
@@ -513,6 +512,10 @@ function module:coreProbe()
         return
     end
     local px, py, _, continent = UnitPosition("player")
+    if not usablePosition(px, py, continent) then
+        speak(L["No position here"])
+        return
+    end
     -- The nearest exactly placed dot clear of the arrow: one of a kind the
     -- player tracks (their mailboxes) first, then another sorted kind,
     -- then one shown whatever tracking is on.

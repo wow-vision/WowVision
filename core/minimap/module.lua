@@ -431,7 +431,8 @@ function module:scan()
         speak(canceled(busyWord(busy)))
         return
     end
-    if UnitPosition("player") == nil or C_Map.GetBestMapForUnit("player") == nil then
+    local px, py, _, continent = UnitPosition("player")
+    if not Scan.usablePosition(px, py, continent) or C_Map.GetBestMapForUnit("player") == nil then
         speak(L["No position here"])
         return
     end
@@ -519,11 +520,22 @@ function module:walkCheck(standing)
             logNote("skip: cursor over " .. tostring(blocker))
             return
         end
+        if Scan.namesSecret and IsIndoors ~= nil and IsIndoors() then
+            -- (Before the minimap moves: the round skips indoors anyway.)
+            logNote("core: skip indoors")
+            return
+        end
         local x, y = GetCursorPosition()
         local state = Engine.capture(false)
         Engine.guardFrame(state)
         Minimap:SetZoom(0)
         Engine.shrink(x, y)
+        if Scan.namesSecret then
+            -- Known secret: the round asks its own questions, no read of
+            -- names first (it took up to 6 frames and a quest log pass).
+            module:coreWalk(task, state, x, y)
+            return
+        end
         local dots = module:withoutQuestTitles(Engine.readFirst(6))
         if Scan.namesSecret == nil and #dots == 0 then
             -- No read named anything yet this session: whether names are

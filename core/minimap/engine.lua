@@ -148,21 +148,14 @@ function Engine.restoreTracking(state)
     end
 end
 
--- Tracking switches and their time, for the presence round's cost log.
-Engine.trackingCost = { calls = 0, ms = 0 }
-
 -- Sets every filter in `filters` on when `on` holds its index, the rest
 -- off.
 function Engine.setFilters(filters, on)
-    local cost = Engine.trackingCost
     for _, t in ipairs(filters) do
         local want = on ~= nil and on[t.index] == true
         local info = C_Minimap.GetTrackingInfo(t.index)
         if info ~= nil and (info.active and true or false) ~= want then
-            local t0 = Engine.clock()
             C_Minimap.SetTracking(t.index, want)
-            cost.calls = cost.calls + 1
-            cost.ms = cost.ms + (Engine.clock() - t0)
         end
     end
 end
@@ -339,7 +332,7 @@ end
 -- switches between them going in and out of buildings (MINIMAP_UPDATE_ZOOM;
 -- Warcraft Wiki). Indoors its map shows only that building; which dots
 -- show depends on the player being indoors or outdoors the way the dot is
--- (measured 2026-12-15 Stormwind, see Store:dropExcept; the wiki's
+-- (measured 2026-12-15 Stormwind, see Model.judged; the wiki's
 -- "outside dots greyed" did not hold for the street's mailboxes). IsIndoors()
 -- does not tell (it is about mounting): large parts of Stormwind read
 -- outdoors there while the minimap is in its indoor scale (2026-11-10: at
@@ -445,6 +438,10 @@ function Engine.onCleanup(fn)
     tinsert(current.cleanups, fn)
 end
 
+-- Frame gaps a task keeps for its median (the last ones, about ten
+-- seconds).
+local PERF_GAPS = 600
+
 function Engine.run(task)
     local co = coroutine.create(task.body)
     task.cleanups = {}
@@ -458,6 +455,7 @@ function Engine.run(task)
     -- What the task costs the game, for the log: our Lua per frame (each
     -- resume), and the time between two of our frames (the game's whole
     -- frame: a long one is a stutter the player feels).
+    -- (The gaps: the last PERF_GAPS frames only, for the median.)
     local perf = { frames = 0, luaMs = 0, luaMax = 0, gapMax = 0, gaps = {} }
     task.perf = perf
     local lastAt = nil
@@ -466,7 +464,7 @@ function Engine.run(task)
         if lastAt ~= nil then
             local gap = t0 - lastAt
             perf.gapMax = math.max(perf.gapMax, gap)
-            perf.gaps[#perf.gaps + 1] = gap
+            perf.gaps[perf.frames % PERF_GAPS + 1] = gap
         end
         current = task
         local ok, err = coroutine.resume(co)

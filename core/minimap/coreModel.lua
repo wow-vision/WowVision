@@ -75,6 +75,11 @@ Model.FORGET = 1500
 -- Yards added to both placings' error when telling whether two places of
 -- one kind are one dot (the player moves a little between questions).
 Model.SLACK = 3
+-- Yards a place found by its edges counts as off at least (the halving
+-- alone says a fraction of a yard): 2026-12-17 the mailboxes opened lay
+-- 0.9 yards from their entries, and a dot placed again 4 to 5 yards from
+-- its entry must still be the same dot (Model.sameDot), not a second one.
+Model.PLACED_ERR = 1
 
 -- Full-size units a silent answer at this size vouches for.
 function Model.emptyReach(size)
@@ -150,8 +155,9 @@ end
 -- Every dot the core knows this session, by world place: { id, wx, wy,
 -- err (yards the place may be off), continent, mapId, category, label,
 -- flag, text (the game's secret name, only ever spoken), indoors,
--- seenBoth, baseline (shown whatever tracking is on), misses (share of
--- gone), entry (its list entry, F9) }. The
+-- seenBoth, baseline (shown whatever tracking is on), arrow (placed at the
+-- player, under the arrow), scanned (a scan searched round it), misses
+-- (share of gone), entry (its list entry, F9) }. The
 -- scan and the walking rounds read and write only this; the scanner's
 -- list (module.store) mirrors it one entry a dot.
 local World = {}
@@ -225,6 +231,7 @@ function World:seen(dot, place, indoors)
         dot.text = place.text
     end
     if place.err ~= nil and place.err <= dot.err then
+        dot.arrow = place.arrow
         local moved = distance(dot.wx, dot.wy, place.wx, place.wy) > 0.05
         dot.wx, dot.wy, dot.err = place.wx, place.wy, place.err
         return moved
@@ -246,6 +253,8 @@ function World:add(place, continent, mapId, indoors)
         flag = place.flag,
         text = place.text,
         baseline = place.baseline,
+        -- Placed at the player for a dot under the arrow (rough).
+        arrow = place.arrow,
         indoors = indoors == true,
         misses = 0,
     }
