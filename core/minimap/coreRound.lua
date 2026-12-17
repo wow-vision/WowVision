@@ -14,17 +14,16 @@ local newTally = module._newTally
 local summary = module._summary
 local speak = module._speak
 
--- The new core in the game: the probe on the real minimap (every question
--- traced), the scan and the walking round through Search.round, the
--- world store mirrored into the scanner's list (F9). Switched on with
--- /wv mscan core; the old presence path stays until the new one is
--- walked (see coreModel.lua).
+-- The scanner by presence in the game (names secret): the probe on the
+-- real minimap (every question traced), the scan and the walking round
+-- through Search.round, the world store mirrored into the scanner's list
+-- (F9). Plan and reasons: coreModel.lua.
 
 module.coreWorld = World.new()
 -- The walking rounds' silent answers, a few seconds (Presence.EmptyMemory).
 module.coreEmpty = Presence.EmptyMemory.new()
 
--- Frames after a tracking switch before its dots answer (as the old path).
+-- Frames after a tracking switch before its dots answer.
 local SWITCH_FRAMES = 3
 -- Pause after a walking round (seconds).
 local ROUND_PAUSE = 2
@@ -39,36 +38,6 @@ local TRACE_SIZE = 30000
 local function usablePosition(px, py, continent)
     return not WowVision.isSecret(px) and not WowVision.isSecret(py) and not WowVision.isSecret(continent)
         and type(px) ~= "nil" and type(py) ~= "nil"
-end
-
--- ---- on or off ----
-
--- The new core runs unless the old one is switched on (kept over a
--- reload in the dump saved variable: a trial switch, no setting; the new
--- core is the default since its first walk, 2026-12-17).
-function module:coreOn()
-    return type(WowVisionDump) ~= "table" or WowVisionDump.minimapCore ~= 1
-end
-
-function module:setCore(on)
-    WowVisionDump = WowVisionDump or {}
-    WowVisionDump.minimapCore = on and 2 or 1
-    -- A round or scan running now ends at its next frame: it belongs to
-    -- the other core (2026-12-17 a round of the old one finished after
-    -- the switch and announced three dots into the cleared list).
-    for _, task in ipairs({ self.task or false, self.walkTask or false }) do
-        if task then
-            task.stopped = "core switched"
-        end
-    end
-    -- One core at a time feeds the list: what the other found goes.
-    self.store:clear()
-    self.places = {}
-    self.walk = Scan.Walk.new()
-    self:resetPresence()
-    self.coreWorld:clear()
-    self.coreEmpty:clear()
-    logNote("core switched " .. (on and "to the new one" or "to the old one") .. "; lists cleared")
 end
 
 -- ---- the trace ----
@@ -328,7 +297,7 @@ end
 
 function module:coreScanBody(task, px, py, continent, mapId, viewRadius)
     local started = GetTime()
-    task.stats.method = "new core: check known dots, one descent with every kind on, places by their squares, kinds by halving"
+    task.stats.method = "by presence: check known dots, one descent with every kind on, places by their edges, kinds by halving"
     logNote(string.format("core scan started: view radius %.0f", viewRadius))
     local r, kinds, ax, ay, indoors = runRound(task, task.state, task.cursorX, task.cursorY, { isScan = true, activeOnly = false })
     local tally = newTally()
@@ -463,7 +432,7 @@ end
 
 function module:coreText()
     local px, py, _, continent = UnitPosition("player")
-    local lines = { string.format("New core: %d dots known", #self.coreWorld.dots) }
+    local lines = { string.format("Known by place (secret names): %d dots", #self.coreWorld.dots) }
     local list = {}
     for _, dot in ipairs(self.coreWorld.dots) do
         tinsert(list, { dot = dot, d = dot.continent == continent and Scan.distance(dot.wx, dot.wy, px, py) or math.huge })

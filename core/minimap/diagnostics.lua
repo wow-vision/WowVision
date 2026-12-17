@@ -113,7 +113,7 @@ function module:logText()
     return table.concat(lines, "\n")
 end
 
--- /wv mscan walk: what the walking memory holds now.
+-- /wv mscan walk on the name path: what the walking memory holds now.
 function module:walkText()
     local lines = {
         string.format(
@@ -129,12 +129,6 @@ function module:walkText()
         tinsert(lines, "nothing remembered")
     end
     for _, line in ipairs(described) do
-        tinsert(lines, line)
-    end
-    -- Where the names are secret: the dots known by place.
-    local byPlace = self.presenceMemory:describe(px, py, continent)
-    tinsert(lines, string.format("Known by place (secret names): %d dots", #byPlace))
-    for _, line in ipairs(byPlace) do
         tinsert(lines, line)
     end
     return table.concat(lines, "\n")

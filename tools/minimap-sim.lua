@@ -1,8 +1,8 @@
 -- The minimap scanner on a fake minimap, offline: the game's answers
 -- modelled from measured facts (one frame a question, the dots keep their
 -- pixel size when the minimap is resized, a dot answers within its hit
--- radius, tracking filters), driving presenceScanBody and presenceWalk on
--- a made-up layout. It counts frames and questions and compares the
+-- radius, tracking filters), driving coreScanBody and coreWalk on a
+-- made-up layout. It counts frames and questions and compares the
 -- places with the truth, so a change to the scanner can be measured
 -- before a walk (2026-12-15: old against new code on the same layout).
 -- Not a stand-in for the game: hit sizes, the rim and timing are models.
@@ -364,34 +364,22 @@ M._standingCheck = function() return nil end
 M._saveDump = function() end
 WowVisionDump = {}
 dofile(root .. "/core/minimap/sweep.lua")
-dofile(root .. "/core/minimap/presenceScan.lua")
--- CORE=1: the new core (coreModel, coreSearch, coreRound) instead of the
--- old presence path.
-local CORE = os.getenv("CORE") == "1"
-if CORE then
-    dofile(root .. "/core/minimap/coreModel.lua")
-    dofile(root .. "/core/minimap/coreSearch.lua")
-    dofile(root .. "/core/minimap/coreRound.lua")
-    -- SIM_SIZES=0.2,0.4,0.8,1.6,4: the descent's sizes to try.
-    if os.getenv("SIM_SIZES") ~= nil then
-        local sizes = {}
-        for v in os.getenv("SIM_SIZES"):gmatch("[^,]+") do
-            sizes[#sizes + 1] = tonumber(v)
-        end
-        Scan.Core.Model.SIZES = sizes
+dofile(root .. "/core/minimap/coreModel.lua")
+dofile(root .. "/core/minimap/coreSearch.lua")
+dofile(root .. "/core/minimap/coreRound.lua")
+-- SIM_SIZES=0.2,0.4,0.8,1.6,4: the descent's sizes to try.
+if os.getenv("SIM_SIZES") ~= nil then
+    local sizes = {}
+    for v in os.getenv("SIM_SIZES"):gmatch("[^,]+") do
+        sizes[#sizes + 1] = tonumber(v)
     end
+    Scan.Core.Model.SIZES = sizes
 end
 local function scanBody(task)
-    if CORE then
-        return M:coreScanBody(task, player.x, player.y, 1, 1, VIEW)
-    end
-    return M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+    return M:coreScanBody(task, player.x, player.y, 1, 1, VIEW)
 end
 local function walkRound(task, state)
-    if CORE then
-        return M:coreWalk(task, state, 500, 400)
-    end
-    return M:presenceWalk(task, state, 500, 400)
+    return M:coreWalk(task, state, 500, 400)
 end
 local Engine = Scan.engine
 
@@ -484,7 +472,7 @@ if mode == "scan" then
     end
     print("  MISSED: " .. (#missed > 0 and table.concat(missed, "; ") or "none"))
   end
-  -- PROBE=1 (CORE=1): /wv mscan probe after the scans, its lines printed.
+  -- PROBE=1: /wv mscan probe after the scans, its lines printed.
   if os.getenv("PROBE") == "1" then
     -- The player tracks mailboxes, as in the game walks.
     active[indexOf.Mailbox] = true

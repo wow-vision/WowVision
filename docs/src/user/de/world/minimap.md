@@ -53,7 +53,7 @@ Geht innerhalb des Scans etwas schief, hörst du "Minikarten-Scan fehlgeschlagen
 
 ### Wohin die Ergebnisse gehen
 
-Scan-Ergebnisse werden nicht einzeln gesprochen. Sie gehen in den [Scanner](scanner.md) (F9) und bleiben dort, bis du dich ausloggst oder `/reload` tippst. Jeder Eintrag heißt nach seiner Art und hat eine Position auf wenige Yards genau. In welcher Kategorie ein Eintrag landet:
+Scan-Ergebnisse werden nicht einzeln gesprochen. Sie gehen in den [Scanner](scanner.md) (F9) und bleiben dort, bis du dich ausloggst oder `/reload` tippst. Jeder Eintrag heißt nach seiner Art und hat eine Position auf wenige Yards genau. Unsortierte Punkte und Sammelpunkte spricht die Liste stattdessen mit ihrem Namen aus dem Spiel, etwa dem eigenen Namen des Questgebers. In welcher Kategorie ein Eintrag landet:
 
 | Art | Wo du sie im Scanner findest |
 |-----|------------------------------|
@@ -64,7 +64,7 @@ Scan-Ergebnisse werden nicht einzeln gesprochen. Sie gehen in den [Scanner](scan
 
 Jeder so gefundene Eintrag ist in der Liste als gesehen markiert und als drinnen, wenn er aus einem Gebäude heraus gefunden wurde. Hat deine Quest-Datenbank (siehe [Quests](quests.md)) einen NPC oder Briefkasten derselben Art im Umkreis von 15 Yards, wird der Datenbankeintrag angezeigt, als gesehen markiert, und der Eintrag des Scanners weggelassen.
 
-Arten, die sich nicht bewegen (Briefkästen und Stadt-NPCs), bleiben für die Sitzung auf der Liste, auch wenn ein späterer Scan aus großer Entfernung sie nicht hört; ein Scan in ihrer Nähe, der sie zweimal hintereinander verfehlt, entfernt sie. Questgeber, Sammelpunkte und unsortierte Punkte entfernt schon der erste Scan in der Nähe, der sie nicht findet.
+Arten, die sich nicht bewegen (Briefkästen und Stadt-NPCs), bleiben für die Sitzung auf der Liste, auch wenn die Minikarte sie nicht mehr zeigt: Von manchen Stellen aus verbirgt sie einen Briefkasten schon in 30 bis 50 Yards (eine andere Ebene der Stadt, ein Dach). Questgeber, Sammelpunkte und unsortierte Punkte entfernt der erste Scan in der Nähe, der sie nicht findet, oder drei Laufprüfungen hintereinander, die sie verfehlen (im kleinen Maßstab einer Stadt entfernt die Laufprüfung nichts).
 
 ### Questgeber
 
@@ -155,6 +155,7 @@ Du brauchst diese nur für Fehlerberichte.
 | `/wv mscan log` | Zeigt, wie der letzte Scan verlaufen ist, und das Protokoll der Laufansagen. Das Protokoll wird nach `/reload` auch in der Datei der gespeicherten Variablen gesichert. |
 | `/wv mscan walk` | Zeigt, was die Laufprüfung gerade im Gedächtnis hat. |
 | `/wv mscan raw` | Macht eine unverarbeitete Messung der Minikarte zur Fehlersuche, für den Tag, an dem das Spiel die Benennung der Punkte ändert. Nach /reload steht das Ergebnis in der Datei `WTF\Account\<Account>\SavedVariables\WowVision.lua` (WowVisionDump, minimapRaw), die du einschicken kannst, statt das Fenster zu kopieren. |
+| `/wv mscan probe` | Misst den nächsten platzierten Punkt einer Art, die du aufspürst, mindestens 8 Yards entfernt: wie breit er bei mehreren Größen der Minikarte antwortet, nur mit seiner Art an und mit allen Arten an. Das Ergebnis öffnet sich in einem Fenster und wird als WowVisionDump, minimapProbe gespeichert. Jede Frage des Scans und der Laufprüfung wird außerdem gespeichert, als WowVisionDump, minimapTrace, damit sich ein Problem des Scanners hinterher untersuchen lässt. |
 | `/wv mscan sku` | Misst die Wege des Scanners, die Minikarte zu lesen, an der Stelle, an der du stehst (dauert etwa eine halbe Minute; bleib stehen): die Reichweite, eine Lesung der verkleinerten Minikarte und die Suche des Scans und der Laufprüfung, jede verglichen mit einer langsamen in voller Größe. Das Ergebnis öffnet sich in einem Fenster und wird als WowVisionDump, minimapSku gespeichert. |
 
 ## Verwandte Seiten

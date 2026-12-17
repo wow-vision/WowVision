@@ -51,7 +51,7 @@ If something goes wrong inside the scan, you hear "Minimap scan failed".
 
 ### Where the results go
 
-Scan results are not spoken one by one. They go into the [Scanner](scanner.md) (F9) and stay there until you log out or `/reload`. Each entry is named by its kind and has a position to within a few yards. Which category an entry lands in:
+Scan results are not spoken one by one. They go into the [Scanner](scanner.md) (F9) and stay there until you log out or `/reload`. Each entry is named by its kind and has a position to within a few yards. Unsorted dots and gathering nodes are spoken in the list by their game name instead, for example the quest giver's own name. Which category an entry lands in:
 
 | Kind | Where you find it in the Scanner |
 |------|----------------------------------|
@@ -62,7 +62,7 @@ Scan results are not spoken one by one. They go into the [Scanner](scanner.md) (
 
 Every entry found this way is marked seen in the list, and indoors if it was found from inside a building. If your quest database (see [Quests](quests.md)) has an NPC or mailbox of the same kind within 15 yards, the database entry is shown, marked seen, and the scanner's entry is left out.
 
-Kinds that do not move (mailboxes and town NPCs) stay on the list for the session even when a later scan from far away does not hear them; a scan near them that misses them twice in a row drops them. Quest givers, gathering nodes and Unsorted dots are dropped by the first scan nearby that does not find them.
+Kinds that do not move (mailboxes and town NPCs) stay on the list for the session, even when the minimap stops showing them: from some spots it hides a mailbox only 30 to 50 yards away (another level of a town, a roof). Quest givers, gathering nodes and Unsorted dots are dropped by the first scan nearby that does not find them, or by three walking checks in a row that miss them (in a city's small scale the walking check drops nothing).
 
 ### Quest givers
 
@@ -153,6 +153,7 @@ You only need these for bug reports.
 | `/wv mscan log` | Shows how the last scan went and the log of the walking announcements. The log is also saved in the saved variables file after `/reload`. |
 | `/wv mscan walk` | Shows what the walking check currently remembers. |
 | `/wv mscan raw` | Takes one unprocessed reading of the minimap for debugging, for the day the game changes the way dots are named. After /reload the result is in the file `WTF\Account\<account>\SavedVariables\WowVision.lua` (WowVisionDump, minimapRaw), which you can send instead of copying the window. |
+| `/wv mscan probe` | Measures the nearest placed dot of a kind you track at least 8 yards away: how wide it answers at several minimap sizes, with only its kind switched on and with every kind on. The result opens in a window and is saved as WowVisionDump, minimapProbe. Every question of the scan and the walking check is also saved, as WowVisionDump, minimapTrace, so a scanner problem can be looked into afterwards. |
 | `/wv mscan sku` | Measures the scanner's ways of reading the minimap on the spot where you stand (takes about half a minute; stand still): the view radius, one read of the shrunk minimap, and the scan's and the walking check's searches, each compared with a slow full-size one. The result opens in a window and is saved as WowVisionDump, minimapSku. |
 
 ## Related pages

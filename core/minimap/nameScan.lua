@@ -96,7 +96,7 @@ function module:nameScanBody(task, px, py, continent, mapId, viewRadius)
         -- Nothing was in range with the player's own tracking, and the
         -- first dot the passes met was secret.
         Engine.restoreTracking(state)
-        return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
+        return self:coreScanBody(task, px, py, continent, mapId, viewRadius)
     end
     local classified, places = Scan.splitCategory(sorted, "poi")
     -- Indoors (the game's, or the minimap's indoor scale, see

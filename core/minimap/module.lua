@@ -19,11 +19,10 @@ local settings = module:hasSettings()
 --     when that showed anything; names still to place are swept on a
 --     half-size minimap every 16 units, each dot's edges found by halving.
 --   - Presence path (names secret: Forever since 70938, Retail 12.1.7;
---     the map of it at the top of presenceScan.lua): every filter off,
---     then every kind at once; the list's known dots asked at their
---     place, a coarse search where else the minimap shows something, a
---     sweep only there, each place's kind found by halving the kinds
---     switched on; the game's own (secret) name is spoken, never
+--     coreModel.lua, coreSearch.lua, coreRound.lua): the known dots asked
+--     at their place, one descent over the minimap with every kind on,
+--     each place found placed by its edges, its kind by halving the
+--     kinds switched on; the game's own (secret) name is spoken, never
 --     compared.
 -- - The walking check (a setting), while moving and standing still until
 --   a minute passed without a change (STANDING_IDLE):
@@ -31,18 +30,17 @@ local settings = module:hasSettings()
 --     player's own tracking; a name that comes into range is announced
 --     once, with its kind when a scan sorted it, and gets a place while
 --     walking on, only to tell dots of one name apart (Scan.Walk).
---   - Presence path: a round over the player's own tracking every couple
---     of seconds, built the same way as the scan (known dots asked at
---     their place, a sweep only round what else is heard), dots known by
---     place for the session (Scan.Presence.Memory); a dot new to the
---     lists is spoken by its game name and kind.
+--   - Presence path: the scan's own round over the player's own tracking
+--     every couple of seconds, dots known by place for the session (one
+--     world store, Scan.Core.World); a dot new to the lists is spoken by
+--     its game name and kind.
 --
 -- Until the presence path the scanner was switched off on Forever
 -- (module.BLOCKED, 2026-11-13): the names went secret and the name path
 -- found nothing. The presence path needs no readable name, so the switch
 -- is gone; parity holds because a point only answers what the minimap
 -- draws there now, a kind is what its icon shows, and the game's name is
--- only spoken (see presence.lua).
+-- only spoken (see presence.lua and coreModel.lua).
 --
 -- Entries live for the session. Quest givers go to the quest system's
 -- seen givers (Quests > Nearby, NPCs > Quest Givers), other NPCs to the
@@ -407,10 +405,7 @@ function module:scanBody(task)
         Engine.readFirst(6)
     end
     if Scan.namesSecret then
-        if self:coreOn() then
-            return self:coreScanBody(task, px, py, continent, mapId, viewRadius)
-        end
-        return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
+        return self:coreScanBody(task, px, py, continent, mapId, viewRadius)
     end
 
     return self:nameScanBody(task, px, py, continent, mapId, viewRadius)
@@ -459,9 +454,6 @@ function module:scan()
     -- still going, so a long one is not taken for a hang.
     task.noticeAt = task.stats.started + 10
     task.check = function()
-        if task.stopped then
-            return task.stopped
-        end
         if GetTime() >= task.noticeAt then
             task.noticeAt = task.noticeAt + 10
             speak(L["Scanning minimap"])
@@ -473,7 +465,9 @@ function module:scan()
         task.stats.seconds = GetTime() - task.stats.started
         task.stats.outcome = ok and "done" or tostring(reason or "error")
         self.lastStats = task.stats
-        logNote(string.format("scan finished after %.1f s: %s", task.stats.seconds, task.stats.outcome))
+        -- With its cost to the game: the frame times tell how many
+        -- questions a second the scan could ask.
+        logNote(string.format("scan finished after %.1f s: %s; %s", task.stats.seconds, task.stats.outcome, Engine.perfText(task.perf)))
         -- Give the filters a second, then check they came back; no
         -- walking round starts before that. A round reads the tracking it
         -- finds as the player's own and puts it back so when it ends:
@@ -539,19 +533,12 @@ function module:walkCheck(standing)
             return
         end
         if Scan.namesSecret then
-            if module:coreOn() then
-                module:coreWalk(task, state, x, y)
-            else
-                module:presenceWalk(task, state, x, y)
-            end
+            module:coreWalk(task, state, x, y)
             return
         end
         module:nameWalk(task, state, x, y, dots)
     end
     task.check = function()
-        if task.stopped then
-            return task.stopped
-        end
         if InCombatLockdown() then
             return "combat"
         end
@@ -590,9 +577,8 @@ end
 
 local nextWalk = 0
 -- Standing still, the rounds go on (the same round as walking, with the
--- standing extras: rough places placed again, merged patches looked at
--- closer) until this many seconds passed without a change; moving or a
--- change starts them again. Until 2026-12-17 a stop got one round, and
+-- standing extras: rough places placed again) until this many seconds
+-- passed without a change; moving or a change starts them again. Until 2026-12-17 a stop got one round, and
 -- only with a rough place in view: standing a while at a crossing or
 -- a vendor heard nothing new around it.
 local STANDING_IDLE = 60
@@ -692,7 +678,6 @@ local COMMANDS = {
         module.store:clear()
         module.places = {}
         module.walk = Scan.Walk.new()
-        module:resetPresence()
         module.coreWorld:clear()
         module.coreEmpty:clear()
         logNote("cleared: seen entries and walking memory")
@@ -702,13 +687,7 @@ local COMMANDS = {
         WowVision.testing.showResults(module:logText())
     end,
     walk = function()
-        WowVision.testing.showResults(module:coreOn() and module:coreText() or module:walkText())
-    end,
-    -- Trial switch between the old presence path and the new core.
-    core = function()
-        local on = not module:coreOn()
-        module:setCore(on)
-        speak(on and "New scanner core on, lists cleared" or "Old scanner core on, lists cleared")
+        WowVision.testing.showResults(Scan.namesSecret and module:coreText() or module:walkText())
     end,
     probe = function()
         module:coreProbe()
@@ -721,7 +700,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one), 'core' switches between the old and the new scanner core (trial), 'probe' measures the nearest exactly placed dot at least 8 yards away at minimap sizes 1 to 16",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one), 'probe' measures the nearest exactly placed dot at least 8 yards away at minimap sizes 1 to 16",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil

@@ -1,12 +1,13 @@
 local Scan = WowVision.minimapScan
 local Engine = Scan.engine
 local module = WowVision.base.minimap
-local logNote = module._logNote
 
 -- The minimap scanner's sweep: every cell of the minimap asked in one
 -- pass (Engine.pointReader), each dot's edges found by halving, merged
 -- patches split; the scan's on a half-size minimap, the walking check's
--- with each question corrected for the player's walk. Both paths use it.
+-- with each question corrected for the player's walk. The name path's
+-- (dot names readable); where they are secret the search by presence
+-- (coreSearch.lua) places the dots.
 
 -- The sweep (Engine.pointReader): every cell of the minimap asked in one
 -- pass, then each dot's edges found by halving. Returns name -> list of
@@ -26,105 +27,12 @@ local logNote = module._logNote
 -- questions 14.0 s; half size 340 questions 5.7 s, 12 dots within 2.3
 -- yards of full size (mean 1.3), the 13th an arrow at the rim; third
 -- size 4.4 s, up to 4 yards off.
--- opts: { scale, step, halvings, reader?, refine?, cellFilter?, ignore? }
--- (ignore: offsets of dots that show in every pass); all offsets in full-size
--- units. reader: a function () -> ask(ox, oy), instead of the plain
+-- opts: { scale, step, halvings, reader?, cellFilter? }; all offsets in
+-- full-size units. reader: a function () -> ask(ox, oy), instead of the plain
 -- Engine.pointReader (the walking check corrects for walking).
 local SWEEP = { scale = 0.5, step = 16, halvings = 3 }
-local refineMerged
-
--- Secret dots cannot be counted, so a patch clearly larger than one dot
--- is looked at closer: the dots keep their size when the minimap grows,
--- so on a larger minimap each answers over fewer full-size units and two
--- that touched stand apart. The look is a descent (Presence.descend) over
--- the patch and a cell beyond: squares asked on the full-size minimap,
--- then only the quarters of those that heard on the double-size one, and
--- their quarters again there (squares of about 3 units). Each group of
--- touching squares that heard is one dot, placed at their middle; dots
--- more than about 9 units apart come out apart.
--- Until 2026-12-15 the look asked every 4 units over the patch at double
--- size: about 300 questions (5 s) a look, and a larger patch was not
--- looked at but split by its size (2026-12-14: a scan ran 30 s; a coarser
--- step made 6 dots of one repairer). The descent asks a few dozen.
--- Only squares that can hold a dot of the patch are asked: within a
--- heard cell's reach (HEAR_MAX at the sweep's scale) plus half a square's
--- diagonal. Over the patch's whole box, and at most 60, a patch by the
--- player holding an auctioneer, a repairer and four dots to ignore (80
--- squares) was split by its size instead, and the spots near the dots to
--- ignore dropped with them: both real dots lost (2026-12-15 21:27 Booty
--- Bay, simulated the same).
-local REFINE = { scales = { 1, 2, 2 }, maxCells = 120 }
--- Full-size units within which a dot answers (Scan.Presence.HEAR_MAX, the
--- largest measured); a patch this far over scale from a dot to ignore is
--- that dot.
-local IGNORE_REACH = 13
-
--- Inside a running scan or standing walking round: offsets (full-size
--- units) of the dots one merged patch holds, or {} when the closer look
--- found none. readerAt(scale) (optional): the task's reader at a scale;
--- by default the scan's (task.state), which a walking round lacks
--- (2026-12-17 Stormwind: a standing round's closer look broke on it).
-function refineMerged(task, comp, sweepStep, sweepScale, readerAt)
-    local Presence = Scan.Presence
-    local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
-    local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
-    local scales = REFINE.scales
-    local size = Presence.HEAR_MIN / scales[1] * 1.38
-    local reach = Presence.HEAR_MAX / sweepScale + size * 0.71
-    local heardAt = {}
-    for _, c in ipairs(comp.cells) do
-        tinsert(heardAt, { x = c.ix * sweepStep, y = c.iy * sweepStep })
-    end
-    local cells = {}
-    for y = y0, y1 + size / 2, size do
-        for x = x0, x1 + size / 2, size do
-            if Presence.nearAnyOffset(x, y, heardAt, reach) then
-                tinsert(cells, { x = x, y = y, size = size })
-            end
-        end
-    end
-    if #cells > REFINE.maxCells then
-        logNote("closer look skipped: patch too large")
-        return {}
-    end
-    local function ask(_, scale, x, y)
-        task.stats.questions = task.stats.questions + 1
-        local read = readerAt ~= nil and readerAt(scale) or Engine.reader(task.state, task.cursorX, task.cursorY, scale)
-        for _, dot in ipairs(read(x, y)) do
-            if dot.name == Scan.PRESENT then
-                return true
-            end
-        end
-        return false
-    end
-    local heard, asked = Presence.descend(nil, nil, ask, { scales = scales, cells = cells })
-    -- The last level's squares on a grid of their size, grouped.
-    local last = size / 2 ^ (#scales - 1)
-    local baseX, baseY = x0 - size / 2 + last / 2, y0 - size / 2 + last / 2
-    local hits = {}
-    for _, s in ipairs(heard) do
-        local ix, iy = math.floor((s.x - baseX) / last + 0.5), math.floor((s.y - baseY) / last + 0.5)
-        hits[Scan.cellKey(ix, iy)] = { ix = ix, iy = iy, n = 1 }
-    end
-    local spots = {}
-    for _, c in ipairs(Scan.components(hits)) do
-        local sx, sy = 0, 0
-        for _, cell in ipairs(c.cells) do
-            sx, sy = sx + cell.ix, sy + cell.iy
-        end
-        tinsert(spots, { baseX + sx / #c.cells * last, baseY + sy / #c.cells * last })
-    end
-    task.stats.refined = (task.stats.refined or 0) + 1
-    -- Where (units from the player), to tell two dots from one cut by
-    -- the player's arrow in a log.
-    local at = {}
-    for _, s in ipairs(spots) do
-        tinsert(at, string.format("%.0f %.0f", s[1], s[2]))
-    end
-    logNote(string.format("closer look at a merged patch: %d questions, %d dots%s", asked, #spots,
-        #at > 0 and (" at " .. table.concat(at, "; ")) or ""))
-    return spots
-end
+-- Full-size units within which the smallest dot answers.
+local HEAR_MIN = Scan.Presence.HEAR_MIN
 
 local function sweepPositions(task, work, radius, opts)
     opts = opts or SWEEP
@@ -157,7 +65,7 @@ local function sweepPositions(task, work, radius, opts)
     -- how far. The margin was a whole reach and more (10 / scale): a
     -- quarter of every sweep's questions lay outside the minimap.
     local hits, any = {}, false
-    for _, cell in ipairs(Scan.sweepCells(radius + Scan.Presence.HEAR_MIN / 2 / opts.scale, SWEEP_STEP)) do
+    for _, cell in ipairs(Scan.sweepCells(radius + HEAR_MIN / 2 / opts.scale, SWEEP_STEP)) do
         local x, y = cell[1] * SWEEP_STEP, cell[2] * SWEEP_STEP
         local wanted = opts.cellFilter == nil or opts.cellFilter(x, y)
         if wanted then
@@ -193,29 +101,6 @@ local function sweepPositions(task, work, radius, opts)
         components[name] = Scan.components(byName)
         for _, comp in ipairs(components[name]) do
             tinsert(all, comp)
-        end
-    end
-    -- Dots that show whatever tracking is on (the every-filter-off pass)
-    -- answer in every kind's sweep: a patch that is only such a dot is left
-    -- out. One that answers further out than that dot could holds another
-    -- dot as well: it is split like any merged patch, and the spot at the
-    -- dot to ignore dropped (comp.ignored).
-    local ignoreReach = IGNORE_REACH / opts.scale
-    if opts.ignore ~= nil and #opts.ignore > 0 then
-        all = {}
-        for name, list in pairs(components) do
-            local kept = {}
-            for _, comp in ipairs(list) do
-                local inside, more = Scan.Presence.ignoredIn(comp, SWEEP_STEP, opts.ignore, ignoreReach)
-                if #inside > 0 and not more then
-                    stats.ignored = (stats.ignored or 0) + 1
-                else
-                    comp.ignored = #inside > 0 and inside or nil
-                    tinsert(kept, comp)
-                    tinsert(all, comp)
-                end
-            end
-            components[name] = kept
         end
     end
     local singleSize = Scan.singleSize(all)
@@ -265,33 +150,16 @@ local function sweepPositions(task, work, radius, opts)
         return { left = left, right = right, bottom = bottom, top = top }
     end
 
-    local found, measured, halves, toRefine = {}, {}, {}, {}
+    local found, measured, halves = {}, {}, {}
     for name, list in pairs(components) do
         found[name] = {}
-        local ks
-        if name == Scan.PRESENT then
-            -- No read counts secret dots: one per patch unless clearly larger
-            -- or holding a dot to ignore besides.
-            ks = {}
-            for index, comp in ipairs(list) do
-                ks[index] = Scan.Presence.dotsInPatch(comp, opts.scale, SWEEP_STEP)
-                if comp.ignored ~= nil then
-                    ks[index] = math.max(ks[index], #comp.ignored + 1)
-                end
-            end
-        else
-            ks = Scan.dotsByCount(list, counts[name], singleSize)
-        end
+        local ks = Scan.dotsByCount(list, counts[name], singleSize)
         for index, comp in ipairs(list) do
             local grey = false
             for _, c in ipairs(comp.cells) do
                 grey = grey or c.grey == true
             end
             local k = ks[index]
-            -- One dot by its size, but as long as two touching dots: looked
-            -- at closer too (Presence.mayBeTwo).
-            local maybeTwo = k == 1 and opts.refine and name == Scan.PRESENT
-                and Scan.Presence.mayBeTwo(comp, opts.scale, SWEEP_STEP)
             local e = k == 1 and edges(name, comp) or nil
             if e ~= nil then
                 tinsert(halves, (e.right - e.left) / 2)
@@ -299,16 +167,6 @@ local function sweepPositions(task, work, radius, opts)
                 local spot = { otherLevel = grey }
                 tinsert(found[name], spot)
                 tinsert(measured, { spot = spot, e = e })
-                if maybeTwo then
-                    -- Placed by its edges (a lone dot to a unit or two,
-                    -- closer than the closer look); replaced only when the
-                    -- closer look hears two dots.
-                    stats.maybeTwo = (stats.maybeTwo or 0) + 1
-                    tinsert(toRefine, { name = name, comp = comp, k = 1, grey = grey, single = spot })
-                end
-            elseif maybeTwo then
-                stats.maybeTwo = (stats.maybeTwo or 0) + 1
-                tinsert(toRefine, { name = name, comp = comp, k = 1, grey = grey })
             elseif k == 1 then
                 -- The edges did not behave: the middle of the patch.
                 tinsert(found[name], {
@@ -316,14 +174,8 @@ local function sweepPositions(task, work, radius, opts)
                     (comp.minY + comp.maxY) / 2 * SWEEP_STEP,
                     otherLevel = grey,
                 })
-            elseif k > 1 and opts.refine and name == Scan.PRESENT then
-                -- Looked at closer once every other question is asked.
-                tinsert(toRefine, { name = name, comp = comp, k = k, grey = grey })
             elseif k > 1 then
                 local spots = Scan.splitComponent(comp, k, SWEEP_STEP)
-                if comp.ignored ~= nil then
-                    spots = Scan.Presence.withoutIgnored(spots, comp.ignored, ignoreReach + SWEEP_STEP)
-                end
                 k = #spots
                 stats.merged = stats.merged + k
                 for _, centre in ipairs(spots) do
@@ -340,45 +192,6 @@ local function sweepPositions(task, work, radius, opts)
     for _, m in ipairs(measured) do
         m.spot[1] = Scan.edgeCentre(m.e.left, m.e.right, half)
         m.spot[2] = Scan.edgeCentre(m.e.bottom, m.e.top, half)
-    end
-    local dropped = {}
-    for _, r in ipairs(toRefine) do
-        local spots = refineMerged(task, r.comp, SWEEP_STEP, opts.scale, opts.readerAt)
-        -- Placed by its edges already (r.single): kept as placed unless the
-        -- closer look heard two dots.
-        if r.single ~= nil and #spots >= 2 then
-            dropped[r.single] = true
-        end
-        if r.single == nil or #spots >= 2 then
-            if #spots > 0 and r.comp.ignored ~= nil then
-                -- The closer look places each dot to a few units.
-                spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)
-            elseif #spots == 0 and r.k == 1 then
-                -- Nothing heard closer: one dot at the middle of the patch.
-                spots = { { (r.comp.minX + r.comp.maxX) / 2 * SWEEP_STEP, (r.comp.minY + r.comp.maxY) / 2 * SWEEP_STEP } }
-            elseif #spots == 0 then
-                spots = Scan.splitComponent(r.comp, r.k, SWEEP_STEP)
-                if r.comp.ignored ~= nil then
-                    spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, ignoreReach + SWEEP_STEP)
-                end
-            end
-            stats.merged = stats.merged + #spots
-            stats.dots = stats.dots - r.k + #spots
-            for _, spot in ipairs(spots) do
-                tinsert(found[r.name], { spot[1], spot[2], otherLevel = r.grey })
-            end
-        end
-    end
-    if next(dropped) ~= nil then
-        for name, list in pairs(found) do
-            local kept = {}
-            for _, spot in ipairs(list) do
-                if not dropped[spot] then
-                    tinsert(kept, spot)
-                end
-            end
-            found[name] = kept
-        end
     end
     return found
 end
@@ -419,8 +232,7 @@ end
 -- Inside a running task: name -> list of { wx, wy } for the work items
 -- ({ name, count }), and the continent.
 -- sweep (optional): { scale, step, halvings, cellFilter? } instead of
--- SWEEP_WALK (the name path's walking sweep; the presence round always
--- passes its own).
+-- SWEEP_WALK.
 function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
     sweep = sweep or SWEEP_WALK
     local radius = state.width / 2
@@ -441,12 +253,6 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         step = sweep.step,
         halvings = sweep.halvings,
         cellFilter = sweep.cellFilter,
-        ignore = sweep.ignore,
-        refine = sweep.refine,
-        -- The closer look (refine: standing only, so no drift to follow).
-        readerAt = function(scale)
-            return Engine.reader(state, cursorX, cursorY, scale)
-        end,
         reader = function()
             local read = Engine.reader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)
@@ -484,10 +290,8 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
                 task.stats.pulledIn = (task.stats.pulledIn or 0) + 1
                 d = rim
             end
-            -- The match for the distance is the name path's (places 30 to 90
-            -- yards off); a presence place takes Presence.MATCH (until
-            -- 2026-12-17 this one reached the walking memory too).
-            tinsert(found[name], { wx = wx, wy = wy, match = name ~= Scan.PRESENT and Scan.matchFor(d) or nil })
+            -- The match for the distance (places 30 to 90 yards off).
+            tinsert(found[name], { wx = wx, wy = wy, match = Scan.matchFor(d) })
         end
     end
     return found, continent
@@ -496,6 +300,5 @@ end
 -- Shared with the scanner's other files (loaded after this one).
 module._SWEEP = SWEEP
 module._sweepPositions = sweepPositions
-module._REFINE = REFINE
 module._offsetNow = offsetNow
 module._SWEEP_WALK = SWEEP_WALK
