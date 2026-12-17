@@ -1,3 +1,8 @@
+### Summary
+A small release after 1.1.1. On WoW: Forever, if you use the Forever Fishing addon and WowVision went silent while you fished, this release fixes it: that addon's Focus Splash Sound setting mutes the volume speech can depend on, and WowVision now turns it off. Forever Fishing's settings window can also be read. In all versions, the game's confirmation boxes read everything they show, such as the cost of resetting your talents.
+
+The full manual is online, in English and German: [WowVision documentation](https://wow-vision.github.io/WowVision/).
+
 ### All Versions
 * Popups: the game's confirmation boxes now read every part they show, not only the question and the buttons. Each part is a stop of its own between the two, in the order the game shows them:
     * The amount of money under the text, for example the cost of resetting your talents, of a bank slot, or the charge on a letter sent cash on delivery. It reads as coins, "1 Gold".
