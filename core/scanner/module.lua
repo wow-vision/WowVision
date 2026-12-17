@@ -24,6 +24,10 @@ local settings = module:hasSettings()
 --   key        string, unique among siblings, stable across refreshes
 --              (an id, never a position in the list)
 --   label      string | function -> string (read each time it is spoken)
+--   spokenLabel string, may be secret: spoken in the list instead of the
+--              label (the game's own name where the addon may not read
+--              it); the label stays for everything else (the route
+--              window, the nearest entry's notice)
 --   nameDetail string | function -> spoken with the name, before the word
 --              for the kind of entry
 --   detail     string | function -> extra spoken part after the label

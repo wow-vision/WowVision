@@ -336,6 +336,8 @@ do
     harness.gameQuestEntry = function(questId)
         return harness.log[questId]
     end
+    -- the stand-in module, for tests that give it an NPC index
+    harness.module = questModule
     loadAddonFile("core/quests/scanner.lua")
     WowVision.quests._scannerLiveHarness = harness
     loadAddonFile("core/quests/scannerLiveTests.lua")
@@ -346,8 +348,13 @@ loadAddonFile("core/quests/tooltipTests.lua")
 loadAddonFile("core/quests/zones.lua")
 loadAddonFile("core/quests/zonesTests.lua")
 loadAddonFile("core/minimap/logic.lua")
+loadAddonFile("core/minimap/presence.lua")
 loadAddonFile("core/minimap/gatheringNames.lua")
 loadAddonFile("core/minimap/tests.lua")
+loadAddonFile("core/minimap/presenceTests.lua")
+loadAddonFile("core/minimap/coreModel.lua")
+loadAddonFile("core/minimap/coreSearch.lua")
+loadAddonFile("core/minimap/coreTests.lua")
 -- Name sources (camelot/nameSources): the walk and the dictionaries, then module.lua against a stand-in WowNav module
 -- whose setting is a real settings class, so turning it on reaches the module as in the game.
 do
@@ -3578,6 +3585,11 @@ local parseOnly = {
     "core/quests/seen.lua",
     "core/minimap/engine.lua",
     "core/minimap/module.lua",
+    "core/minimap/sweep.lua",
+    "core/minimap/nameScan.lua",
+    "core/minimap/coreRound.lua",
+    "core/minimap/seen.lua",
+    "core/minimap/diagnostics.lua",
     "core/minimap/scanner.lua",
     "core/minimap/tracking.lua",
     "retail/groupHealth/module.lua",

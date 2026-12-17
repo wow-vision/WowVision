@@ -12,13 +12,102 @@
 -- - At zoom 0 the view radius is 150 yards indoors and 233 outdoors (the
 --   game switches; read it live) across the 198 unit wide minimap; a
 --   dot's hit area is about 9 units around it (see the sweep below).
--- - Indoors the minimap shows only the building the player is in. From
+-- - Indoors the minimap's map shows only the building the player is in;
+--   dots outside it still show, greyed (Warcraft Wiki, Mini Map). From
 --   outside, dots inside a building (another level) read grey.
 -- - Quest givers show whatever tracking is switched on; every other kind
 --   of NPC belongs to one tracking type.
 
 local Scan = {}
 WowVision.minimapScan = Scan
+
+local function distanceSq(ax, ay, bx, by)
+    local dx, dy = ax - bx, ay - by
+    return dx * dx + dy * dy
+end
+Scan.distanceSq = distanceSq
+
+-- True when UnitPosition's values can be used: not secret (checked first:
+-- a secret is never compared, not even with nil) and there.
+function Scan.usablePosition(px, py, continent)
+    return not WowVision.isSecret(px) and not WowVision.isSecret(py) and not WowVision.isSecret(continent)
+        and type(px) ~= "nil" and type(py) ~= "nil"
+end
+
+function Scan.distance(ax, ay, bx, by)
+    return math.sqrt(distanceSq(ax, ay, bx, by))
+end
+
+-- ---- shared yards (the name path and the presence path) ----
+
+-- The minimap's outdoor view radius at zoom 0, when none is read.
+Scan.VIEW_RADIUS = 233
+
+-- True for a view radius of the minimap's small scale (150 yards at zoom
+-- 0): inside a building, and in much of a city outdoors.
+function Scan.isSmallScale(radius)
+    return radius < Scan.VIEW_RADIUS * 0.8
+end
+
+-- Yards: a found dot this close to a remembered one of its name (or kind)
+-- is that one. A far place is less sure: several dots of one name far out
+-- overlap on the walking check's smaller minimap and are split by count
+-- (walk 2026-11-10 03:21 Stormwind, third size then: one mailbox 100 to
+-- 230 yards out came out 30 to 90 yards apart in two sweeps; standing NPCs
+-- near by, 5 to 12). The match grows by MATCH_GROWTH of the place's
+-- distance from the player, up to MATCH_MAX (the mailboxes there stood 70
+-- yards apart and more).
+Scan.MATCH = 25
+Scan.MATCH_GROWTH = 0.25
+Scan.MATCH_MAX = 60
+
+-- Yards within which a found place is a remembered dot, for a place this
+-- far from the player.
+function Scan.matchFor(distance)
+    return math.min(Scan.MATCH + (distance or 0) * Scan.MATCH_GROWTH, Scan.MATCH_MAX)
+end
+
+-- ---- tracking types ----
+
+-- Tracking filter (Enum.MinimapTrackingFilter name) -> category. The keys
+-- are the quest system's NPC role keys where one exists.
+Scan.FILTER_CATEGORY = {
+    Auctioneer = "auctioneer",
+    Banker = "banker",
+    AccountBanker = "banker",
+    Battlemaster = "battlemaster",
+    TaxiNode = "flightMaster",
+    VenderFood = "vendor",
+    VendorAmmo = "vendor",
+    VendorReagent = "vendor",
+    VendorPoison = "vendor",
+    Innkeeper = "innkeeper",
+    Mailbox = "mailboxes",
+    TrainerClass = "classTrainers",
+    TrainerProfession = "trainer",
+    Repair = "repair",
+    Stablemaster = "stableMaster",
+    Barber = "other",
+    Transmogrifier = "other",
+    ItemUpgrade = "other",
+    -- Town and landmark markers ("Knotenpunkte" on the German client):
+    -- Goldshire, Stormwind. Kept as names only (module.places).
+    POI = "poi",
+}
+-- Filters that add quest givers: flagged, but still quest givers.
+Scan.QUEST_FILTER_FLAG = {
+    TrivialQuests = "trivial",
+    AccountCompletedQuests = "accountCompleted",
+}
+
+-- Tracking types (Engine.trackingTypes) -> filters, spells.
+function Scan.splitTracking(tracking)
+    local filters, spells = {}, {}
+    for _, t in ipairs(tracking) do
+        tinsert(t.isSpell and spells or filters, t)
+    end
+    return filters, spells
+end
 
 local function trim(text)
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -123,7 +212,7 @@ function Scan.parseMouseover(data, isSecret)
     end
     for _, line in ipairs(data.lines) do
         local text = line.leftText
-        if text ~= nil and not (isSecret ~= nil and isSecret(text)) then
+        if not (isSecret ~= nil and isSecret(text)) and text ~= nil then
             local detailLine = isWhite(line.leftColor) and not isGold(line.leftColor) and #dots > 0
             local carried = nil
             for part in tostring(text):gmatch("[^\n]+") do
@@ -167,7 +256,7 @@ function Scan.rawLines(data, isSecret)
     end
     for _, line in ipairs(data.lines) do
         local text, color = line.leftText, line.leftColor
-        if text ~= nil and isSecret ~= nil and isSecret(text) then
+        if isSecret ~= nil and isSecret(text) then
             tinsert(out, "(secret value)")
         elseif text ~= nil then
             local hex = "none"
@@ -261,6 +350,16 @@ function Scan.offsetToWorld(ox, oy, yardsPerUnit, facing)
     local north = (oy * math.cos(a) + ox * math.sin(a)) * yardsPerUnit
     local west = (oy * math.sin(a) - ox * math.cos(a)) * yardsPerUnit
     return north, west
+end
+
+-- "231 yd north-west": a world point seen from the player (for the log).
+local COMPASS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
+
+function Scan.fromPlayer(px, py, wx, wy)
+    local north, east = wx - px, -(wy - py)
+    local angle = math.deg(math.atan2(east, north)) % 360
+    local word = COMPASS[math.floor(angle / 45 + 0.5) % 8 + 1]
+    return string.format("%.0f yd %s", math.sqrt(north * north + east * east), word)
 end
 
 -- The other way: yards north and west of the player -> minimap offset.
@@ -675,25 +774,41 @@ function Store.new()
     return setmetatable({ entries = {}, nextId = 1 }, Store)
 end
 
-local function distanceSq(ax, ay, bx, by)
-    local dx, dy = ax - bx, ay - by
-    return dx * dx + dy * dy
-end
-
 -- Insert a dot, or move the entry of that name and category already
--- within matchRadius yards onto it. Returns the entry and whether it is new.
-function Store:upsert(dot, matchRadius)
+-- within matchRadius yards onto it (the nearest; taken: entry id -> true,
+-- entries another dot of the same scan or round holds already, never
+-- taken over). Returns the entry and whether it is new. Until 2026-12-17
+-- the first entry in reach was taken, held or not: Stormwind, a mailbox
+-- 18 yards from the one a round had just matched moved that entry onto
+-- itself, and the two mailboxes were one list entry.
+-- An entry found indoors and then outdoors or the other way shows both
+-- ways (seenBoth, kept from then on): 2026-12-15 Booty Bay, the quest
+-- givers and the banker showed from inside a building and from the
+-- street, and an indoor scan made them indoor dots the outdoor walking
+-- rounds no longer knew (swept again every round).
+function Store:upsert(dot, matchRadius, taken)
+    local best, bestD = nil, matchRadius * matchRadius
     for _, entry in ipairs(self.entries) do
         if entry.name == dot.name
             and entry.category == dot.category
             and entry.continent == dot.continent
-            and distanceSq(entry.wx, entry.wy, dot.wx, dot.wy) <= matchRadius * matchRadius
+            and not (taken ~= nil and taken[entry.id])
         then
-            for key, value in pairs(dot) do
-                entry[key] = value
+            local d = distanceSq(entry.wx, entry.wy, dot.wx, dot.wy)
+            if d <= bestD then
+                best, bestD = entry, d
             end
-            return entry, false
         end
+    end
+    if best ~= nil then
+        local entry = best
+        if dot.indoors ~= nil and (entry.indoors == true) ~= (dot.indoors == true) then
+            entry.seenBoth = true
+        end
+        for key, value in pairs(dot) do
+            entry[key] = value
+        end
+        return entry, false
     end
     local entry = {}
     for key, value in pairs(dot) do
@@ -703,6 +818,19 @@ function Store:upsert(dot, matchRadius)
     self.nextId = self.nextId + 1
     tinsert(self.entries, entry)
     return entry, true
+end
+
+-- A new entry with these fields, whatever lies near (the new core decides
+-- which dots are one itself, coreModel.lua); returns it.
+function Store:add(fields)
+    local entry = {}
+    for key, value in pairs(fields) do
+        entry[key] = value
+    end
+    entry.id = self.nextId
+    self.nextId = self.nextId + 1
+    tinsert(self.entries, entry)
+    return entry
 end
 
 -- Entries of one category (nil: every one) on the continent within
@@ -741,8 +869,10 @@ end
 
 -- Drop entries within radius whose name no sorting pass found any more
 -- (a herb picked, a quest taken). present: category -> name -> count.
--- indoorsOnly: the scan ran indoors, where the minimap shows only the
--- building the player is in, so only indoor entries can be judged.
+-- indoorsOnly: the scan ran indoors, so only indoor entries are judged.
+-- Dots outside do show indoors (Warcraft Wiki, Mini Map: greyed), but
+-- the 2026-11-10 walks lost dots outside while indoors (not explained):
+-- kept on the safe side.
 -- Returns the number dropped.
 function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
     local kept, dropped = {}, 0
@@ -759,6 +889,29 @@ function Store:dropMissing(present, wx, wy, continent, radius, indoorsOnly)
     end
     self.entries = kept
     return dropped
+end
+
+-- Forget the entry with this id (nil: nothing).
+function Store:remove(id)
+    if id == nil then
+        return
+    end
+    for i, entry in ipairs(self.entries) do
+        if entry.id == id then
+            table.remove(self.entries, i)
+            return
+        end
+    end
+end
+
+-- The entry with this id, or nil.
+function Store:byId(id)
+    for _, entry in ipairs(self.entries) do
+        if id ~= nil and entry.id == id then
+            return entry
+        end
+    end
+    return nil
 end
 
 function Store:byCategory(category)
@@ -835,8 +988,8 @@ end
 --   and as out of range once the player is MARGIN yards beyond the
 --   radius from it; between the two it may or may not show. So what is
 --   said again depends on the distance walked, not on what one read
---   shows: a flicker at the rim, a building (the minimap indoors shows
---   only the building, with a shorter range) and standing change nothing.
+--   shows: a flicker at the rim, a building (the minimap indoors has a
+--   shorter range) and standing change nothing.
 -- - A dot without a place (not found, locating stopped, or a name that
 --   stays in view past its range, such as a town's arrow) falls back to
 --   the name rule: it counts as gone after GONE_AFTER seconds of walking
@@ -858,27 +1011,9 @@ Scan.Walk = Walk
 Walk.GONE_AFTER = 30
 -- The most one gap between two reads adds to the clock.
 Walk.MAX_GAP = 1
--- Yards, see above; the outdoor view radius at zoom 0 when none is read.
+-- Yards, see above.
 Walk.MARGIN = 25
 Walk.INNER = 10
-Walk.RADIUS = 233
--- Yards: a found dot this close to a placed one of its name is that one.
-Walk.MATCH = 25
--- A far place is less sure: several dots of one name far out overlap on
--- the walking check's smaller minimap and are split by count (walk
--- 2026-11-10 03:21 Stormwind, third size then: one mailbox 100 to 230
--- yards out came out 30 to 90 yards apart in two sweeps; standing NPCs
--- near by, 5 to 12).
--- The match grows by this share of the place's distance from the player,
--- up to MATCH_MAX (the mailboxes there stood 70 yards apart and more).
-Walk.MATCH_GROWTH = 0.25
-Walk.MATCH_MAX = 60
-
--- Yards within which a found place is a remembered dot, for a place this
--- far from the player.
-function Walk.matchFor(distance)
-    return math.min(Walk.MATCH + (distance or 0) * Walk.MATCH_GROWTH, Walk.MATCH_MAX)
-end
 -- Yards between two reads that mean a hearthstone, portal or loading
 -- screen, not walking.
 Walk.JUMP = 60
@@ -944,7 +1079,7 @@ function Walk:update(read)
     end
     self.lastAt, self.lastIndoors = read.now, read.indoors
     self.lastPx, self.lastPy, self.lastContinent = read.px, read.py, read.continent
-    local radius = read.radius or Walk.RADIUS
+    local radius = read.radius or Scan.VIEW_RADIUS
     for _, name in ipairs(sortedKeys(read.counts, self.names)) do
         local rec = self.names[name]
         if rec == nil then
@@ -1040,8 +1175,8 @@ function Walk:update(read)
             -- one of the name coming into view (2026-11-10 Stormwind: a
             -- new mailbox counted as one back and was never said). Not
             -- when it went missing indoors, nor while indoors now: the
-            -- minimap shows only the building, the dots outside are
-            -- hidden, not gone.
+            -- indoor scale's shorter range hides dots outside, they are
+            -- not gone.
             if read.px ~= nil and not self.nameOnly[name] and not rec.hiddenIndoors and not read.indoors then
                 verify[name] = true
                 tinsert(locate, name)
@@ -1057,7 +1192,7 @@ end
 
 -- Where the dots of a name are, found by the sweep: positions { wx, wy,
 -- match? } of every dot of it in view. A placed dot takes the nearest
--- within the position's match (Walk.matchFor its distance; MATCH without
+-- within the position's match (Scan.matchFor its distance; MATCH without
 -- one; the dot may have walked); the rest go to unplaced dots, new ones
 -- first.
 -- Returns { placed = dots just placed, refreshed, extra (positions left
@@ -1082,7 +1217,7 @@ function Walk:placed(name, positions, continent, check)
         if dot.wx ~= nil and dot.continent == continent then
             for i, pos in ipairs(positions) do
                 local d = distanceSq(dot.wx, dot.wy, pos.wx, pos.wy)
-                local match = pos.match or Walk.MATCH
+                local match = pos.match or Scan.MATCH
                 if d <= match * match then
                     tinsert(pairs_, { dot = di, pos = i, d = d })
                 end
@@ -1127,7 +1262,7 @@ function Walk:placed(name, positions, continent, check)
         end
     end
     if check ~= nil and #positions > 0 then
-        local inside = (check.radius or Walk.RADIUS) - Walk.INNER
+        local inside = (check.radius or Scan.VIEW_RADIUS) - Walk.INNER
         local kept = {}
         for _, dot in ipairs(rec.dots) do
             local inView = dot.wx ~= nil
@@ -1255,6 +1390,38 @@ function Scan.pickName(dotName, candidates)
         end
     end
     return best.name
+end
+
+-- Where the dot names are secret, an entry carries only its kind
+-- ("Innkeeper"), so no title can be matched. On arrival the NPC the player
+-- stands at is the one: the soft interact target, else the one candidate
+-- within maxYards that is clearly closer than every other (range from
+-- LibRangeCheck). A candidate called like the entry's kind tells nothing.
+-- Returns the name, or nil and "none" / "ambiguous".
+function Scan.pickArrivalName(kindName, candidates, maxYards)
+    local close = {}
+    for _, candidate in ipairs(candidates or {}) do
+        if candidate.name ~= kindName then
+            if candidate.unit == "softinteract" then
+                return candidate.name
+            end
+            if candidate.maxRange ~= nil and candidate.maxRange <= maxYards then
+                tinsert(close, candidate)
+            end
+        end
+    end
+    if #close == 0 then
+        return nil, "none"
+    end
+    table.sort(close, function(a, b)
+        return a.maxRange < b.maxRange
+    end)
+    for i = 2, #close do
+        if (close[i].minRange or 0) < close[1].maxRange then
+            return nil, "ambiguous"
+        end
+    end
+    return close[1].name
 end
 
 return Scan

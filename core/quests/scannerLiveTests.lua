@@ -108,6 +108,104 @@ testRunner:addSuite("QuestScannerLive", {
             error(err, 0)
         end
     end,
+    ["an NPC the minimap knows by place merges with the database one of its kind nearby"] = function(t)
+        local function spawnAt(wx, wy)
+            local s = { mapId = 1, x = 0, y = 0, wx = wx, wy = wy, continent = 0 }
+            return s
+        end
+        local function dbTarget(id, name, wx, wy)
+            local s = spawnAt(wx, wy)
+            return { kind = "npc", id = id, name = name, spawns = { s }, nearest = s, distance = 10 }
+        end
+        local function seenTarget(id, name, wx, wy, byPlace)
+            local s = spawnAt(wx, wy)
+            return {
+                kind = "seen",
+                id = id,
+                name = name,
+                spawns = { s },
+                nearest = s,
+                distance = 20,
+                seen = true,
+                indoors = true,
+                byPlace = byPlace,
+            }
+        end
+        local bankers = { dbTarget(1, "Fizzle", 0, 0) }
+        local auctioneers = { dbTarget(2, "Gizzle", 8, 0) }
+        local seen = {
+            -- 10 yards from the banker: the same; 8 from the auctioneer
+            -- but another kind: compared only with bankers
+            banker = {
+                seenTarget(11, "Banker", 10, 0, true),
+                -- far from any banker: a banker the database lacks
+                seenTarget(12, "Banker", 200, 0, true),
+            },
+            auctioneer = {
+                -- a real name the database lacks right next to a database
+                -- auctioneer: neighbours by name stay apart
+                seenTarget(13, "Someone Else", 9, 0, false),
+            },
+        }
+        local m = harness.module
+        local saved = {
+            seen = WowVision.quests.seen,
+            hasNpcIndex = m.hasNpcIndex,
+            indexReady = m.indexReady,
+            npcsByRole = m.npcsByRole,
+            placeTargets = m.placeTargets,
+            townsfolk = m.townsfolk,
+            placeName = m.placeName,
+        }
+        WowVision.quests.seen = {
+            npcs = function(_, role)
+                return seen[role] or {}
+            end,
+        }
+        m.hasNpcIndex = function()
+            return true
+        end
+        m.indexReady = function()
+            return true
+        end
+        m.npcsByRole = function()
+            return { banker = bankers, auctioneer = auctioneers }
+        end
+        m.placeTargets = function()
+            return {}
+        end
+        m.townsfolk = function()
+            return {}
+        end
+        m.placeName = function()
+            return nil
+        end
+        local ok, err = pcall(function()
+            local byKey = {}
+            for _, category in ipairs(harness.providers.npcs.build({ radius = 500, maxEntries = 20 })) do
+                byKey[category.key] = category
+            end
+            local bankerNodes = byKey.banker.children()
+            t:assertEqual(#bankerNodes, 2)
+            t:assertEqual(bankerNodes[1].label, "Fizzle")
+            t:assertEqual(bankerNodes[1].detail, "seen, indoors")
+            t:assertEqual(bankerNodes[2].label, "Banker")
+            -- the database's own table is left as it was
+            t:assertNil(bankers[1].seen)
+            local auctioneerNodes = byKey.auctioneer.children()
+            t:assertEqual(#auctioneerNodes, 2)
+        end)
+        for key, value in pairs(saved) do
+            if key == "seen" then
+                WowVision.quests.seen = value
+            else
+                m[key] = value
+            end
+        end
+        if not ok then
+            error(err, 0)
+        end
+    end,
 })
 
 testRunner:addSuite("QuestNearestObjective", {

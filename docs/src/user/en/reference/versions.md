@@ -64,7 +64,7 @@ On Retail and WoW: Forever the game hides aura and cooldown data from addons in 
 | WowNav route planner | No | No | No | No | Yes |
 | Minimap scan (Ctrl+Shift+F) | No | No | No | Yes | Yes |
 
-Routes need map data: without it the navigation window has nothing to route along, though the scanner can still point you straight at things. The minimap scan works on Retail and WoW: Forever. The Classic clients lack a minimap function it needs, so on Classic Era, TBC and Mists the key answers "Minimap scanner not available on this client". See [Minimap](../world/minimap.md).
+Routes need map data: without it the navigation window has nothing to route along, though the scanner can still point you straight at things. The minimap scan works on Retail and WoW: Forever (tested on WoW: Forever; on both the game keeps minimap names secret, so it works by presence). The Classic clients lack a minimap function it needs, so on Classic Era, TBC and Mists the key answers "Minimap scanner not available on this client". See [Minimap](../world/minimap.md).
 
 ### Bags, bank, mail and social windows
 

@@ -1,10 +1,10 @@
 # Minimap
 
-Ein sehender Spieler sieht Questgeber, Händler, Kräuter und Erz als Punkte auf der Minikarte. WowVision kann das Bild der Minikarte nicht ansehen, aber es kann das Spiel fragen, wie jeder Punkt heißt. Genau das tut der Minikarten-Scanner (Minimap Scanner): Er findet die benannten Punkte um dich herum, sortiert sie nach Art, errechnet grob, wo jeder liegt, und führt sie im [Scanner](scanner.md) auf, damit du zu ihnen laufen kannst. Er kann auch neue Punkte ansagen, während du an ihnen vorbeigehst.
+Ein sehender Spieler sieht Questgeber, Händler, Kräuter und Erz als Punkte auf der Minikarte und kann mit der Maus über einen Punkt fahren, um seinen Namen zu lesen. WowVision kann das Bild der Minikarte nicht ansehen. Der Minikarten-Scanner (Minimap Scanner) fragt das Spiel Punkt für Punkt, ob die Minikarte dort etwas zeigt, und schaltet deine Aufspür-Arten gruppenweise ein, um zu erfahren, welcher Art jeder Punkt ist. Die gefundenen Punkte führt er im [Scanner](scanner.md) auf, damit du zu ihnen laufen kannst, und neue Punkte sagt er beim Laufen an.
 
-Derzeit nicht verfügbar: Eine Änderung von Blizzard hat die Minikarten-Abfragen unbrauchbar gemacht, auf denen der Scanner beruht; er ist deshalb vorerst abgeschaltet. Die Scan-Taste und `/wv mscan` antworten "Wegen Einschränkungen von Blizzard ist der Minikarten-Scanner nicht verfügbar.", und die Lauf-Ansagen laufen nicht. Der Rest dieser Seite beschreibt den Scanner so, wie er arbeitet, wenn das Spiel es zulässt.
+(WoW: Forever und Retail.) Seit WoW: Forever 1.60.1.70938 (November 2026; Retail 12.1.7 ebenso) hält das Spiel die Namen der Minikarten-Punkte vor Addons geheim. WowVision kann den Namen eines Punkts nicht mehr lesen und arbeitet deshalb nach Anwesenheit: Es erfährt, wo ein Punkt ist und welche Aufspür-Art ihn zeigt. Der Name aus dem Spiel wird dir trotzdem vorgesprochen (die Sprachausgabe des Spiels nimmt den geheimen Namen an), aber WowVision kann nicht nach ihm sortieren, vergleichen oder auflisten. Der Scanner ist auf WoW: Forever getestet; auf Retail sollte er genauso arbeiten, wurde dort aber noch nicht ausprobiert.
 
-(Retail und WoW: Forever.) Der Scanner braucht Minikarten-Funktionen, die nur die neueren Spielclients bieten. Die Classic-Clients haben sie nicht: In Classic Era, The Burning Crusade und Mists of Pandaria antwortet die Scan-Taste "Minikarten-Scanner auf diesem Client nicht verfügbar", und die Laufansagen starten nie.
+Den Classic-Clients fehlen die Minikarten-Funktionen, die der Scanner braucht: In Classic Era, The Burning Crusade und Mists of Pandaria antwortet die Scan-Taste "Minikarten-Scanner auf diesem Client nicht verfügbar", und die Laufansagen starten nie.
 
 Hinweis: Die Ansagen des Scanners kommen aus lokalisierten Texten und werden auf einem deutschen Client auf Deutsch gesprochen. Namen von Punkten und Aufspür-Fähigkeiten stammen vom Spiel selbst und erscheinen in der Sprache deines Clients.
 
@@ -12,26 +12,27 @@ Hinweis: Die Ansagen des Scanners kommen aus lokalisierten Texten und werden auf
 
 Die Minikarte zeigt nur, was dein Charakter gerade darauf sehen kann. Der Scanner liest genau das, was er findet, hängt also von deinem Aufspüren ab.
 
-- Questgeber. Jeder Punkt eines NPCs, der eine Quest anbietet oder annimmt. Der Scanner sagt dir auch, ob der Questgeber eine neue Quest anbietet oder eine abnimmt (siehe "Questgeber" unten).
-- Stadtbewohner, nach Aufspür-Art. Der Scanner schaltet jede deiner Aufspür-Arten der Minikarte kurz ein und merkt sich, welche neuen Namen erscheinen. So sortiert er die Namen in diese Arten: Auktionatoren, Bankiers, Kampfmeister, Flugmeister, Händler (Nahrungs-, Munitions-, Reagenzien- und Gifthändler), Gastwirte, Briefkästen, Klassenlehrer, Lehrer (Berufslehrer), Reparieren, Stallmeister und Andere NPCs (Barbiere, Transmogrifizierer, NPCs für Gegenstandsaufwertung). Du bekommst eine Art nur, wenn dein Charakter diese Aufspür-Art hat. Die meisten hat jeder Charakter.
-- Sammelpunkte. Kräuter, Erzadern und Schatztruhen, aber nur, solange die passende Aufspür-Fähigkeit eingeschaltet ist: Kräuter aufspüren (Find Herbs), Mineralien aufspüren (Find Minerals) oder Schätze aufspüren (Find Treasure). Siehe "Sammelpunkte" unten.
-- Interessante Orte. Die Städte und Wahrzeichen, die die Minikarte als Pfeile zeichnet, etwa Goldhain oder Sturmwind. Das sind nur Namen ohne Position, weil das Spiel diese Pfeile in einem festen Abstand in Richtung des Ortes zeichnet.
-- Anderes Aufspüren. Hast du eine andere Aufspür-Fähigkeit an, zum Beispiel Wildtiere aufspüren oder Humanoide aufspüren, lassen sich ihre Punkte nicht nach Namen sortieren. Sie werden als Unsortiert (Unsorted) in der Kategorie Sammeln des Scanners aufgeführt. Solange eine solche Aufspür-Fähigkeit an ist, kann der Scanner diese Punkte außerdem nicht von Questgebern unterscheiden, sodass Questgeber ohne spezielle Aufspür-Art ebenfalls in Unsortiert landen.
+- Stadtbewohner, nach Aufspür-Art. Der Scanner schaltet deine Aufspür-Arten der Minikarte gruppenweise an und aus und merkt sich, welche Punkte antworten. So sortiert er die Punkte in diese Arten: Auktionatoren, Bankiers, Kampfmeister, Flugmeister, Händler (Nahrungs-, Munitions-, Reagenzien- und Gifthändler), Gastwirte, Briefkästen, Klassenlehrer, Lehrer (Berufslehrer), Reparieren, Stallmeister und Andere NPCs (Barbiere, Transmogrifizierer, NPCs für Gegenstandsaufwertung). Du bekommst eine Art nur, wenn dein Charakter diese Aufspür-Art hat. Die meisten hat jeder Charakter.
+- Unsortiert (Unsorted). Manche Punkte zeigt die Minikarte, egal welches Aufspüren an ist: Questgeber und andere, etwa die Leylinien, die ein Skyborne-Charakter immer sieht. Keine Aufspür-Art sortiert sie, deshalb stehen sie unter Unsortiert. Ihr gesprochener Name aus dem Spiel sagt dir, was jeder ist.
+- Niedrigstufige Questgeber. Ist das Aufspüren "niedrigstufige Quests" des Spiels an, werden die Questgeber, die es hinzufügt, als Questgeber einsortiert und als niedrigstufig markiert.
+- Sammelpunkte. Solange eine Sammel-Fähigkeit wie Kräuter aufspüren (Find Herbs), Mineralien aufspüren (Find Minerals) oder Schätze aufspüren (Find Treasure) an ist, gilt jeder Punkt, der bei sonst ausgeschaltetem Aufspüren erscheint, als einer ihrer Punkte und wird unter dieser Fähigkeit aufgeführt. Der Scan schaltet diese Fähigkeiten nie selbst, weil das Einschalten einen Zauber wirkt. Mit einer anderen Aufspür-Fähigkeit, zum Beispiel Wildtiere aufspüren, werden ihre Punkte genauso unter dieser Fähigkeit aufgeführt.
 
-Der Scanner sieht Punkte bis zur Reichweite der Minikarte: etwa 233 Yards im Freien und 150 Yards drinnen. Drinnen zeigt die Minikarte nur das Gebäude, in dem du bist, ein Scan drinnen kennt also nur dieses Gebäude. Das Spiel schaltet die Minikarte nicht nur in Häusern auf ihre Innenansicht, sondern auch in manchen überdachten Straßen, zum Beispiel in Teilen von Sturmwind; WowVision bemerkt das und behandelt es als drinnen.
+Stadt- und Wegpfeile und Questgebiete werden nicht gescannt: Ihre Namen sind ebenfalls geheim, und ein Questgebiet deckt einen großen Teil der Minikarte ab und würde die Punkte darin verbergen.
 
-Namen, die Titel von Quests in deinem Questlog sind, werden weggelassen. Die Minikarte zeigt sie als Gebiet der Quest oder als Pfeil an ihrem Rand, der dorthin zeigt; diese Quests hat WowVision schon mit ihren echten Orten unter Quests, Laufend im [Scanner](scanner.md).
+Der Scanner sieht Punkte bis zur Reichweite der Minikarte: etwa 233 Yards im Freien und 150 Yards in der kleinen Innen-Skala der Minikarte. Ein Punkt ganz am Rand der Minikarte verrät nur seine Richtung, nicht seine Entfernung (die Minikarte heftet ferne Punkte an ihren Rand), deshalb zählt der Scan ihn als weit weg und führt ihn erst auf, wenn du näher bist. Welche Punkte erscheinen, hängt auch davon ab, ob du drinnen bist: Von der Straße aus zeigt die Minikarte keine NPCs in Gebäuden, aus einem Gebäude heraus die NPCs anderer Gebäude, aber nicht die Briefkästen der Straße. Einen Eintrag, der auf die andere Weise gefunden wurde, behält der Scanner und zählt ihn nicht als weg.
+
+Was er nicht kann: Zwei Punkte, die sich auf der Minikarte berühren, können als ein Ort herauskommen, und ein Punkt unter einem anderen Punkt oder auf einem anderen Stockwerk wird vielleicht nicht gefunden. Die Orte stimmen auf wenige Yards, genug, um mit dem Beacon der [Navigation](navigation.md) hinzulaufen.
 
 ## Scannen: Strg+Umschalt+F
 
 Drücke Strg+Umschalt+F (Minikarte scannen, Scan Minimap), um einmal zu scannen. Die Belegung lässt sich im Fenster für die Tastenbelegung ändern; siehe [Tastenbelegung](../basics/keybindings.md). Du kannst auch `/wv mscan` tippen.
 
-Du hörst "Scanne Minikarte" und das Ergebnis, nach ein bis zwei Sekunden, wenn nichts neu ist, und nach bis zu etwa sechs Sekunden, wenn viel Neues zu verorten ist. Zum Beispiel:
+Du hörst das Ergebnis nach einem Scan von wenigen Sekunden bis etwa einer halben Minute, je nachdem, wie viel um dich herum ist und wie viel davon neu ist; ein langer Scan sagt alle 10 Sekunden "Scanne Minikarte", damit du weißt, dass er noch läuft. Zum Beispiel:
 
-- "Scan fertig, 4 neu: 1 Interessante Orte, 1 Gastwirte, 2 Questgeber"
+- "Scan fertig, 4 neu: 1 Briefkästen, 1 Gastwirte, 2 Unsortiert"
 - "Nichts Neues in der Nähe"
 
-Das Ergebnis zählt nur Einträge, die seit dem letzten Scan neu sind. Sind Einträge, die auf deiner Liste standen, verschwunden (ein Kraut, das du gepflückt hast, eine Quest, die du angenommen hast), nennt das Ergebnis zusätzlich, wie viele weg sind, zum Beispiel "Scan fertig, 1 neu: 1 Kräuter aufspüren, 2 weg". Hast du drinnen gescannt, endet es mit "drinnen, nur dieses Gebäude".
+Das Ergebnis zählt nur Einträge, die seit dem letzten Scan neu sind. Sind Einträge auf deiner Liste nicht mehr da (ein Kraut, das jemand gepflückt hat), nennt das Ergebnis zusätzlich, wie viele weg sind, zum Beispiel "Scan fertig, 1 neu: 1 Kräuter aufspüren, 2 weg". Punkte am Rand der Minikarte werden als weit weg angehängt, zum Beispiel "weit weg: 2 Briefkästen". Hast du drinnen gescannt, endet es mit "drinnen, nur dieses Gebäude".
 
 ### Bevor du scannst
 
@@ -52,66 +53,54 @@ Geht innerhalb des Scans etwas schief, hörst du "Minikarten-Scan fehlgeschlagen
 
 ### Wohin die Ergebnisse gehen
 
-Scan-Ergebnisse werden nicht einzeln gesprochen. Sie gehen in den [Scanner](scanner.md) (F9) und bleiben dort, bis du dich ausloggst oder `/reload` tippst. Der Scan gibt jedem Eintrag eine Position auf wenige Yards genau. In welcher Kategorie ein Eintrag landet:
+Scan-Ergebnisse werden nicht einzeln gesprochen. Sie gehen in den [Scanner](scanner.md) (F9) und bleiben dort, bis du dich ausloggst oder `/reload` tippst. Jeder Eintrag heißt nach seiner Art und hat eine Position auf wenige Yards genau. Unsortierte Punkte und Sammelpunkte spricht die Liste stattdessen mit ihrem Namen aus dem Spiel, etwa dem eigenen Namen des Questgebers. In welcher Kategorie ein Eintrag landet:
 
 | Art | Wo du sie im Scanner findest |
 |-----|------------------------------|
-| Questgeber | Quests, In der Nähe; und NPCs, Questgeber |
+| Niedrigstufige Questgeber | Quests, In der Nähe; und NPCs, Questgeber |
 | Auktionatoren, Bankiers, Kampfmeister, Flugmeister, Händler, Gastwirte, Briefkästen, Klassenlehrer, Lehrer, Reparieren, Stallmeister, Andere NPCs | NPCs, unter dem Namen der Art |
-| Sammelpunkte und Unsortiert | Sammeln |
-| Interessante Orte | Interessante Orte |
+| Sammelpunkte und andere Aufspür-Fähigkeiten | Sammeln, unter der Fähigkeit |
+| Unsortiert | Unsortiert |
 
-Jeder so gefundene Eintrag ist in der Liste als gesehen markiert und als drinnen, wenn er in einem Gebäude liegt. Kennt deine Quest-Datenbank bereits einen NPC mit demselben Namen (siehe [Quests](quests.md)), wird der Datenbankeintrag angezeigt und der gesehene weggelassen.
+Jeder so gefundene Eintrag ist in der Liste als gesehen markiert und als drinnen, wenn er aus einem Gebäude heraus gefunden wurde. Hat deine Quest-Datenbank (siehe [Quests](quests.md)) einen NPC oder Briefkasten derselben Art im Umkreis von 15 Yards, wird der Datenbankeintrag angezeigt, als gesehen markiert, und der Eintrag des Scanners weggelassen.
+
+Arten, die sich nicht bewegen (Briefkästen und Stadt-NPCs), bleiben für die Sitzung auf der Liste, auch wenn die Minikarte sie nicht mehr zeigt: Von manchen Stellen aus verbirgt sie einen Briefkasten schon in 30 bis 50 Yards (eine andere Ebene der Stadt, ein Dach). Questgeber, Sammelpunkte und unsortierte Punkte entfernt der erste Scan in der Nähe, der sie nicht findet, oder drei Laufprüfungen hintereinander, die sie verfehlen (im kleinen Maßstab einer Stadt entfernt die Laufprüfung nichts).
 
 ### Questgeber
 
-Ein Questgeber, den der Scan gefunden hat, wird als "gesehen" mit einem von zwei Zuständen vorgelesen:
-
-- Quest verfügbar: Der NPC bietet eine Quest an.
-- Abgabe: Du hast eine fertige Quest, und dieser NPC ist der, bei dem sie abgegeben wird. WowVision erkennt das, weil das Spiel die Kartenmarkierung einer fertigen Quest auf ihren Abgabe-NPC verschiebt.
-
-Wird der Questgeber nur wegen der Aufspür-Option für "Quests niedriger Stufe" angezeigt, ist er zusätzlich als niedrigstufig markiert. Das Spiel zeichnet denselben Punkt für eine Quest, die noch ein oder zwei Stufen außer Reichweite ist, "Quest verfügbar" ist also ein guter Hinweis, kein Versprechen.
+Die meisten Questgeber zeigt die Minikarte, egal welches Aufspüren an ist; sie stehen deshalb unter Unsortiert, und du hörst ihren Namen aus dem Spiel. Nur die Questgeber, die das Aufspüren "niedrigstufige Quests" hinzufügt, lassen sich als Questgeber einsortieren; sie stehen als gesehene Questgeber in der Liste, als niedrigstufig markiert. Ob ein Questgeber eine Quest anbietet oder eine abnimmt, lässt sich ohne seinen Namen nicht sagen.
 
 ### Echte Namen bei der Ankunft
 
-Auf den neueren Clients zeigen manche NPCs ihren Titel als Namen auf der Minikarte, zum Beispiel "Kürschnerlehrer" statt des Namens der Person. Kommst du bei einem gesehenen NPC an, indem du einem Beacon aus dem Scanner folgst, sieht WowVision sich die NPCs um dich herum an und nennt, falls einer diesen Titel trägt, seinen echten Namen gefolgt vom Namen, den die Minikarte zeigte, zum Beispiel "Olivia Burnside, Kürschnerlehrer". Der echte Name wird für die Sitzung gemerkt, und Eingabe auf demselben Eintrag spricht ihn später bei der Ankunft erneut.
+Ein Eintrag des Scanners trägt nur seine Art, etwa "Bankiers". Kommst du bei ihm an, indem du einem Beacon aus dem Scanner folgst, sieht WowVision sich den NPC an, bei dem du stehst, und nennt seinen echten Namen gefolgt von der Art, zum Beispiel "Olivia Burnside, Bankiers". Der echte Name wird für die Sitzung gemerkt, und Eingabe auf demselben Eintrag spricht ihn später bei der Ankunft erneut.
 
 Das funktioniert nur für NPCs, die das Spiel WowVision lesen lässt: dein Ziel, dein Soft Target und NPCs mit Namensplakette. Das Spiel verbirgt die Namensplaketten freundlicher NPCs standardmäßig. Braucht der Scanner sie, sagt er es dir einmal: "Freundliche NPC-Namensplaketten einschalten, um NPC-Namen zu lernen". Schalte die Option des Spiels für Namensplaketten freundlicher NPCs ein, wenn du echte Namen willst.
 
 ### Sammelpunkte
 
-Kräuter, Erz und Schätze werden am Namen erkannt, weil die Minikarte sie alle als schlichte Punkte zeichnet. Der Scanner hat Namenslisten für die Sammelpunkte von Classic Era bis Wrath of the Lich King, auf Englisch, Deutsch und Französisch. Ein Name muss nur einen Listennamen enthalten, sodass auch Varianten wie eine verdorrte Version eines Krauts zählen. Clients in anderen Sprachen benutzen die englischen Namen.
+Kräuter, Erz und Schätze erscheinen nur als Punkte, solange die passende Aufspür-Fähigkeit an ist: Kräuter aufspüren, Mineralien aufspüren oder Schätze aufspüren. Schalte sie selbst ein, entweder über den Aufspür-Knopf der Minikarte im Spiel oder im [Scanner](scanner.md) unter Verfolgung, Minimap-Verfolgung. Der Scan schaltet diese Fähigkeiten nie für dich ein, weil das Einschalten einen Zauber wirkt.
 
-- Kräuter aufspüren listet Kräuter wie Friedensblume, Silberblatt und Königsblut auf.
-- Mineralien aufspüren listet Adern und Vorkommen wie Kupfervorkommen und Mithrilvorkommen auf.
-- Schätze aufspüren listet Truhen auf (auf dem englischen Client etwa "Solid Chest").
-
-Du musst die Aufspür-Fähigkeit selbst einschalten, entweder über den Aufspür-Knopf der Minikarte im Spiel oder im [Scanner](scanner.md) unter Verfolgung, Minimap-Verfolgung. Der Scan schaltet diese Fähigkeiten nie für dich ein, weil das Einschalten einen Zauber wirkt. Im Scanner erscheinen die Punkte in einer Kategorie Sammeln mit einer Gruppe pro Fähigkeit, benannt nach ihr (zum Beispiel "Kräuter aufspüren").
-
-Punkte aus späteren Erweiterungen stehen nicht in den Listen, deshalb erkennt der Scanner sie nicht als Sammelpunkte. Er behandelt einen solchen Punkt dann wie einen Questgeber und führt ihn unter den Questgebern auf (oder unter Unsortiert, wenn eine andere Aufspür-Fähigkeit wie Wildtiere aufspüren an ist).
+Solange eine solche Fähigkeit an ist, gilt jeder Punkt, der bei sonst ausgeschaltetem Aufspüren erscheint, als einer ihrer Punkte, und der Scanner führt sie in der Kategorie Sammeln unter dem Namen der Fähigkeit auf (zum Beispiel "Kräuter aufspüren"). Welches Kraut oder Erz es ist, hörst du am Namen aus dem Spiel in der Laufansage; die Liste kann sie nicht unterscheiden. Questgeber stehen dann zwischen den Sammelpunkten, weil die Minikarte sie bei jedem Aufspüren zeigt.
 
 ## Laufansagen
 
-Während du gehst, läufst oder fliegst, sieht WowVision zweimal pro Sekunde auf die Minikarte und sagt Namen an, die in Reichweite kommen. So hörst du ein Kraut, einen Briefkasten oder einen Questgeber auftauchen, während du unterwegs bist. Es ist standardmäßig eingeschaltet.
+Während du gehst, läufst oder fliegst, prüft WowVision alle paar Sekunden die Minikarte mit den Aufspür-Arten, die du selbst eingeschaltet hast, und sagt Punkte an, die in den Listen des Scanners neu sind. So hörst du ein Kraut, einen Briefkasten oder einen Questgeber auftauchen, während du unterwegs bist. Es ist standardmäßig eingeschaltet.
 
-Jede Ansage ist der Name, danach Zusätze, wenn sie zutreffen:
+Jede Ansage ist der Name des Punkts aus dem Spiel, danach seine Art, wo der Name sie nicht schon sagt. Briefkästen, Sammelpunkte und unsortierte Punkte werden nur mit ihrem Namen gesprochen. Beispiele:
 
-- oben oder unten: Der Punkt liegt auf einer anderen Höhe als du, zum Beispiel ein Kraut auf einer Klippe über dir oder ein Punkt unter Wasser.
-- drinnen: Der Punkt liegt in einem Gebäude oder unter der Erde.
-- die Art: entweder "Questgeber" oder der Name der Aufspür-Art, die ihn zeigt, zum Beispiel "Kräuter aufspüren" oder "Bankiers". Die Art wird erst hinzugefügt, nachdem ein Scan diesen Namen sortiert hat. Bis dahin hörst du nur den Namen.
-
-Beispiele:
-
-- "Friedensblume" (noch kein Scan)
-- "Friedensblume, Kräuter aufspüren" (nachdem ein Scan sie sortiert hat)
-- "Kupfervorkommen, unten"
+- "Friedensblume" (ein Kraut, solange Kräuter aufspüren an ist)
 - "Olivia Burnside, Bankiers"
-- "Marschall McBride, Questgeber"
-- "Gastwirt Farley, drinnen, Gastwirte"
+- "Marschall McBride" (ein Questgeber, unsortiert)
 
-Jeder Name wird einmal gesprochen. Er wird erst wieder gesprochen, nachdem du weit genug weggegangen bist, dass der Punkt außer Reichweite war, sodass ein Flackern am Rand der Minikarte ihn nie wiederholt. Konnte WowVision einen Punkt nicht einordnen, zum Beispiel weil er ein Stadtpfeil ist, gilt als Rückfallregel: Nach 30 Sekunden Gehen im Freien, ohne dass der Name in Sicht war, gilt er als weg.
+Jeder Punkt wird einmal pro Sitzung gesprochen: Die Listen des Scanners behalten ihn, sodass Weggehen und Zurückkommen still bleibt. Ein Punkt ganz am Rand der Minikarte wird erst gesprochen, wenn er innerhalb erscheint, weil dort nur seine Richtung bekannt ist.
 
-Die Ansagen benutzen die Aufspür-Arten, die du selbst eingeschaltet hast. Sie ändern dein Aufspüren nie. Sie werden übersprungen, solange du stehst, im Kampf bist, mit der Maus steuerst, ein Scan läuft oder ein Fenster unter dem Mauszeiger liegt. Beim ersten Mal in einer Sitzung wird der Mauszeiger außerdem in die Bildschirmmitte bewegt (siehe Mauszeiger vor dem Scan zentrieren).
+Die Prüfung läuft weiter, während du stehst, also wird auch ein Punkt angesagt, der in Reichweite kommt, während du an einer Kreuzung oder bei einem Händler wartest. Nach einer Minute Stehen, in der nichts neu dazukam, verschwand oder sich verschob, pausiert sie, bis du dich wieder bewegst.
+
+Ein Punkt, der beim Laufen gefunden wird, ist nur ungefähr platziert, manchmal 10 oder 15 Yards daneben. Während du stehst oder wenn du scannst, sieht der Scanner sich solche Punkte noch einmal an und setzt sie an ihre genaue Stelle. Das geschieht still.
+
+Wirst du zu einem Punkt geführt (ein Beacon aus dem Scanner) und verschwindet dieser Punkt von der Minikarte, während du noch unterwegs bist, hörst du seinen Namen und "weg", zum Beispiel "Friedensblume, weg": Höchstwahrscheinlich hat ihn jemand anderes gesammelt. Der Beacon läuft weiter; du entscheidest, ob du umkehrst.
+
+Die Ansagen ändern dein Aufspüren nur für die Dauer der Prüfung und stellen danach alles wieder her. Sie werden übersprungen, solange du stehst, im Kampf bist, mit der Maus steuerst, ein Scan läuft oder ein Fenster unter dem Mauszeiger liegt. Beim ersten Mal in einer Sitzung wird der Mauszeiger außerdem in die Bildschirmmitte bewegt (siehe Mauszeiger vor dem Scan zentrieren).
 
 Die Ansagen benutzen eine eigene Spielstimme, Stimme 0, sofern du keine andere wählst, und nicht die Stimme deines Screenreaders. Screenreader brechen ihre eigene Sprache bei jedem Tastendruck ab, was die Ansagen beim Gehen zerhacken würde. Ändere die Stimme in den Alarmeinstellungen unten.
 
@@ -142,17 +131,17 @@ Derselbe Text wird in beiden Fällen gesprochen. Die Ergebnismeldungen des Scans
 ## Beispiel: die Kräuter um dich herum finden
 
 1. Öffne den Scanner mit F9, gehe zur Kategorie Verfolgung, öffne Minimap-Verfolgung und schalte Kräuter aufspüren mit Eingabe ein. Schließe den Scanner mit Esc. (Ein Kräuterkundiger kann auch den Aufspür-Knopf des Spiels benutzen.)
-2. Bleib stehen und drücke Strg+Umschalt+F. Du hörst "Scanne Minikarte", dann zum Beispiel "Scan fertig, 3 neu: 3 Kräuter aufspüren".
-3. Drücke F9 und öffne die Kategorie Sammeln, dann Kräuter aufspüren. Jedes Kraut wird mit Entfernung und Richtung aufgeführt, zum Beispiel "Friedensblume, gesehen, 85 Meter, voraus links".
-4. Drücke Eingabe auf einem. Das [Navigationsfenster](navigation.md) öffnet sich, auf das Kraut ausgerichtet.
-5. Geh los. Während du gehst, wird jedes weitere Kraut, das in Reichweite kommt, angesagt: "Silberblatt, Kräuter aufspüren".
-6. Scanne nach dem Pflücken des Krauts erneut. Das Ergebnis lautet "Nichts Neues in der Nähe, 1 weg" oder ähnlich, und das Kraut verschwindet aus der Liste.
+2. Bleib stehen und drücke Strg+Umschalt+F. Nach einer Weile hörst du zum Beispiel "Scan fertig, 3 neu: 3 Kräuter aufspüren".
+3. Drücke F9 und öffne die Kategorie Sammeln, dann Kräuter aufspüren. Jeder Punkt wird mit Entfernung und Richtung aufgeführt, zum Beispiel "Kräuter aufspüren, gesehen, 85 Meter, voraus links".
+4. Drücke Eingabe auf einem. Das [Navigationsfenster](navigation.md) öffnet sich, auf den Punkt ausgerichtet.
+5. Geh los. Jedes weitere Kraut, das in Reichweite kommt, wird mit seinem Namen angesagt: "Silberblatt". Pflückt jemand das Kraut, zu dem du unterwegs bist, hörst du "Friedensblume, weg".
+6. Scanne nach dem Pflücken des Krauts erneut. Das Ergebnis lautet "Nichts Neues in der Nähe, 1 weg" oder ähnlich, und der Punkt verschwindet aus der Liste.
 
-## Beispiel: ein Questhub in einem neuen Gebiet
+## Beispiel: eine Stadt in einem neuen Gebiet
 
 1. Komm in einer Stadt an und bleib stehen. Drücke Strg+Umschalt+F.
-2. Du hörst etwa "Scan fertig, 9 neu: 1 Interessante Orte, 1 Gastwirte, 1 Flugmeister, 1 Briefkästen, 5 Questgeber".
-3. Drücke F9, öffne Quests, dann In der Nähe. Die gesehenen Questgeber werden nach Entfernung sortiert aufgeführt, der nächste zuerst, jeder markiert mit "gesehen, Quest verfügbar" oder "gesehen, Abgabe". Drücke Eingabe auf einem, um dorthin zu gehen.
+2. Nach einer Weile hörst du etwa "Scan fertig, 9 neu: 1 Gastwirte, 1 Flugmeister, 1 Briefkästen, 6 Unsortiert".
+3. Drücke F9, öffne NPCs und wähle die Art, die du brauchst, oder öffne Unsortiert für die Punkte, die bei jedem Aufspüren erscheinen (meist Questgeber). Drücke Eingabe auf einem, um dorthin zu gehen; bei der Ankunft hörst du den echten Namen des NPCs.
 
 ## Diagnosebefehle
 
@@ -166,6 +155,7 @@ Du brauchst diese nur für Fehlerberichte.
 | `/wv mscan log` | Zeigt, wie der letzte Scan verlaufen ist, und das Protokoll der Laufansagen. Das Protokoll wird nach `/reload` auch in der Datei der gespeicherten Variablen gesichert. |
 | `/wv mscan walk` | Zeigt, was die Laufprüfung gerade im Gedächtnis hat. |
 | `/wv mscan raw` | Macht eine unverarbeitete Messung der Minikarte zur Fehlersuche, für den Tag, an dem das Spiel die Benennung der Punkte ändert. Nach /reload steht das Ergebnis in der Datei `WTF\Account\<Account>\SavedVariables\WowVision.lua` (WowVisionDump, minimapRaw), die du einschicken kannst, statt das Fenster zu kopieren. |
+| `/wv mscan probe` | Misst den nächsten platzierten Punkt einer Art, die du aufspürst, mindestens 8 Yards entfernt: wie breit er bei mehreren Größen der Minikarte antwortet, nur mit seiner Art an und mit allen Arten an. Das Ergebnis öffnet sich in einem Fenster und wird als WowVisionDump, minimapProbe gespeichert. Jede Frage des Scans und der Laufprüfung wird außerdem gespeichert, als WowVisionDump, minimapTrace, damit sich ein Problem des Scanners hinterher untersuchen lässt. |
 | `/wv mscan sku` | Misst die Wege des Scanners, die Minikarte zu lesen, an der Stelle, an der du stehst (dauert etwa eine halbe Minute; bleib stehen): die Reichweite, eine Lesung der verkleinerten Minikarte und die Suche des Scans und der Laufprüfung, jede verglichen mit einer langsamen in voller Größe. Das Ergebnis öffnet sich in einem Fenster und wird als WowVisionDump, minimapSku gespeichert. |
 
 ## Verwandte Seiten

@@ -10,13 +10,15 @@ local Scan = WowVision.minimapScan
 --   (the walking check, and the sorting passes);
 -- - at a point: the minimap (at a scale of its size, the dots keep theirs)
 --   moved so that point lies under the cursor; the game names what is
---   there one frame later (Sku's grid scan). The points where a name answers give its offset from the
---   player. Minimap:UpdateMouseoverAtPoint, which asked any point in the
---   same frame, is a no-op since Forever build 70862 and goes in 1.60.2;
+--   there one frame later (Sku's grid scan). The points where a dot
+--   answers give its offset from the player. Never call
+--   Minimap:UpdateMouseoverAtPoint: a no-op since Forever build 70862;
 --   moving the minimap under the resting cursor still answers (measured
---   2026-11-10, /wv mscan sku: 13 dots placed, 1 frame a point, 0 frames
---   gives the last frame's names).
--- Tracking types switched one at a time sort the names (see logic.lua).
+--   2026-11-10, /wv mscan sku: 1 frame a point, 0 frames gives the last
+--   frame's names).
+-- Tracking types switched one at a time tell each dot's kind: by name on
+-- the name path (logic.lua), by place where names are secret
+-- (presence.lua).
 --
 -- Everything the scan changes (points, size, alpha, zoom, tracking, the
 -- minimap cluster's strata and level, hidden minimap children, the
@@ -43,55 +45,29 @@ function Engine.available()
         and Minimap ~= nil
 end
 
--- The game's above and below arrow atlases (the ones the quest line pins
--- use, Blizzard_SharedMapDataProviders) as texture fractions: { above,
--- below }, each { left, right, top, bottom, file }. Read once; nil parts
--- when the client lacks them. Only logged: they did not match the arrows
--- in the minimap tooltip (2026-09-28), see Scan.arrowLevel.
-local ARROW_ATLASES = { above = "MiniMap-PositionArrowUp", below = "MiniMap-PositionArrowDown" }
-local arrowAtlases = nil
-
-function Engine.arrowAtlases()
-    if arrowAtlases == nil then
-        arrowAtlases = {}
-        if C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil then
-            for level, atlas in pairs(ARROW_ATLASES) do
-                local ok, info = pcall(C_Texture.GetAtlasInfo, atlas)
-                if ok and type(info) == "table" and info.topTexCoord ~= nil then
-                    arrowAtlases[level] = {
-                        left = info.leftTexCoord,
-                        right = info.rightTexCoord,
-                        top = info.topTexCoord,
-                        bottom = info.bottomTexCoord,
-                        file = info.filename or info.file,
-                    }
-                end
-            end
-        end
-    end
-    return arrowAtlases
-end
-
--- The names the minimap's mouseover holds right now; a dot with an arrow
--- gets level "above" or "below".
+-- The dots the minimap's mouseover holds right now (give it a frame after
+-- placing the minimap); a dot with an arrow gets level "above" or "below".
 local function readMouseover()
     local ok, data = pcall(C_TooltipInfo.GetMinimapMouseover)
     if not ok then
         return {}
     end
-    local dots = Scan.parseMouseover(data, WowVision.isSecret)
+    local dots, secret = Scan.presenceDots(data, WowVision.isSecret)
+    if secret then
+        -- The client keeps dot names secret: the scan and the walking check
+        -- go by presence from now on (presence.lua).
+        Scan.namesSecret = true
+    elseif #dots > 0 and Scan.namesSecret == nil then
+        -- A plain name: the name path, until a secret one shows (a client
+        -- may name some dots plainly and keep others secret).
+        Scan.namesSecret = false
+    end
     for _, dot in ipairs(dots) do
         if dot.arrow ~= nil then
             dot.level = Scan.arrowLevel(dot.arrow)
         end
     end
     return dots
-end
-
--- The shrunk minimap under the resting cursor, as the game names it now
--- (give it a frame after placing it).
-function Engine.readDots()
-    return readMouseover()
 end
 
 -- Every tracking type: index, name, active, spell or filter, filter id
@@ -123,8 +99,8 @@ function Engine.trackingTypes()
     return types
 end
 
--- withTracking false skips the tracking list (the walking check never
--- switches tracking).
+-- withTracking false skips the tracking list (the walking check reads it
+-- only when a presence round switches filters).
 function Engine.capture(withTracking)
     local points = {}
     for i = 1, Minimap:GetNumPoints() do
@@ -141,8 +117,7 @@ function Engine.capture(withTracking)
     }
 end
 
--- Frame state only; tracking is restored separately (restoreTracking),
--- because the walking check never touches it.
+-- Frame state only; tracking is restored separately (restoreTracking).
 function Engine.restoreFrame(state)
     pcall(Minimap.SetSize, Minimap, state.width, state.height)
     pcall(Minimap.SetAlpha, Minimap, state.alpha)
@@ -153,15 +128,34 @@ function Engine.restoreFrame(state)
     pcall(Minimap.SetZoom, Minimap, state.zoom)
 end
 
--- Tracking spells are only touched when the scan switched them: turning a
--- spell on casts it.
-function Engine.restoreTracking(state, spellsTouched)
+-- Inside a running task: the frame state comes back however it ends.
+function Engine.guardFrame(state)
+    Engine.onCleanup(function()
+        Engine.restoreFrame(state)
+    end)
+end
+
+-- Filters only: tracking spells are never switched (turning one on casts
+-- it, see Scan.gatheringKinds).
+function Engine.restoreTracking(state)
     for _, t in ipairs(state.tracking) do
-        if spellsTouched or not t.isSpell then
+        if not t.isSpell then
             local info = C_Minimap.GetTrackingInfo(t.index)
             if info ~= nil and (info.active and true or false) ~= t.active then
                 pcall(C_Minimap.SetTracking, t.index, t.active)
             end
+        end
+    end
+end
+
+-- Sets every filter in `filters` on when `on` holds its index, the rest
+-- off.
+function Engine.setFilters(filters, on)
+    for _, t in ipairs(filters) do
+        local want = on ~= nil and on[t.index] == true
+        local info = C_Minimap.GetTrackingInfo(t.index)
+        if info ~= nil and (info.active and true or false) ~= want then
+            C_Minimap.SetTracking(t.index, want)
         end
     end
 end
@@ -224,8 +218,10 @@ function Engine.clearWay()
     pcall(Minimap.SetMouseClickEnabled, Minimap, false)
     MinimapCluster:SetFrameStrata("HIGH")
     MinimapCluster:SetFrameLevel(9002)
+    -- A protected child is left alone: shown again in a fight (a round
+    -- ended by combat) it would be a blocked action.
     for _, child in ipairs({ Minimap:GetChildren() }) do
-        if child:IsShown() and child:IsMouseEnabled() then
+        if child:IsShown() and child:IsMouseEnabled() and not (child.IsProtected ~= nil and child:IsProtected()) then
             tinsert(hidden, child)
             child:Hide()
         end
@@ -236,6 +232,8 @@ end
 
 function Engine.shrink(cursorX, cursorY)
     Engine.clearWay()
+    current.lastReader = nil
+    current.placedAt = nil
     local scale = Minimap:GetEffectiveScale()
     Minimap:SetAlpha(0)
     Minimap:SetSize(SHRUNK_SIZE, SHRUNK_SIZE)
@@ -246,9 +244,7 @@ end
 -- The game works out the cursor's minimap mouseover when something moves
 -- under it. Each shrunk read shifts the minimap by one unit, back and
 -- forth (it stays under the cursor), so a switched tracking filter or a
--- dot that came into range is named. The soft cursor mode the scan used
--- since 2026-10-16 is gone: since build 70862 the read that named dots
--- (/wv mscan sku, 2026-11-10) had it off.
+-- dot that came into range is named.
 local nudged = false
 
 function Engine.nudge()
@@ -297,18 +293,47 @@ function Engine.pointReader(state, cursorX, cursorY, scale)
     Minimap:SetSize(state.width * scale, state.height * scale)
     Minimap:ClearAllPoints()
     Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
+    current.placedAt = { x = cx, y = cy, w = state.width * scale }
     Engine.wait(2)
-    return function(ox, oy)
+    local read = function(ox, oy)
+        local x, y = cx - ox * scale, cy - oy * scale
+        local at = current.placedAt
+        if at ~= nil and at.x == x and at.y == y and at.w == state.width * scale then
+            -- The same point as the question before: the game works out
+            -- what lies under the cursor only when the minimap moves, so
+            -- after a tracking switch it would hand back the answer from
+            -- before (2026-12-15 Booty Bay: places asked again with other
+            -- kinds on got kinds that were not there). One unit aside.
+            nudged = not nudged
+            x = x + (nudged and 1 or -1)
+        end
         Minimap:ClearAllPoints()
-        Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx - ox * scale, cy - oy * scale)
+        Minimap:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+        current.placedAt = { x = x, y = y, w = state.width * scale }
         Engine.wait()
         return readMouseover()
     end
+    current.lastReader = { scale = scale, x = cursorX, y = cursorY, width = state.width, read = read }
+    return read
+end
+
+-- Inside a running task: Engine.pointReader, or the last one made while
+-- the minimap still has that size (no new size, no frames to wait).
+function Engine.reader(state, cursorX, cursorY, scale)
+    scale = scale or 1
+    local last = current.lastReader
+    if last ~= nil and last.scale == scale and last.x == cursorX and last.y == cursorY and last.width == state.width then
+        return last.read
+    end
+    return Engine.pointReader(state, cursorX, cursorY, scale)
 end
 
 -- The minimap has an indoor scale besides the outdoor one; the game
 -- switches between them going in and out of buildings (MINIMAP_UPDATE_ZOOM;
--- Warcraft Wiki), and indoors it shows only that building. IsIndoors()
+-- Warcraft Wiki). Indoors its map shows only that building; which dots
+-- show depends on the player being indoors or outdoors the way the dot is
+-- (measured 2026-12-15 Stormwind, see Model.judged; the wiki's
+-- "outside dots greyed" did not hold for the street's mailboxes). IsIndoors()
 -- does not tell (it is about mounting): large parts of Stormwind read
 -- outdoors there while the minimap is in its indoor scale (2026-11-10: at
 -- zoom 0 the view radius is 233.3 yards outdoors, 150 in that scale).
@@ -324,7 +349,7 @@ end
 -- Inside a scan or walking check (zoom 0): true in the indoor scale.
 function Engine.minimapIndoors()
     local radius = Engine.viewRadius()
-    return radius ~= nil and radius < Scan.Walk.RADIUS * 0.8
+    return radius ~= nil and Scan.isSmallScale(radius)
 end
 
 -- Why the cursor is busy for the player, or nil: a spell waiting to be
@@ -346,25 +371,46 @@ end
 -- True when the cursor rests over the game world (nothing else would let
 -- the minimap receive it); otherwise false and the name of the frame in
 -- the way, so the cancel message can say what it was.
+-- A frame's name for messages and the log.
+local function frameName(frame)
+    local ok, name = pcall(function()
+        if frame.GetDebugName ~= nil then
+            return frame:GetDebugName()
+        end
+        return frame:GetName()
+    end)
+    if not ok or name == nil or name == "" then
+        return "unnamed frame"
+    end
+    return tostring(name)
+end
+
 function Engine.cursorOverWorld()
     if GetMouseFoci == nil then
         return true
     end
     for _, focus in ipairs(GetMouseFoci()) do
         if focus ~= WorldFrame then
-            local ok, name = pcall(function()
-                if focus.GetDebugName ~= nil then
-                    return focus:GetDebugName()
-                end
-                return focus:GetName()
-            end)
-            if not ok or name == nil or name == "" then
-                name = "unnamed frame"
-            end
-            return false, tostring(name)
+            return false, frameName(focus)
         end
     end
     return true
+end
+
+-- The frames under the cursor, by name (the diagnostic reads).
+function Engine.mouseFocusText()
+    local foci = {}
+    for _, focus in ipairs(GetMouseFoci ~= nil and GetMouseFoci() or {}) do
+        tinsert(foci, frameName(focus))
+    end
+    return #foci > 0 and table.concat(foci, ", ") or "none"
+end
+
+-- True when the cursor left the spot a task took (x, y as
+-- GetCursorPosition gave them): the minimap under it is no longer read.
+function Engine.cursorMoved(x, y)
+    local cx, cy = GetCursorPosition()
+    return math.abs(cx - x) > 2 or math.abs(cy - y) > 2
 end
 
 -- ---- frame runner ----
@@ -392,6 +438,10 @@ function Engine.onCleanup(fn)
     tinsert(current.cleanups, fn)
 end
 
+-- Frame gaps a task keeps for its median (the last ones, about ten
+-- seconds).
+local PERF_GAPS = 600
+
 function Engine.run(task)
     local co = coroutine.create(task.body)
     task.cleanups = {}
@@ -402,10 +452,28 @@ function Engine.run(task)
         task.cleanups = {}
         task.finish(ok, reason, err)
     end
+    -- What the task costs the game, for the log: our Lua per frame (each
+    -- resume), and the time between two of our frames (the game's whole
+    -- frame: a long one is a stutter the player feels).
+    -- (The gaps: the last PERF_GAPS frames only, for the median.)
+    local perf = { frames = 0, luaMs = 0, luaMax = 0, gapMax = 0, gaps = {} }
+    task.perf = perf
+    local lastAt = nil
     local function step()
+        local t0 = Engine.clock()
+        if lastAt ~= nil then
+            local gap = t0 - lastAt
+            perf.gapMax = math.max(perf.gapMax, gap)
+            perf.gaps[perf.frames % PERF_GAPS + 1] = gap
+        end
         current = task
         local ok, err = coroutine.resume(co)
         current = nil
+        local t1 = Engine.clock()
+        lastAt = t1
+        perf.frames = perf.frames + 1
+        perf.luaMs = perf.luaMs + (t1 - t0)
+        perf.luaMax = math.max(perf.luaMax, t1 - t0)
         if not ok then
             if Engine.isAbort(err) then
                 finish(false, err.reason)
@@ -434,6 +502,30 @@ function Engine.run(task)
     step()
 end
 
+-- Milliseconds, for the cost log (debugprofilestop in the game).
+function Engine.clock()
+    if debugprofilestop ~= nil then
+        return debugprofilestop()
+    end
+    return os.clock() * 1000
+end
+
+-- "120 frames, our Lua 0.05 ms a frame (most 0.40), frames 16.7 ms (median),
+-- longest 33.1": a task's cost.
+function Engine.perfText(perf)
+    if perf == nil or perf.frames == 0 then
+        return "no frames"
+    end
+    return string.format(
+        "%d frames, our Lua %.2f ms a frame (most %.2f), frames %.1f ms (median), longest %.1f",
+        perf.frames,
+        perf.luaMs / perf.frames,
+        perf.luaMax,
+        Scan.median(perf.gaps) or 0,
+        perf.gapMax
+    )
+end
+
 -- Inside a running task: give the game one frame.
 function Engine.wait(frames)
     for _ = 1, frames or 1 do
@@ -450,7 +542,7 @@ function Engine.readSettled(maxFrames)
     for frame = 1, maxFrames or 6 do
         Engine.nudge()
         Engine.wait()
-        local dots = Engine.readDots()
+        local dots = readMouseover()
         local sig = Scan.signature(dots)
         if frame >= 2 and sig == lastSig and #dots > 0 then
             return dots
@@ -524,7 +616,8 @@ function Engine.friendlyPlatesShown()
 end
 
 -- The NPCs around the player as Scan.pickName candidates: name, the
--- unit tooltip's lines below it, and range when LibRangeCheck can tell.
+-- unit tooltip's lines below it, the unit token it was read from, and
+-- range when LibRangeCheck can tell.
 -- Secret values (restricted clients) are skipped.
 function Engine.nearbyNpcs()
     local isSecret = WowVision.isSecret
@@ -533,19 +626,19 @@ function Engine.nearbyNpcs()
         if UnitExists(unit) and not UnitIsPlayer(unit) then
             local guid = UnitGUID(unit)
             local name = UnitName(unit)
-            if guid ~= nil and not isSecret(guid) and not seen[guid] and name ~= nil and not isSecret(name) then
+            if not isSecret(guid) and not isSecret(name) and guid ~= nil and name ~= nil and not seen[guid] then
                 seen[guid] = true
                 local lines = {}
                 local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
                 if ok and type(data) == "table" and type(data.lines) == "table" then
                     for i = 2, #data.lines do
                         local text = data.lines[i].leftText
-                        if text ~= nil and not isSecret(text) then
+                        if not isSecret(text) and text ~= nil then
                             tinsert(lines, text)
                         end
                     end
                 end
-                local candidate = { name = name, lines = lines }
+                local candidate = { name = name, lines = lines, unit = unit }
                 if rangeCheck ~= nil then
                     local okRange, minRange, maxRange = pcall(rangeCheck.GetRange, rangeCheck, unit)
                     if okRange then

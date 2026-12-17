@@ -3,10 +3,20 @@
 
   <Script file="logic.lua" />
   <Script file="gatheringNames.lua" />
+  <Script file="tests.lua" />
+  <Script file="presence.lua" />
+  <Script file="presenceTests.lua" />
+  <Script file="coreModel.lua" />
+  <Script file="coreSearch.lua" />
+  <Script file="coreTests.lua" />
   <Script file="engine.lua" />
   <Script file="module.lua" />
+  <Script file="sweep.lua" />
+  <Script file="nameScan.lua" />
+  <Script file="coreRound.lua" />
+  <Script file="seen.lua" />
+  <Script file="diagnostics.lua" />
   <Script file="scanner.lua" />
   <Script file="tracking.lua" />
-  <Script file="tests.lua" />
 
 </Ui>

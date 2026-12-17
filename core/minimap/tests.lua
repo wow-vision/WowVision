@@ -601,9 +601,9 @@ testRunner:addSuite("MinimapSweep", {
     end,
 
     ["walking, back in view: a far place matches with the larger allowance"] = function(t)
-        t:assertEqual(Scan.Walk.matchFor(0), 25)
-        t:assertEqual(Scan.Walk.matchFor(100), 50)
-        t:assertEqual(Scan.Walk.matchFor(400), 60)
+        t:assertEqual(Scan.matchFor(0), 25)
+        t:assertEqual(Scan.matchFor(100), 50)
+        t:assertEqual(Scan.matchFor(400), 60)
         local walk = Scan.Walk.new()
         walk:update({ counts = { Mailbox = 1 }, now = 0, px = 0, py = 0, continent = 0, radius = 233 })
         walk:placed("Mailbox", { { wx = 180, wy = 0 } }, 0)
@@ -612,7 +612,7 @@ testRunner:addSuite("MinimapSweep", {
         -- Found again 40 yards off, 210 yards out: the same mailbox.
         local result = walk:placed(
             "Mailbox",
-            { { wx = 210, wy = 25, match = Scan.Walk.matchFor(211) } },
+            { { wx = 210, wy = 25, match = Scan.matchFor(211) } },
             0,
             { px = 0, py = 0, radius = 233 }
         )

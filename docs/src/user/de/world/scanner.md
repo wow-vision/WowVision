@@ -97,11 +97,15 @@ Wie viele erscheinen, hängt von den Daten ab. Mit einer Quest-Datenbank (Questi
 
 ### Interessante Orte
 
-Die Städte und Wahrzeichen, die der letzte Minikarten-Scan auf der Minikarte gesehen hat. Das sind nur Namen ohne Position, Eingabe tut darauf also nichts. Leer, bis ein Scan welche gefunden hat. Siehe [Minikarten-Scanner](minimap.md).
+Die Städte und Wahrzeichen, die der letzte Minikarten-Scan auf der Minikarte gesehen hat. Das sind nur Namen ohne Position, Eingabe tut darauf also nichts. Leer, bis ein Scan welche gefunden hat. Seit das Spiel die Namen auf der Minikarte geheim hält (WoW: Forever und Retail), liest der Scan diese Pfeile nicht mehr, dort bleibt die Kategorie also leer. Siehe [Minikarten-Scanner](minimap.md).
 
 ### Sammeln
 
-Kraut-, Erz- und Schatzpunkte, die der Minikarten-Scan gefunden hat, mit einer Gruppe für jede Verfolgungsfähigkeit, benannt danach, etwa "Find Herbs" oder "Find Minerals". Eine Gruppe "Unsortiert" enthält Punkte anderer Verfolgungsfähigkeiten, die sich nicht einordnen ließen. Leer, bis ein Scan welche gefunden hat. Jeder Punkt ist, wo es zutrifft, mit "gesehen" und "drinnen" markiert. Siehe [Minikarten-Scanner](minimap.md).
+Kraut-, Erz- und Schatzpunkte, die der Minikarten-Scan gefunden hat, mit einer Gruppe für jede Verfolgungsfähigkeit, benannt danach, etwa "Find Herbs" oder "Find Minerals". Leer, bis ein Scan welche gefunden hat. Jeder Punkt ist, wo es zutrifft, mit "gesehen" und "drinnen" markiert. Siehe [Minikarten-Scanner](minimap.md).
+
+### Unsortiert
+
+Punkte, die der Minikarten-Scan gefunden hat und die bei jedem Aufspüren erscheinen, sodass keine Aufspür-Art sie einordnen kann: meist Questgeber. Jeder ist, wo es zutrifft, mit "gesehen" und "drinnen" markiert; gehst du an einem vorbei, hörst du seinen Namen aus dem Spiel. Leer, bis ein Scan welche gefunden hat. Siehe [Minikarten-Scanner](minimap.md).
 
 ### Verfolgung
 
@@ -161,6 +165,6 @@ Die zugehörigen Quest-Einstellungen stehen im Modul Quests: siehe [Quests](ques
 
 ## Verwandte Seiten
 
-- [Minikarten-Scanner](minimap.md), der Sammeln, Interessante Orte und die Einträge "gesehen" füllt.
+- [Minikarten-Scanner](minimap.md), der Sammeln, Unsortiert und die Einträge "gesehen" füllt.
 - [Quests](quests.md), für Questdaten und Questie.
 - [Navigation und Routen](navigation.md), wohin dich Eingabe bringt.

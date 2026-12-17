@@ -64,7 +64,7 @@ In Retail und WoW: Forever verbirgt das Spiel Aura- und Abklingzeitdaten im Kamp
 | WowNav-Routenplaner | Nein | Nein | Nein | Nein | Ja |
 | Minimap-Scan (Strg+Umschalt+F) | Nein | Nein | Nein | Ja | Ja |
 
-Routen brauchen Kartendaten: Ohne sie hat das Navigationsfenster nichts, entlang dessen es routen könnte, auch wenn der Scanner dich weiterhin direkt auf Dinge zeigen lassen kann. Der Minimap-Scan funktioniert in Retail und WoW: Forever. Den Classic-Clients fehlt eine Minimap-Funktion, die er braucht; in Classic Era, TBC und Mists antwortet die Taste deshalb "Minikarten-Scanner auf diesem Client nicht verfügbar". Siehe [Minimap](../world/minimap.md).
+Routen brauchen Kartendaten: Ohne sie hat das Navigationsfenster nichts, entlang dessen es routen könnte, auch wenn der Scanner dich weiterhin direkt auf Dinge zeigen lassen kann. Der Minimap-Scan funktioniert in Retail und WoW: Forever (getestet auf WoW: Forever; auf beiden hält das Spiel die Namen auf der Minikarte geheim, er arbeitet deshalb nach Anwesenheit). Den Classic-Clients fehlt eine Minimap-Funktion, die er braucht; in Classic Era, TBC und Mists antwortet die Taste deshalb "Minikarten-Scanner auf diesem Client nicht verfügbar". Siehe [Minimap](../world/minimap.md).
 
 ### Taschen, Bank, Post und soziale Fenster
 
