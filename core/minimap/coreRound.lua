@@ -43,15 +43,24 @@ end
 
 -- ---- on or off ----
 
--- The new core runs when switched on (kept over a reload in the dump
--- saved variable: a trial switch, no setting).
+-- The new core runs unless the old one is switched on (kept over a
+-- reload in the dump saved variable: a trial switch, no setting; the new
+-- core is the default since its first walk, 2026-12-17).
 function module:coreOn()
-    return type(WowVisionDump) == "table" and WowVisionDump.minimapCore == 2
+    return type(WowVisionDump) ~= "table" or WowVisionDump.minimapCore ~= 1
 end
 
 function module:setCore(on)
     WowVisionDump = WowVisionDump or {}
     WowVisionDump.minimapCore = on and 2 or 1
+    -- A round or scan running now ends at its next frame: it belongs to
+    -- the other core (2026-12-17 a round of the old one finished after
+    -- the switch and announced three dots into the cleared list).
+    for _, task in ipairs({ self.task or false, self.walkTask or false }) do
+        if task then
+            task.stopped = "core switched"
+        end
+    end
     -- One core at a time feeds the list: what the other found goes.
     self.store:clear()
     self.places = {}
@@ -512,14 +521,26 @@ end
 -- Standing at the dot (within 4 yards), it tells whether the arrow keeps
 -- its size on screen too: then the dot answers at its middle from some
 -- size on.
-local PROBE_SIZES = { 1, 2, 4, 8 }
+-- 1 to 8 measured 2026-12-17 (the dots keep their screen size); 12.8 and
+-- 16: whether a finer scan ladder would still be answered.
+local PROBE_SIZES = { 1, 2, 4, 8, 12.8, 16 }
+-- Yards: the probe's dot lies clear of the arrow, and is placed exactly
+-- (2026-12-17 a dot placed roughly under the player told nothing).
+local PROBE_CLEAR = 8
+local PROBE_EXACT = 1
 
 function module:coreProbe()
     if not self:canStart(true) then
         return
     end
     local px, py, _, continent = UnitPosition("player")
-    local target, d = self.coreWorld:nearest(px, py, continent)
+    local target, d = nil, nil
+    for _, dot in ipairs(self.coreWorld.dots) do
+        local dd = Scan.distance(dot.wx, dot.wy, px, py)
+        if dot.continent == continent and dd >= PROBE_CLEAR and (dot.err or 0) <= PROBE_EXACT and (d == nil or dd < d) then
+            target, d = dot, dd
+        end
+    end
     if target == nil then
         for _, near in ipairs(self.store:around(px, py, continent, 200)) do
             target, d = near.entry, near.distance
@@ -568,10 +589,10 @@ function module:coreProbe()
             end
             local e, w = edge(1), edge(-1)
             if e ~= nil and w ~= nil then
-                tinsert(lines, string.format("size %d: middle %s, width %.1f units, times size %.1f", size,
+                tinsert(lines, string.format("size %g: middle %s, width %.1f units, times size %.1f", size,
                     atMiddle and "answers" or "silent", e + w, (e + w) * size))
             else
-                tinsert(lines, string.format("size %d: middle %s, no width (silent beside it)", size, atMiddle and "answers" or "silent"))
+                tinsert(lines, string.format("size %g: middle %s, no width (silent beside it)", size, atMiddle and "answers" or "silent"))
             end
         end
     end

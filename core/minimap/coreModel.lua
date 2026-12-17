@@ -30,11 +30,23 @@ Model.HEAR_MAX = Presence.HEAR_MAX
 -- Share of HEAR_MIN a silent answer vouches for (an icon a little smaller
 -- than the ones measured).
 Model.CERTAIN = 0.9
--- The descent's minimap sizes, one a level; the squares halve each level.
--- The last is the finest: 2 is the largest size the old scan used, so it
--- is known to answer. A larger one may separate dots closer together:
--- /wv mscan probe measures sizes 4 and 8.
-Model.SIZES = { 0.2, 0.4, 0.8, 1.6, 2 }
+-- The descent's minimap sizes, one a level; the squares halve each level,
+-- so a size may at most double the one before (a square's corners stay
+-- within its middle's silent reach). The last is the finest. Walking
+-- rounds stop at 2 (the old scan's largest size). A scan goes on to 8:
+-- 2026-12-17 Stormwind /wv mscan probe, a dot's width times the size was
+-- 18.8 at sizes 1, 2, 4 and 8 (the dots keep their size on screen, and
+-- the larger sizes answer). In the simulator this ladder placed every dot
+-- of every layout within 0.8 yards (5 levels: up to 4.2), dots 7 yards
+-- apart each on its own, for 1 to 3 s more a scan; walking rounds took up
+-- to twice as long with it, so they keep the short one. (Up to 12.8 found
+-- the auctioneer 3 yards from a quest giver too: the probe measures 12.8
+-- and 16 to tell whether the game answers there.)
+Model.WALK_SIZES = { 0.2, 0.4, 0.8, 1.6, 2 }
+Model.SCAN_SIZES = { 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 8 }
+-- The ladder of the round running now (Search.round sets it; one round
+-- runs at a time).
+Model.SIZES = Model.WALK_SIZES
 -- Yards round the player within which a dot does not answer at its own
 -- middle (the player's arrow lies on it): 2026-12-16 Booty Bay, dots 0.6
 -- to 2.9 yards away never answered there, one 4 yards away did.
@@ -44,6 +56,10 @@ Model.ARROW_YARDS = 4
 -- arrow is taken to keep its size on screen like the dots: at size s it
 -- covers ARROW / s (/wv mscan probe can tell).
 Model.ARROW = 6.5
+-- The size the ring round the arrow is asked at: its points lie ARROW + s
+-- units out on screen, within the smallest dot's HEAR_MIN (9) only up to
+-- size 2.
+Model.RING_SIZE = 2
 -- Shares of the view radius: beyond RIM the minimap may pin a far dot to
 -- its edge (only the direction is real, 2026-12-14 Stormwind); a known
 -- dot further out than JUDGE is not judged missing (the city's minimap

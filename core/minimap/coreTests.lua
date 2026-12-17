@@ -106,8 +106,11 @@ end
 
 testRunner:addSuite("MinimapCore", {
     ["the descent's squares are vouched for by their middle on every level"] = function(t)
-        for level, size in ipairs(Model.SIZES) do
-            t:assertTrue(Model.side(level) / math.sqrt(2) <= Model.emptyReach(size) + 1e-9, "level " .. level)
+        for name, sizes in pairs({ walk = Model.WALK_SIZES, scan = Model.SCAN_SIZES }) do
+            t:assertEqual(sizes[1], Model.SIZES[1], name)
+            for level, size in ipairs(sizes) do
+                t:assertTrue(Model.side(level) / math.sqrt(2) <= Model.emptyReach(size) + 1e-9, name .. " level " .. level)
+            end
         end
     end,
 

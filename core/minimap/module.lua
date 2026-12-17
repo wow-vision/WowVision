@@ -459,6 +459,9 @@ function module:scan()
     -- still going, so a long one is not taken for a hang.
     task.noticeAt = task.stats.started + 10
     task.check = function()
+        if task.stopped then
+            return task.stopped
+        end
         if GetTime() >= task.noticeAt then
             task.noticeAt = task.noticeAt + 10
             speak(L["Scanning minimap"])
@@ -546,6 +549,9 @@ function module:walkCheck(standing)
         module:nameWalk(task, state, x, y, dots)
     end
     task.check = function()
+        if task.stopped then
+            return task.stopped
+        end
         if InCombatLockdown() then
             return "combat"
         end
@@ -715,7 +721,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one), 'core' switches between the old and the new scanner core (trial), 'probe' measures the nearest known dot at minimap sizes 1, 2, 4 and 8",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one), 'core' switches between the old and the new scanner core (trial), 'probe' measures the nearest exactly placed dot at least 8 yards away at minimap sizes 1 to 16",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil

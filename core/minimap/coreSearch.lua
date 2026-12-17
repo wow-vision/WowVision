@@ -210,8 +210,11 @@ function Search.detect(probe, opts)
     -- as the arrow is wide (placed exactly once the player moves on).
     local v2 = probe.view()
     local finest = Model.finest()
-    local ring = (Model.ARROW / finest + 1) * v2.ypu
-    local reachYards = Model.reach(finest) * v2.ypu
+    -- At the ring's own size (not the finest: from further out than
+    -- HEAR_MIN the smallest dots under the arrow are not heard).
+    local ringSize = math.min(finest, Model.RING_SIZE)
+    local ring = (Model.ARROW / ringSize + 1) * v2.ypu
+    local reachYards = Model.reach(ringSize) * v2.ypu
     local heardRing = 0
     -- A known dot under the arrow is what the ring would hear: not asked
     -- (that dot is neither judged nor placed anew while there).
@@ -231,7 +234,7 @@ function Search.detect(probe, opts)
         end
         if not explained then
             out.asked = out.asked + 1
-            if heard(probe.ask(x, y, finest)) then
+            if heard(probe.ask(x, y, ringSize)) then
                 heardRing = heardRing + 1
             end
         end
@@ -496,13 +499,16 @@ local function askPlace(probe, place)
         return dots, true
     end
     local v = probe.view()
-    local r = math.min(place.err, Model.emptyReach(place.size) * v.ypu)
+    local size = place.size
+    local r = math.min(place.err, Model.emptyReach(size) * v.ypu)
     if Model.underArrow(distance(place.wx, place.wy, v.px, v.py) - place.err) then
-        -- At the player: the points just outside what the arrow covers.
-        r = math.max(r, (Model.ARROW / place.size + 0.5) * v.ypu)
+        -- At the player: the points just outside what the arrow covers,
+        -- at the ring's size (Model.RING_SIZE).
+        size = math.min(size, Model.RING_SIZE)
+        r = math.max(r, (Model.ARROW / size + 0.5) * v.ypu)
     end
     for _, d in ipairs({ { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
-        dots = probe.ask(place.wx + d[1], place.wy + d[2], place.size)
+        dots = probe.ask(place.wx + d[1], place.wy + d[2], size)
         if heard(dots) then
             return dots
         end
@@ -637,6 +643,7 @@ Search.GROUP_YARDS = 12
 -- anew, gone = dots dropped as missing, rim = places at the rim with
 -- their kind ({ wx, wy, category, label }, not kept), unresolved = places no kind answered for, stats }.
 function Search.round(probe, world, how)
+    Model.SIZES = how.isScan and Model.SCAN_SIZES or Model.WALK_SIZES
     local v = probe.view()
     local out = { new = {}, seen = {}, moved = {}, gone = {}, rim = {}, unresolved = {}, stats = {} }
     local stats = out.stats
