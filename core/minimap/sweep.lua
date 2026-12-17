@@ -59,9 +59,12 @@ local REFINE = { scales = { 1, 2, 2 }, maxCells = 120 }
 -- that dot.
 local IGNORE_REACH = 13
 
--- Inside a running scan: offsets (full-size units) of the dots one merged
--- patch holds, or {} when the closer look found none.
-function refineMerged(task, comp, sweepStep, sweepScale)
+-- Inside a running scan or standing walking round: offsets (full-size
+-- units) of the dots one merged patch holds, or {} when the closer look
+-- found none. readerAt(scale) (optional): the task's reader at a scale;
+-- by default the scan's (task.state), which a walking round lacks
+-- (2026-12-17 Stormwind: a standing round's closer look broke on it).
+function refineMerged(task, comp, sweepStep, sweepScale, readerAt)
     local Presence = Scan.Presence
     local x0, x1 = (comp.minX - 1) * sweepStep, (comp.maxX + 1) * sweepStep
     local y0, y1 = (comp.minY - 1) * sweepStep, (comp.maxY + 1) * sweepStep
@@ -86,7 +89,8 @@ function refineMerged(task, comp, sweepStep, sweepScale)
     end
     local function ask(_, scale, x, y)
         task.stats.questions = task.stats.questions + 1
-        for _, dot in ipairs(Engine.reader(task.state, task.cursorX, task.cursorY, scale)(x, y)) do
+        local read = readerAt ~= nil and readerAt(scale) or Engine.reader(task.state, task.cursorX, task.cursorY, scale)
+        for _, dot in ipairs(read(x, y)) do
             if dot.name == Scan.PRESENT then
                 return true
             end
@@ -317,7 +321,7 @@ local function sweepPositions(task, work, radius, opts)
         m.spot[2] = Scan.edgeCentre(m.e.bottom, m.e.top, half)
     end
     for _, r in ipairs(toRefine) do
-        local spots = refineMerged(task, r.comp, SWEEP_STEP, opts.scale)
+        local spots = refineMerged(task, r.comp, SWEEP_STEP, opts.scale, opts.readerAt)
         if #spots > 0 and r.comp.ignored ~= nil then
             -- The closer look places each dot to a few units.
             spots = Scan.Presence.withoutIgnored(spots, r.comp.ignored, Scan.Presence.HEAR_MAX)
@@ -396,6 +400,10 @@ function module:walkPositions(task, state, cursorX, cursorY, work, sweep)
         cellFilter = sweep.cellFilter,
         ignore = sweep.ignore,
         refine = sweep.refine,
+        -- The closer look (refine: standing only, so no drift to follow).
+        readerAt = function(scale)
+            return Engine.reader(state, cursorX, cursorY, scale)
+        end,
         reader = function()
             local read = Engine.reader(state, cursorX, cursorY, sweep.scale)
             return function(ox, oy)

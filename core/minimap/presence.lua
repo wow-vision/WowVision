@@ -497,17 +497,6 @@ function Memory:moveEntry(entryId, wx, wy)
     end
 end
 
--- True when a rough dot (placed by a walking round) lies on the
--- continent within radius yards of (px, py).
-function Memory:anyRough(px, py, continent, radius)
-    for _, dot in ipairs(self.dots) do
-        if dot.rough and dot.continent == continent and distanceSq(dot.wx, dot.wy, px, py) <= radius * radius then
-            return true
-        end
-    end
-    return false
-end
-
 -- One line per remembered dot, nearest first, for /wv mscan walk: its
 -- kind, where it is, rounds missing and
 -- the largest view radius it was seen with.

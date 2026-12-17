@@ -273,6 +273,7 @@ function module:announceDot(name, dots)
         text = text .. ", " .. kind
     end
     dotAlert:fire({ text = text })
+    module:roundChanged()
 end
 
 -- A walking read: into the memory, the new names spoken. Returns the

@@ -25,7 +25,8 @@ local settings = module:hasSettings()
 --     sweep only there, each place's kind found by halving the kinds
 --     switched on; the game's own (secret) name is spoken, never
 --     compared.
--- - The walking check (a setting), while moving:
+-- - The walking check (a setting), while moving and standing still until
+--   a minute passed without a change (STANDING_IDLE):
 --   - Name path: twice a second one read of the shrunk minimap with the
 --     player's own tracking; a name that comes into range is announced
 --     once, with its kind when a scan sorted it, and gets a place while
@@ -574,25 +575,19 @@ function module:walkCheck(standing)
 end
 
 local nextWalk = 0
--- Seconds standing still before the round that places rough places
--- again; once a stop.
-local SETTLE_AFTER = 1
-local standingSince, settledThisStop = nil, false
+-- Standing still, the rounds go on (the same round as walking, with the
+-- standing extras: rough places placed again, merged patches looked at
+-- closer) until this many seconds passed without a change; moving or a
+-- change starts them again. Until 2026-12-17 a stop got one round, and
+-- only with a rough place in view: standing a while at a crossing or
+-- a vendor heard nothing new around it.
+local STANDING_IDLE = 60
+local standingSince, idleLogged = nil, false
 
--- True when the walking memory holds a rough place in the walking
--- round's view.
-function module:roughInView()
-    if not Scan.namesSecret then
-        return false
-    end
-    local px, py, _, continent = UnitPosition("player")
-    if px == nil then
-        return false
-    end
-    -- The round asks known places this far in (zoom 0's radius; the
-    -- player's own zoom shows less until the round sets it).
-    local radius = (module.outdoorRadius or Scan.VIEW_RADIUS) - Scan.Presence.Memory.INNER
-    return self.presenceMemory:anyRough(px, py, continent, radius)
+-- A walking round changed something (a dot new, gone, moved or placed
+-- again): the rounds standing still go on another STANDING_IDLE.
+function module:roundChanged()
+    self.lastRoundChange = GetTime()
 end
 
 function module:walkTick()
@@ -612,19 +607,19 @@ function module:walkTick()
         end
         return
     end
-    local standing = false
-    if moving() then
-        standingSince, settledThisStop = nil, false
+    local standing = not moving()
+    if not standing then
+        standingSince, idleLogged = nil, false
     else
-        -- Standing still a moment: one round, only while a place a walking
-        -- round put down roughly is in view (settleRough in
-        -- presenceScan.lua); standing changes nothing else on the minimap.
         standingSince = standingSince or now
-        if settledThisStop or now - standingSince < SETTLE_AFTER or not self:roughInView() then
-            logNote("skip: standing")
+        if now - math.max(standingSince, self.lastRoundChange or 0) >= STANDING_IDLE then
+            if not idleLogged then
+                logNote("skip: standing, nothing changed for " .. STANDING_IDLE .. " s")
+                idleLogged = true
+            end
             return
         end
-        settledThisStop, standing = true, true
+        idleLogged = false
     end
     if InCombatLockdown() then
         logNote("skip: combat")

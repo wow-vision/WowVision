@@ -1497,6 +1497,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                     label = dot.name,
                     flag = dot.flag,
                     rough = dot.rough,
+                    memoryDot = dot,
                 })
             end
         end
@@ -1516,6 +1517,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 flag = c.known and c.flag or pass.flag,
                 baseline = pass.baseline,
                 rough = c.rough,
+                memoryDot = c.memoryDot,
                 text = nameAt(r.dots or {}),
             }
             local why = addPlace(places, place, group, px, py)
@@ -1566,6 +1568,17 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local settled = task.standing and settleRough(ctx, places, passes, px, py) or 0
     if settled > 0 then
         tinsert(passLog, "rough places placed again")
+        -- Its remembered dot and list entry moved first: placed again it
+        -- can lie beyond the match the update keeps a dot by (2026-12-17,
+        -- simulated: a mailbox moved 10 yards stayed rough, its entry where
+        -- it was).
+        for _, place in ipairs(places) do
+            local dot = place.memoryDot
+            if place.settled and dot ~= nil then
+                dot.wx, dot.wy, dot.rough = place.wx, place.wy, nil
+                moveEntry(dot.entryId, dot.wx, dot.wy)
+            end
+        end
     end
     -- The kinds this round asked about, and whether the minimap is in its
     -- small scale (Engine.minimapIndoors), which hides parts of a city.
@@ -1582,12 +1595,6 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         -- The walking rounds skip while the game says indoors.
         indoors = false,
     })
-    for _, m in ipairs(result.matched) do
-        if m.place.settled then
-            m.dot.rough = nil
-            moveEntry(m.dot.entryId, m.dot.wx, m.dot.wy)
-        end
-    end
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
@@ -1705,6 +1712,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         return
     end
     self.quietRun = nil
+    self:roundChanged()
     if #rimTexts > 0 then
         logNote("presence at the rim, not kept: " .. table.concat(rimTexts, "; "))
     end

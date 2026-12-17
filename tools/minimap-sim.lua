@@ -332,6 +332,7 @@ local Scan = WowVision.minimapScan
 M.store = Scan.Store.new()
 M._storeEntry = function(fields, match) return M.store:upsert(fields, match) end
 M._mapPosition = function() return nil end
+M.roundChanged = function() end
 dofile(root .. "/core/minimap/sweep.lua")
 dofile(root .. "/core/minimap/presenceScan.lua")
 local Engine = Scan.engine
@@ -436,7 +437,6 @@ else
     for r = 1, rounds do
         local frames = runTask(function(task)
             local state = Engine.capture(false)
-            task.state = state
             Engine.guardFrame(state)
             M:presenceWalk(task, state, 500, 400)
         end)
@@ -480,7 +480,6 @@ else
         else
             runTask(function(task)
                 local state = Engine.capture(false)
-                task.state = state
                 task.standing = true
                 Engine.guardFrame(state)
                 M:presenceWalk(task, state, 500, 400)
