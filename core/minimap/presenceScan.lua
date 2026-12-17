@@ -1707,6 +1707,26 @@ function module:presenceWalk(task, state, cursorX, cursorY)
         -- The walking rounds skip while the game says indoors.
         indoors = false,
     })
+    -- A rough dot met again by a place this standing round put down
+    -- itself (not at its known spot, not under the arrow): placed so, its
+    -- list entry moves too. The memory dot moved with the update, its
+    -- entry stayed: 2026-12-17 Stormwind, a mailbox found under the arrow
+    -- answered 7 yards off every round, and its entry stayed at the
+    -- player, which a dot under the arrow never answers at.
+    if task.standing then
+        for _, m in ipairs(result.matched) do
+            local dot, place = m.dot, m.place
+            if dot.rough and not place.known and not place.under and not place.baseline then
+                local entry = self.store:byId(dot.entryId)
+                local moved = entry ~= nil and Scan.distance(entry.wx, entry.wy, place.wx, place.wy) or 0
+                dot.rough = nil
+                moveEntry(dot.entryId, place.wx, place.wy)
+                settled = settled + 1
+                logNote(string.format("presence placed again: %s moved %.1f yd to world %.1f %.1f",
+                    dot.name or "?", moved, place.wx, place.wy))
+            end
+        end
+    end
     for _, dot in ipairs(result.gone) do
         logNote(string.format("presence gone: %s, %s", dot.name or "?", Scan.fromPlayer(px, py, dot.wx, dot.wy)))
         self.store:remove(dot.entryId)
