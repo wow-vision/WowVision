@@ -11,10 +11,12 @@
 --   root: folder holding core/minimap (default "."; an export of another
 --         commit to compare);
 --   layout: bootybay, bootyrows, bootymail, bootyreal (Booty Bay's bank
---         from WowNav's positions), city, field, road (see LAYOUTS);
+--         from WowNav's positions), stormwind, city, field, road (see
+--         LAYOUTS);
 --   mode scan (n scans in a row at one spot) or walk (n rounds walking
 --   north at 7 yards a second, mailbox and profession trainer tracked).
--- Environment (optional): SPEED (walk, yards a second; 0 stands still),
+-- Environment (optional): SIM_VIEW (the minimap's view radius, 233.3;
+--   150 for a city's small scale), SPEED (walk, yards a second; 0 stands still),
 --   START_X / START_Y (the player's first spot), MOVE_X / MOVE_Y (scan:
 --   the spot of the second and later scans), SPOTS="x,y;x,y" (scan: the
 --   spot of each scan in turn), SIM_ARROW=middle and SIM_ARROW_PX (how a
@@ -53,7 +55,7 @@ function UnitPosition(unit)
     return player.x, player.y, 0, 1
 end
 C_Map = { GetBestMapForUnit = function() return 1 end }
-local VIEW = 233.3
+local VIEW = tonumber(os.getenv("SIM_VIEW") or "233.3")
 local WIDTH = 198
 
 UIParent = {}
@@ -231,6 +233,29 @@ LAYOUTS.road = function()
     local d = {}
     local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
     add(400, 20, "Mailbox") add(700, -60, "TrainerProfession", 12) add(250, 150, "always")
+    return d
+end
+-- Stormwind's trade district from the 2026-12-17 08:01 scan's 13 places
+-- (the scan's own places, not checked against a database), origin the
+-- mailbox the user stood by at 08:10 (world -8881.4, 653.7); the other
+-- mailbox 33 yards north-east. The minimap is on its small scale there:
+-- SIM_VIEW=150.
+LAYOUTS.stormwind = function()
+    local d = {}
+    local function add(x, y, kind, hear) tinsert(d, { x = x, y = y, kind = kind, hear = hear or 9.4 }) end
+    add(72.0, -12.0, "always")
+    add(92.6, -45.7, "Repair", 12)
+    add(15.0, 17.8, "Innkeeper", 10)
+    add(29.1, -64.5, "Battlemaster", 10)
+    add(-56.0, -37.8, "Banker", 10)
+    add(0.0, 0.0, "Mailbox")
+    add(26.1, -20.1, "Mailbox")
+    add(31.2, -39.1, "TrivialQuests", 10)
+    add(97.0, -13.3, "TrivialQuests", 10)
+    add(87.2, 52.9, "Repair", 12)
+    add(101.5, -7.5, "Repair", 12)
+    add(62.9, 9.0, "Auctioneer", 10)
+    add(41.6, -0.5, "Battlemaster", 10)
     return d
 end
 local dots = LAYOUTS[layoutName]()
@@ -488,7 +513,7 @@ else
         offs("after the standing " .. (os.getenv("STOP") == "scan" and "scan" or "round"))
     end
     for _, l in ipairs(logLines) do
-        if l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") then print(l) end
+        if l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") or l:find("walking kinds") then print(l) end
     end
     print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
 end

@@ -1390,6 +1390,20 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local filters, spells = Scan.splitTracking(state.tracking)
     -- The player's own kinds, as their minimap shows them.
     local passes = kindPasses(presenceFilters(filters, true), spells)
+    -- Which kinds the rounds ask, logged when that changes: the round line
+    -- only counts them (2026-12-17 Stormwind: a mailbox 30 yards away
+    -- never heard while standing, "2 kinds at once", which two unknown).
+    local kindNames = {}
+    for _, pass in ipairs(passes) do
+        if not pass.baseline then
+            tinsert(kindNames, pass.label or pass.category)
+        end
+    end
+    local kindsText = table.concat(kindNames, ", ")
+    if kindsText ~= self.walkKindsLogged then
+        self.walkKindsLogged = kindsText
+        logNote("presence walking kinds: " .. (kindsText ~= "" and kindsText or "none"))
+    end
     Engine.trackingCost.calls, Engine.trackingCost.ms = 0, 0
     local memoryBefore = collectgarbage("count")
     local roundStart = GetTime()
