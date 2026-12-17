@@ -801,7 +801,7 @@ function Search.round(probe, world, how)
     }
     for _, dot in ipairs(known) do
         if asked[dot] and not seenNow[dot] and Model.judged(dot, judge) then
-            if world:miss(dot, Model.missWeight(dot.category, how.isScan)) then
+            if world:miss(dot, Model.missWeight(how.isScan)) then
                 tinsert(out.gone, dot)
             end
         end

@@ -61,14 +61,14 @@ Model.RING_SIZE = 2
 -- drops dots near its edge now and then, 2026-12-14).
 Model.RIM_SHARE = 0.9
 Model.JUDGE_SHARE = 0.75
--- Yards: a kind that stays put (mailbox, banker, trainer...) is judged
--- missing only this close (from further, levels and floors hide dots:
--- 2026-12-15 Booty Bay; the user keeps them for the session, 2026-12-16).
-Model.STAY_NEAR = 50
--- Checks in a row that must miss a dot: walking rounds, scans for kinds
--- that stay put; other kinds go with the first scan that misses them.
+-- Walking rounds in a row that must miss a dot of a kind that moves; a
+-- scan that misses it removes it at once. A kind that stays put (mailbox,
+-- banker, trainer...) is never removed by silence: the minimap hides
+-- such dots from some spots (2026-12-15 Booty Bay, floors; 2026-12-17
+-- Stormwind, a mailbox silent from 47 yards and once from 29 yards while
+-- it answered from 12 to 39), and the user keeps them for the session
+-- (2026-12-16, 2026-12-17).
 Model.GONE_ROUNDS = 3
-Model.STAY_SCANS = 2
 -- Yards beyond which a dot of a kind that moves (quest givers, nodes,
 -- unsorted) is forgotten (and on another continent).
 Model.FORGET = 1500
@@ -118,30 +118,24 @@ end
 -- True when a known dot's silence in this check counts against it: its
 -- kind was asked (how.kinds: category -> true), it lies where the minimap
 -- shows it (inside JUDGE of the view, not under the arrow, found the way
--- the player is now: indoors or outdoors, or seen both ways), a kind that
--- stays put only near, and not on the small city scale while walking
+-- the player is now: indoors or outdoors, or seen both ways), never a
+-- kind that stays put, and not on the small city scale while walking
 -- (how.frozen: there the minimap hides parts of a city, 2026-12-14).
 -- how: { px, py, viewRadius, kinds, indoors, frozen }.
 function Model.judged(dot, how)
-    if not (how.kinds[dot.category] or dot.baseline) or how.frozen then
+    if not (how.kinds[dot.category] or dot.baseline) or how.frozen or Model.staysPut(dot.category) then
         return false
     end
     if (dot.indoors == true) ~= (how.indoors == true) and not dot.seenBoth then
         return false
     end
     local d = distance(dot.wx, dot.wy, how.px, how.py)
-    if d > how.viewRadius * Model.JUDGE_SHARE or Model.underArrow(d) then
-        return false
-    end
-    return not Model.staysPut(dot.category) or d <= Model.STAY_NEAR
+    return d <= how.viewRadius * Model.JUDGE_SHARE and not Model.underArrow(d)
 end
 
 -- The share of "gone" one judged miss adds (a dot goes at 1).
-function Model.missWeight(category, isScan)
-    if not isScan then
-        return 1 / Model.GONE_ROUNDS
-    end
-    return Model.staysPut(category) and 1 / Model.STAY_SCANS or 1
+function Model.missWeight(isScan)
+    return isScan and 1 or 1 / Model.GONE_ROUNDS
 end
 
 -- True when two places of one kind are one dot. Two dots shown whatever

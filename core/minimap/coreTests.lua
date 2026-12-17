@@ -210,17 +210,17 @@ testRunner:addSuite("MinimapCore", {
         t:assertEqual(#world.dots, 0)
     end,
 
-    ["a mailbox gone needs two scans near it and is kept far away"] = function(t)
+    ["a mailbox silent on the minimap is never removed, scanning or walking"] = function(t)
         local m = fakeMinimap({ { wx = 30, wy = 20, kind = "Mailbox" }, { wx = 100, wy = 0, kind = "Mailbox" } })
         local world = World.new()
         round(m, world)
         t:assertEqual(#world.dots, 2)
         m.dots = {}
-        round(m, world)
-        t:assertEqual(#world.dots, 2, "one scan")
-        local r = round(m, world)
-        t:assertEqual(#r.gone, 1)
-        t:assertEqual(#world.dots, 1, "the far one stays (beyond 50 yards)")
+        for _ = 1, 3 do
+            t:assertEqual(#round(m, world).gone, 0)
+            t:assertEqual(#round(m, world, { MAIL }, false).gone, 0)
+        end
+        t:assertEqual(#world.dots, 2)
     end,
 
     ["walking rounds drop a missing dot after three rounds"] = function(t)
