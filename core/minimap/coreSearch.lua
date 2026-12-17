@@ -767,7 +767,7 @@ function Search.round(probe, world, how)
     local seenNow = {}
     for dot, dots in pairs(verified) do
         seenNow[dot] = true
-        world:seen(dot, { text = dots[1] ~= nil and dots[1].text or nil }, how.indoors)
+        world:seen(dot, { text = dots[1] and dots[1].text }, how.indoors)
     end
     local pairs_, fresh = world:match(found, how.continent)
     for _, p in ipairs(pairs_) do

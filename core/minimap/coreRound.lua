@@ -31,8 +31,15 @@ local ROUND_PAUSE = 2
 -- Yards a remembered silent answer is trusted less than it reached (the
 -- player moves a frame between placing the minimap and the answer).
 local EMPTY_SLACK = 2
--- The trace of every question, kept in WowVisionDump.minimapTrace.
-local TRACE_SIZE = 20000
+-- The trace of every question, kept in WowVisionDump.minimapTrace (about
+-- ten minutes of walking rounds, 55 bytes a line).
+local TRACE_SIZE = 30000
+
+-- True when UnitPosition's values can be used (secret checked first).
+local function usablePosition(px, py, continent)
+    return not WowVision.isSecret(px) and not WowVision.isSecret(py) and not WowVision.isSecret(continent)
+        and type(px) ~= "nil" and type(py) ~= "nil"
+end
 
 -- ---- on or off ----
 
@@ -90,6 +97,11 @@ local function makeProbe(task, state, cx, cy, filters, memo)
     local probe = {}
     function probe.view()
         local px, py, _, continent = UnitPosition("player")
+        -- No position (an instance, a loading screen): the task ends
+        -- (Engine.abort), nothing half done is kept.
+        if not usablePosition(px, py, continent) then
+            Engine.abort("no player position")
+        end
         local radius = Engine.viewRadius() or module.outdoorRadius
         return { px = px, py = py, continent = continent, ypu = radius / units, radius = radius }
     end
@@ -228,7 +240,9 @@ end
 -- where the name does not say it (user 2026-12-14: no distance).
 local function speech(dot)
     local kind = kindWord(dot)
-    if dot.text == nil then
+    -- The game's name may be secret: only tested for being there (no
+    -- comparison, not even with nil: core/secrets.lua's check order).
+    if not dot.text then
         return kind or dotName(dot)
     end
     return kind ~= nil and (dot.text .. ", " .. kind) or dot.text
@@ -236,7 +250,7 @@ end
 
 local function logText(dot, px, py)
     return string.format("%s%s, %s, world %.1f %.1f, %.1f yd exact",
-        dot.text ~= nil and "(name) " or "", dotName(dot), Scan.fromPlayer(px, py, dot.wx, dot.wy), dot.wx, dot.wy, dot.err or 0)
+        dot.text and "(name) " or "", dotName(dot), Scan.fromPlayer(px, py, dot.wx, dot.wy), dot.wx, dot.wy, dot.err or 0)
 end
 
 local function roundLine(label, r, seconds, task, kinds)
@@ -370,7 +384,7 @@ function module:coreWalk(task, state, cx, cy)
         return
     end
     local px, py, _, continent = UnitPosition("player")
-    if px == nil then
+    if not usablePosition(px, py, continent) then
         logNote("core: no player position")
         return
     end
@@ -481,7 +495,7 @@ function module:truthEvent(event)
         return false
     end
     local px, py, _, continent = UnitPosition("player")
-    if px == nil or WowVision.isSecret(px) then
+    if not usablePosition(px, py, continent) then
         return true
     end
     local dot, d = self.coreWorld:nearest(px, py, continent)

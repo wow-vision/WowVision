@@ -215,7 +215,8 @@ function World:seen(dot, place, indoors)
     if indoors ~= nil and (dot.indoors == true) ~= (indoors == true) then
         dot.seenBoth = true
     end
-    if place.text ~= nil then
+    -- (A secret name: tested only for being there, never compared.)
+    if place.text then
         dot.text = place.text
     end
     if place.err ~= nil and place.err <= dot.err then
