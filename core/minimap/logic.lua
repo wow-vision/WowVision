@@ -813,6 +813,19 @@ function Store:upsert(dot, matchRadius, taken)
     return entry, true
 end
 
+-- A new entry with these fields, whatever lies near (the new core decides
+-- which dots are one itself, coreModel.lua); returns it.
+function Store:add(fields)
+    local entry = {}
+    for key, value in pairs(fields) do
+        entry[key] = value
+    end
+    entry.id = self.nextId
+    self.nextId = self.nextId + 1
+    tinsert(self.entries, entry)
+    return entry
+end
+
 -- Entries of one category (nil: every one) on the continent within
 -- radius yards of a point (nil: any distance), nearest first, as
 -- { entry, distance }.

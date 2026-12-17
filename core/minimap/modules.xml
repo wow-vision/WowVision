@@ -14,6 +14,7 @@
   <Script file="sweep.lua" />
   <Script file="nameScan.lua" />
   <Script file="presenceScan.lua" />
+  <Script file="coreRound.lua" />
   <Script file="seen.lua" />
   <Script file="diagnostics.lua" />
   <Script file="scanner.lua" />

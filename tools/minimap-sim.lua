@@ -358,8 +358,33 @@ M.store = Scan.Store.new()
 M._storeEntry = function(fields, match, taken) return M.store:upsert(fields, match, taken) end
 M._mapPosition = function() return nil end
 M.roundChanged = function() end
+M.registerEvent = function() end
+M._speak = function() end
+M._standingCheck = function() return nil end
+M._saveDump = function() end
+WowVisionDump = {}
 dofile(root .. "/core/minimap/sweep.lua")
 dofile(root .. "/core/minimap/presenceScan.lua")
+-- CORE=1: the new core (coreModel, coreSearch, coreRound) instead of the
+-- old presence path.
+local CORE = os.getenv("CORE") == "1"
+if CORE then
+    dofile(root .. "/core/minimap/coreModel.lua")
+    dofile(root .. "/core/minimap/coreSearch.lua")
+    dofile(root .. "/core/minimap/coreRound.lua")
+end
+local function scanBody(task)
+    if CORE then
+        return M:coreScanBody(task, player.x, player.y, 1, 1, VIEW)
+    end
+    return M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+end
+local function walkRound(task, state)
+    if CORE then
+        return M:coreWalk(task, state, 500, 400)
+    end
+    return M:presenceWalk(task, state, 500, 400)
+end
 local Engine = Scan.engine
 
 local function runTask(body)
@@ -413,7 +438,7 @@ if mode == "scan" then
         Engine.shrink(500, 400)
         Engine.wait()
         Engine.readFirst(6)
-        M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+        scanBody(task)
     end)
     for _, l in ipairs(logLines) do print(l) end
     print(string.format("SCAN: %d frames = %.1f s at 60 fps, %d questions, %d tracking switches, result: %s",
@@ -429,9 +454,9 @@ if mode == "scan" then
     end
     -- every real dot the minimap could show: found as its kind within 8
     -- yards, or missed (a dot under the arrow or past the view left out)
-    local KIND_CATEGORY = { always = "unsorted" }
+    local KIND_CATEGORY = { always = "unsorted", TrivialQuests = "questGiver", AccountCompletedQuests = "questGiver" }
     for _, f in ipairs(FILTERS) do
-        KIND_CATEGORY[f[2]] = Scan.FILTER_CATEGORY[f[2]]
+        KIND_CATEGORY[f[2]] = Scan.FILTER_CATEGORY[f[2]] or KIND_CATEGORY[f[2]]
     end
     local missed = {}
     for _, dot in ipairs(dots) do
@@ -465,7 +490,7 @@ else
             -- SPEED=0: standing rounds, as module:walkTick starts them.
             task.standing = player.speed == 0
             Engine.guardFrame(state)
-            M:presenceWalk(task, state, 500, 400)
+            walkRound(task, state)
         end)
         total = total + frames
         -- the pause between rounds (2 s), walking on
@@ -502,20 +527,20 @@ else
                 Engine.shrink(500, 400)
                 Engine.wait()
                 Engine.readFirst(6)
-                M:presenceScanBody(task, player.x, player.y, 1, 1, VIEW)
+                scanBody(task)
             end)
         else
             runTask(function(task)
                 local state = Engine.capture(false)
                 task.standing = true
                 Engine.guardFrame(state)
-                M:presenceWalk(task, state, 500, 400)
+                walkRound(task, state)
             end)
         end
         offs("after the standing " .. (os.getenv("STOP") == "scan" and "scan" or "round"))
     end
     for _, l in ipairs(logLines) do
-        if os.getenv("SIM_FULLLOG") or l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") or l:find("walking kinds") then print(l) end
+        if os.getenv("SIM_FULLLOG") or l:find("presence round") or l:find("core round") or l:find("core quiet") or l:find("core new") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") or l:find("walking kinds") then print(l) end
     end
     print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
 end

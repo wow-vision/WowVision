@@ -3588,6 +3588,7 @@ local parseOnly = {
     "core/minimap/sweep.lua",
     "core/minimap/nameScan.lua",
     "core/minimap/presenceScan.lua",
+    "core/minimap/coreRound.lua",
     "core/minimap/seen.lua",
     "core/minimap/diagnostics.lua",
     "core/minimap/scanner.lua",

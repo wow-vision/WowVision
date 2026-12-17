@@ -407,6 +407,9 @@ function module:scanBody(task)
         Engine.readFirst(6)
     end
     if Scan.namesSecret then
+        if self:coreOn() then
+            return self:coreScanBody(task, px, py, continent, mapId, viewRadius)
+        end
         return self:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     end
 
@@ -533,7 +536,11 @@ function module:walkCheck(standing)
             return
         end
         if Scan.namesSecret then
-            module:presenceWalk(task, state, x, y)
+            if module:coreOn() then
+                module:coreWalk(task, state, x, y)
+            else
+                module:presenceWalk(task, state, x, y)
+            end
             return
         end
         module:nameWalk(task, state, x, y, dots)
@@ -650,6 +657,9 @@ local LOAD_SETTLE = 5
 module:registerEvent("event", "PLAYER_ENTERING_WORLD")
 
 function module:onEvent(event)
+    if self:truthEvent(event) then
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then
         self.walkPauseUntil = math.max(self.walkPauseUntil or 0, GetTime() + LOAD_SETTLE)
     end
@@ -677,6 +687,8 @@ local COMMANDS = {
         module.places = {}
         module.walk = Scan.Walk.new()
         module:resetPresence()
+        module.coreWorld:clear()
+        module.coreEmpty:clear()
         logNote("cleared: seen entries and walking memory")
         speak(L["Seen entries cleared"])
     end,
@@ -684,7 +696,16 @@ local COMMANDS = {
         WowVision.testing.showResults(module:logText())
     end,
     walk = function()
-        WowVision.testing.showResults(module:walkText())
+        WowVision.testing.showResults(module:coreOn() and module:coreText() or module:walkText())
+    end,
+    -- Trial switch between the old presence path and the new core.
+    core = function()
+        local on = not module:coreOn()
+        module:setCore(on)
+        speak(on and "New scanner core on, lists cleared" or "Old scanner core on, lists cleared")
+    end,
+    probe = function()
+        module:coreProbe()
     end,
     raw = function()
         module:rawRead()
@@ -694,7 +715,7 @@ local COMMANDS = {
 module:registerCommand({
     name = "mscan",
     scope = "WowVision",
-    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one)",
+    description = "Minimap scanner: scan now; 'list' shows every seen entry, 'clear' forgets them and the walking memory, 'log' shows how the last scan and the walking check went, 'walk' what the walking check remembers, 'raw' one unparsed minimap read, 'sku' the sweep test (the scan's and the walking check's sweeps against a full-size one), 'core' switches between the old and the new scanner core (trial), 'probe' measures the nearest known dot at minimap sizes 1, 2, 4 and 8",
     func = function(args)
         local word = (args or ""):lower():match("^%s*(%S+)")
         local command = word ~= nil and COMMANDS[word] or nil

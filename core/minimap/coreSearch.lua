@@ -115,14 +115,15 @@ local function quarters(cell, level)
     return out
 end
 
--- opts: explain = { { wx, wy, err } } exactly placed dots known to answer
+-- opts: arrowKnown = true when a known dot lies under the arrow (the ring
+-- is not asked); explain = { { wx, wy, err } } exactly placed dots known to answer
 -- now (Search.check): a square that would hear one is split unasked, and
 -- on the finest level counts as that dot (unseen: an area about one icon
 -- wide). Returns { spots = { wx, wy, side, size } squares where a dot
 -- answers, asked, skipped (remembered empty), unseen }.
--- A square that answered while none of its quarters did (a dot heard only
--- from further: under the arrow, or a stale read) is a spot itself, at
--- its own size.
+-- A square that answered while none of its quarters did is no spot: the
+-- dot it heard lies beyond what the quarters cover (the player walked on,
+-- a dot at the rim; the dot under the arrow has the ring below).
 function Search.detect(probe, opts)
     opts = opts or {}
     local explain = opts.explain or {}
@@ -141,7 +142,6 @@ function Search.detect(probe, opts)
             end
         end
     end
-    local heardParents = {}
     for level, size in ipairs(Model.SIZES) do
         local last = level == #Model.SIZES
         local nextCells = {}
@@ -162,9 +162,6 @@ function Search.detect(probe, opts)
             elseif covered(points, empties, now) or (probe.knownEmpty ~= nil and not Search.atArrow(c, now) and probe.knownEmpty(points)) then
                 out.skipped = out.skipped + 1
             elseif near then
-                if c.parent ~= nil then
-                    c.parent.childHeard = true
-                end
                 if last then
                     out.unseen = out.unseen + 1
                 else
@@ -176,13 +173,9 @@ function Search.detect(probe, opts)
                 out.asked = out.asked + 1
                 c.size = size
                 if heard(probe.ask(c.wx, c.wy, size)) then
-                    if c.parent ~= nil then
-                        c.parent.childHeard = true
-                    end
                     if last then
                         tinsert(out.spots, { wx = c.wx, wy = c.wy, side = c.side, size = size })
                     else
-                        tinsert(heardParents, c)
                         for _, q in ipairs(quarters(c, level + 1)) do
                             tinsert(nextCells, q)
                         end
@@ -220,7 +213,9 @@ function Search.detect(probe, opts)
     local ring = (Model.ARROW / finest + 1) * v2.ypu
     local reachYards = Model.reach(finest) * v2.ypu
     local heardRing = 0
-    for i = 0, Search.ARROW_POINTS - 1 do
+    -- A known dot under the arrow is what the ring would hear: not asked
+    -- (that dot is neither judged nor placed anew while there).
+    for i = 0, opts.arrowKnown and -1 or Search.ARROW_POINTS - 1 do
         local a = 2 * math.pi * i / Search.ARROW_POINTS
         local x, y = v2.px + ring * math.cos(a), v2.py + ring * math.sin(a)
         local explained = false
@@ -243,34 +238,6 @@ function Search.detect(probe, opts)
     end
     if heardRing > 0 then
         tinsert(out.spots, { wx = v2.px, wy = v2.py, side = 2 * Model.ARROW_YARDS, size = finest, arrow = true })
-    end
-    -- A coarser square hears further than its quarters: one beside a dot
-    -- found on the finest level heard that dot. Only one with no such dot
-    -- within both reaches stands for a dot of its own.
-    local fine = {}
-    for _, s in ipairs(out.spots) do
-        tinsert(fine, s)
-    end
-    for _, c in ipairs(heardParents) do
-        if not c.childHeard then
-            local explained = false
-            for _, s in ipairs(fine) do
-                local extra = s.arrow and Model.ARROW_YARDS or 0
-                if distance(c.wx, c.wy, s.wx, s.wy) <= (Model.reach(c.size) + Model.reach(s.size)) * ypu + extra then
-                    explained = true
-                    break
-                end
-            end
-            for _, e in ipairs(explain) do
-                if distance(c.wx, c.wy, e.wx, e.wy) <= Model.reach(c.size) * ypu + (e.err or 0) then
-                    explained = true
-                    break
-                end
-            end
-            if not explained then
-                tinsert(out.spots, { wx = c.wx, wy = c.wy, side = c.side, size = c.size })
-            end
-        end
     end
     out.arrowRing = heardRing
     return out
@@ -392,18 +359,141 @@ function Search.place(spots, ypu)
             size = size,
             squares = #g,
             split = wasSplit[g] or nil,
+            arrow = g[1].arrow,
+            box = { minX = minX, maxX = maxX, minY = minY, maxY = maxY, side = side },
         })
     end
     return places
 end
 
+-- Halvings of each edge (Search.refine).
+Search.EDGE_HALVINGS = 6
+
+-- Each place's edges found to a fraction of a square: along the lines
+-- through its middle, from the middle (it answers) out to past the
+-- farthest edge one dot can have (silent, else a neighbour answers there
+-- and the edge is left), halving finds where the answer stops. The middle
+-- of two opposite edges is the dot's middle, whatever its icon size (the
+-- hit area is the same both ways). Asked with the detecting kinds still
+-- on. Not for a dot under the arrow or one heard only from further.
+function Search.refine(probe, places)
+    local asked = 0
+    local out = {}
+    local function hears(x, y, size)
+        asked = asked + 1
+        return heard(probe.ask(x, y, size))
+    end
+    for _, place in ipairs(places) do
+        if place.box ~= nil and not place.arrow and place.size == Model.finest() then
+            local size = place.size
+            local reach = Model.reach(size) * probe.view().ypu + place.box.side
+            -- Yards out from (x0, y0) along (dx, dy) where the answer stops.
+            local function edge(x0, y0, dx, dy)
+                if hears(x0 + dx * reach, y0 + dy * reach, size) then
+                    return nil
+                end
+                local lo, hi = 0, reach
+                for _ = 1, Search.EDGE_HALVINGS do
+                    local mid = (lo + hi) / 2
+                    if hears(x0 + dx * mid, y0 + dy * mid, size) then
+                        lo = mid
+                    else
+                        hi = mid
+                    end
+                end
+                return (lo + hi) / 2
+            end
+            -- The middle, or (a place of several kinds, one kind on) the
+            -- first of four points round it that answers.
+            local x0, y0 = nil, nil
+            local r = place.err
+            for _, d in ipairs({ { 0, 0 }, { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
+                if x0 == nil and hears(place.wx + d[1], place.wy + d[2], size) then
+                    x0, y0 = place.wx + d[1], place.wy + d[2]
+                end
+            end
+            if x0 ~= nil then
+                place.wx, place.wy = x0, y0
+                local east, west = edge(x0, y0, 1, 0), edge(x0, y0, -1, 0)
+                if east ~= nil and west ~= nil then
+                    place.wx = x0 + (east - west) / 2
+                end
+                local north, south = edge(place.wx, y0, 0, 1), edge(place.wx, y0, 0, -1)
+                if north ~= nil and south ~= nil then
+                    place.wy = y0 + (north - south) / 2
+                end
+                if east ~= nil and west ~= nil and north ~= nil and south ~= nil then
+                    place.err = reach / 2 ^ Search.EDGE_HALVINGS
+                    place.refined = true
+                    local ypu = probe.view().ypu
+                    local widest = 2 * Model.HEAR_MAX / size * ypu * 1.05
+                    if east + west > widest or north + south > widest then
+                        -- Wider than one dot: several in a row (below).
+                        local row = Search.row(place, size, ypu, edge)
+                        if row ~= nil then
+                            for _, p in ipairs(row) do
+                                tinsert(out, p)
+                            end
+                            place = nil
+                        end
+                    end
+                end
+            end
+        end
+        if place ~= nil then
+            tinsert(out, place)
+        end
+    end
+    return asked, out
+end
+
+-- A refined place wider than any one dot: dots touching even at the
+-- finest size (2026-12-14 Booty Bay: three quest givers in a row made one
+-- patch). No question tells them apart, but the shape does: along its
+-- longest direction (of four, the diagonals too) the row is as long as
+-- its dots' spacing plus one dot. Its dots are spaced by the smallest
+-- icon (most kinds) from end to end, as rough as half an icon. edge(x0,
+-- y0, dx, dy): yards out to where the answer stops (Search.refine).
+-- Returns the places, or nil when no end is found.
+function Search.row(place, size, ypu, edge)
+    local h = Model.HEAR_MIN / size * ypu
+    local s = math.sqrt(0.5)
+    local best = nil
+    for _, d in ipairs({ { 1, 0 }, { 0, 1 }, { s, s }, { s, -s } }) do
+        local a, b = edge(place.wx, place.wy, d[1], d[2]), edge(place.wx, place.wy, -d[1], -d[2])
+        if a ~= nil and b ~= nil and (best == nil or a + b > best.a + best.b) then
+            best = { a = a, b = b, d = d }
+        end
+    end
+    if best == nil then
+        return nil
+    end
+    local length = best.a + best.b
+    local count = math.max(2, math.floor((length - 2 * h) / (2 * h) + 0.5) + 1)
+    local out = {}
+    for i = 0, count - 1 do
+        -- From one end (b side) to the other, one icon's half in.
+        local t = -best.b + h + (length - 2 * h) * i / (count - 1)
+        local p = {}
+        for k, v in pairs(place) do
+            p[k] = v
+        end
+        p.wx, p.wy = place.wx + best.d[1] * t, place.wy + best.d[2] * t
+        p.err = h / 2
+        p.row = count
+        tinsert(out, p)
+    end
+    return out
+end
+
 -- ---- 4. the kinds of each place ----
 
 -- A place asked at its own size: the middle, then four points round it.
+-- Second result: true when the middle itself answered.
 local function askPlace(probe, place)
     local dots = probe.ask(place.wx, place.wy, place.size)
     if heard(dots) then
-        return dots
+        return dots, true
     end
     local v = probe.view()
     local r = math.min(place.err, Model.emptyReach(place.size) * v.ypu)
@@ -446,9 +536,9 @@ function Search.classify(probe, places, baseline, kinds)
     probe.switch({})
     local rest = {}
     for _, place in ipairs(places) do
-        local dots = askPlace(probe, place)
+        local dots, direct = askPlace(probe, place)
         if heard(dots) then
-            tinsert(results, { place = place, pass = baseline, text = dots[1].text })
+            tinsert(results, { place = place, pass = baseline, text = dots[1].text, direct = direct })
         else
             tinsert(rest, place)
         end
@@ -461,12 +551,12 @@ function Search.classify(probe, places, baseline, kinds)
                 probe.switch(half)
                 local hit = {}
                 for _, place in ipairs(list) do
-                    local dots = askPlace(probe, place)
+                    local dots, direct = askPlace(probe, place)
                     if heard(dots) then
                         tinsert(hit, place)
                         if #half == 1 then
                             found[place] = true
-                            tinsert(results, { place = place, pass = half[1], text = dots[1].text })
+                            tinsert(results, { place = place, pass = half[1], text = dots[1].text, direct = direct })
                         end
                     end
                 end
@@ -488,6 +578,51 @@ function Search.classify(probe, places, baseline, kinds)
     return results, unresolved
 end
 
+-- ---- 5. a place of several kinds: each kind placed alone ----
+
+-- Two dots of different kinds closer than the finest size tells apart
+-- (a banker and an auctioneer 13 yards apart) are one place that answered
+-- both kinds; with one kind on, only its dot answers, and its edges place
+-- it (Search.refine). A dot shown whatever tracking is on is placed with
+-- every filter off. A kind whose dot does not answer alone keeps the
+-- shared place. Returns the results, each with a place of its own.
+function Search.apart(probe, results)
+    local byPlace, order = {}, {}
+    for _, r in ipairs(results) do
+        if byPlace[r.place] == nil then
+            byPlace[r.place] = {}
+            tinsert(order, r.place)
+        end
+        tinsert(byPlace[r.place], r)
+    end
+    local out = {}
+    for _, place in ipairs(order) do
+        local list = byPlace[place]
+        if #list == 1 or place.arrow or place.box == nil then
+            for _, r in ipairs(list) do
+                tinsert(out, r)
+            end
+        else
+            for _, r in ipairs(list) do
+                local own = {}
+                for k, v in pairs(place) do
+                    own[k] = v
+                end
+                own.err = math.max(place.err, place.box.side / 2)
+                probe.switch(r.pass.baseline and {} or { r.pass })
+                local _, mine = Search.refine(probe, { own })
+                for _, p in ipairs(mine) do
+                    if not p.refined then
+                        p.wx, p.wy, p.err = place.wx, place.wy, place.err
+                    end
+                    tinsert(out, { place = p, pass = r.pass, text = r.text, direct = r.direct })
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- ---- the round: the steps in order, the world store updated ----
 
 -- Yards round a group member whose own dot answers like any other.
@@ -499,8 +634,8 @@ Search.GROUP_YARDS = 12
 --   isScan, indoors (the game's), frozen (walking on the small scale),
 --   continent, mapId, group ({ wx, wy } of group members) }.
 -- Returns { new = dots added, seen = dots found again, moved = dots placed
--- anew, gone = dots dropped as missing, rim = places at the rim (not
--- kept), unresolved = places no kind answered for, stats }.
+-- anew, gone = dots dropped as missing, rim = places at the rim with
+-- their kind ({ wx, wy, category, label }, not kept), unresolved = places no kind answered for, stats }.
 function Search.round(probe, world, how)
     local v = probe.view()
     local out = { new = {}, seen = {}, moved = {}, gone = {}, rim = {}, unresolved = {}, stats = {} }
@@ -533,9 +668,16 @@ function Search.round(probe, world, how)
             end
         end
     end
-    local det = Search.detect(probe, { explain = explain })
+    local arrowKnown = false
+    for _, dot in ipairs(known) do
+        if Model.underArrow(distance(dot.wx, dot.wy, v.px, v.py) - (dot.err or 0)) then
+            arrowKnown = true
+        end
+    end
+    local det = Search.detect(probe, { explain = explain, arrowKnown = arrowKnown })
     stats.asked, stats.skipped, stats.unseen, stats.spots = det.asked, det.skipped, det.unseen, #det.spots
     local places = Search.place(det.spots, v.ypu)
+    stats.refineAsked, places = Search.refine(probe, places)
     local kept = {}
     local now = probe.view()
     for _, place in ipairs(places) do
@@ -548,17 +690,27 @@ function Search.round(probe, world, how)
         end
         if atMember then
             stats.atGroup = (stats.atGroup or 0) + 1
-        elseif d > now.radius * Model.RIM_SHARE then
-            tinsert(out.rim, place)
         else
+            -- At the rim only the direction is real: its kinds are asked
+            -- (the scan says how many far), it is not kept.
+            place.rim = d > now.radius * Model.RIM_SHARE or nil
             tinsert(kept, place)
         end
     end
     stats.places = #kept
     local results, unresolved = Search.classify(probe, kept, how.baseline, how.kinds)
-    out.unresolved = unresolved
+    -- (One at the rim that went quiet left the view while walking.)
+    for _, place in ipairs(unresolved) do
+        if not place.rim then
+            tinsert(out.unresolved, place)
+        end
+    end
+    results = Search.apart(probe, results)
     local found = {}
     for _, r in ipairs(results) do
+      if r.place.rim then
+        tinsert(out.rim, { wx = r.place.wx, wy = r.place.wy, category = r.pass.category, label = r.pass.label })
+      else
         tinsert(found, {
             wx = r.place.wx,
             wy = r.place.wy,
@@ -568,8 +720,49 @@ function Search.round(probe, world, how)
             flag = r.pass.flag,
             baseline = r.pass.baseline,
             text = r.text,
+            refined = r.place.refined,
+            direct = r.direct,
         })
+      end
     end
+    -- One dot found twice this round (two parts of a split patch each
+    -- heard it): the one rule again, the more exact place kept. And a
+    -- place its edges did not place, lying within hearing of a better
+    -- placed dot of its kind, heard that dot and is none (2026-12-17
+    -- simulated Booty Bay: an auctioneer and two repairers in a chain made
+    -- one patch, cut into one part too many; that part and the
+    -- auctioneer's place each heard a repairer). Better: placed by its
+    -- edges, then answered at its own middle, then the smaller error.
+    local function rank(f)
+        return (f.refined and 0 or 2) + (f.direct and 0 or 1)
+    end
+    table.sort(found, function(a, b)
+        if rank(a) ~= rank(b) then
+            return rank(a) < rank(b)
+        end
+        return a.err < b.err
+    end)
+    local hearing = Model.reach(Model.finest()) * v.ypu
+    local unique = {}
+    for _, f in ipairs(found) do
+        local twice = false
+        for _, u in ipairs(unique) do
+            if Model.sameDot(f, u) then
+                twice = true
+                break
+            end
+            local sameKind = f.category == u.category or (f.baseline and u.baseline)
+            if sameKind and not f.refined and distance(f.wx, f.wy, u.wx, u.wy) <= hearing + f.err then
+                twice = true
+                break
+            end
+        end
+        if not twice then
+            tinsert(unique, f)
+        end
+    end
+    stats.twice = #found - #unique
+    found = unique
     -- Known dots that answered at their place count as seen.
     local seenNow = {}
     for dot, dots in pairs(verified) do

@@ -281,6 +281,64 @@ testRunner:addSuite("MinimapCore", {
         t:assertTrue(d <= 4, "placed " .. tostring(d) .. " yards off")
     end,
 
+    ["three quest givers touching in a row are three dots"] = function(t)
+        -- Booty Bay 2026-12-14: three in a row made one patch. Outdoors.
+        local m = fakeMinimap({
+            { wx = 19, wy = 57, kind = "always" },
+            { wx = -20, wy = 57, kind = "always" },
+            { wx = 28, wy = -47, kind = "always" },
+            { wx = 10, wy = -60, kind = "always" },
+        }, { radius = 233.3 })
+        local world = World.new()
+        round(m, world)
+        t:assertEqual(countOf(world, "unsorted"), 4)
+        for _, d in ipairs(m.dots) do
+            local _, off = nearestOf(world, "unsorted", d.wx, d.wy)
+            t:assertTrue(off <= 6, string.format("%.0f %.0f placed %.1f yards off", d.wx, d.wy, off))
+        end
+    end,
+
+    ["an auctioneer and two repairers in a chain make no extra repairer"] = function(t)
+        local m = fakeMinimap({
+            { wx = 71, wy = -60, kind = "Auctioneer", hear = 10 },
+            { wx = 87, wy = -56, kind = "Repair", hear = 12 },
+            { wx = 118, wy = -47, kind = "Repair", hear = 12 },
+        }, { radius = 233.3 })
+        local world = World.new()
+        round(m, world)
+        t:assertEqual(countOf(world, "repair"), 2)
+        t:assertEqual(countOf(world, "auctioneer"), 1)
+    end,
+
+    ["the bank corner: banker, auctioneer and mailbox each placed on its own"] = function(t)
+        local m = fakeMinimap({
+            { wx = 44, wy = 64, kind = "Banker", hear = 10 },
+            { wx = 51, wy = 61, kind = "Auctioneer", hear = 10 },
+            { wx = 61, wy = 51, kind = "Mailbox" },
+        }, { radius = 233.3 })
+        local world = World.new()
+        round(m, world)
+        for _, d in ipairs({ { "banker", 44, 64 }, { "auctioneer", 51, 61 }, { "mailboxes", 61, 51 } }) do
+            local dot, off = nearestOf(world, d[1], d[2], d[3])
+            t:assertNotNil(dot, d[1])
+            t:assertTrue(off <= 2, d[1] .. " placed " .. tostring(off) .. " yards off")
+        end
+    end,
+
+    ["standing at a known mailbox, the rounds stay quiet and switch nothing"] = function(t)
+        local m = fakeMinimap({ { wx = 1, wy = 1, kind = "Mailbox" }, { wx = 26, wy = -20, kind = "Mailbox" } })
+        local world = World.new()
+        round(m, world, { MAIL }, false)
+        t:assertEqual(countOf(world, "mailboxes"), 2)
+        m.switches = 0
+        for _ = 1, 3 do
+            local r = round(m, world, { MAIL }, false)
+            t:assertEqual(#r.new + #r.gone, 0)
+        end
+        -- One switch a round: the player's own kinds at the start.
+        t:assertEqual(m.switches, 3)
+    end,
+
     ["world identity: one kind within both errors, nearest pairs first"] = function(t)
         local world = World.new()
         local a = world:add({ wx = 0, wy = 0, err = 2, category = "mailboxes" }, 1)
