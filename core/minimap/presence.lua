@@ -575,7 +575,10 @@ Presence.GROUP_RADIUS = 12
 --    the distance (placing grows rougher further out), narrower where
 --    both were placed exactly (known places, a kind's own sweep).
 -- 3. A place of another kind within BASELINE_SAME of a dot shown whatever
---    tracking is on is that dot (it answers for every kind).
+--    tracking is on is that dot (it answers for every kind). Not a dot
+--    under the arrow (place.under): its ring had points quiet with every
+--    filter off, so it is no such dot (2026-12-17 Stormwind, a mailbox
+--    the player stood on, 11 yards from a quest giver dot, dropped so).
 -- The walking memory (Memory:update) matches a remembered dot to a place
 -- of its kind within the larger match of the two, rule 2 without the
 -- narrowing: a dot is placed anew each round, a few yards off each time.
@@ -660,7 +663,8 @@ function Presence.samePlace(a, b, match)
     if a.category == b.category and gap <= Presence.kindReach(a, b, match) then
         return true
     end
-    return not (a.known and b.known) and b.baseline and not a.baseline and gap <= Presence.BASELINE_SAME
+    return not (a.known and b.known) and b.baseline and not a.baseline and not a.under
+        and gap <= Presence.BASELINE_SAME
 end
 
 -- The kinds a pass can sort: the sorted filters (Scan.FILTER_CATEGORY,

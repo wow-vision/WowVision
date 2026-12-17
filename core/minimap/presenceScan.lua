@@ -197,11 +197,16 @@ local function findSpots(task, state, cursorX, cursorY, ignore, memo, within, sc
             local d = Scan.distance(spots[1].x, spots[1].y, p.x, p.y)
             nearest = (nearest == nil or d < nearest) and d or nearest
         end
+        -- Every spot (a few), so a dot never heard shows in a log.
+        local at = {}
+        for i = 1, math.min(#spots, 6) do
+            tinsert(at, string.format("%.0f %.0f", spots[i].x, spots[i].y))
+        end
         logNote(string.format(
-            "presence check heard %d spots, first at %.0f %.0f (nearest dot to ignore %s); %d questions, %d squares known empty",
+            "presence check heard %d spots at %s%s (nearest dot to ignore %s); %d questions, %d squares known empty",
             #spots,
-            spots[1].x,
-            spots[1].y,
+            table.concat(at, "; "),
+            #spots > 6 and " ..." or "",
             nearest ~= nil and string.format("%.0f units away", nearest) or "none",
             asked,
             skipped
@@ -398,10 +403,13 @@ local function findGroup(ctx, list, known)
     -- heard a few rounds later (asked every round, the rounds near quest
     -- givers took 15 to 20 percent longer, simulated).
     -- Standing, the ring stays where it is: asked in the standing rounds
-    -- too (2026-12-17).
-    if (ctx.memo == nil or ctx.task.standing) and not list[1].baseline and #ignored > 0 then
+    -- too (2026-12-17). A known dot that answered at its place is left out
+    -- the same way and blinds the same ring: 2026-12-17 Stormwind, a scan
+    -- beside a known mailbox never heard the second one 20 yards on (12
+    -- units, inside its 21); asked round those too.
+    if (ctx.memo == nil or ctx.task.standing) and not list[1].baseline and #skip > 0 then
         local near = findSpots(ctx.task, ctx.state, ctx.cx, ctx.cy, skip, memo,
-            Presence.squaresNear(ignored, IGNORE_REACH), LOCAL_SCALES)
+            Presence.squaresNear(skip, IGNORE_REACH), LOCAL_SCALES)
         info.ringSpots = #near
         for _, s in ipairs(near) do
             if not Presence.nearAnyOffset(s.x, s.y, spots, ctx.reach) then
