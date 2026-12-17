@@ -256,7 +256,7 @@ local function confirmKinds(places, filters, firstPass, px, py, ask)
         for _, place in ipairs(places) do
             local again = false
             if renamed[place] then
-                local match = Scan.matchFor(Scan.distance(place.wx, place.wy, px, py))
+                local match = Presence.MATCH
                 for _, other in ipairs(kept) do
                     if other.baseline and Presence.samePlace(place, other, match) then
                         again = true
@@ -680,6 +680,49 @@ local function findGroup(ctx, list, known)
                 tinsert(leaveOut, { x = ox, y = oy })
             end
         end
+        -- A place no single kind answered at is most often the middle of
+        -- two dots the sweep took for one (a patch no larger than one
+        -- dot's: two mailboxes 33 yards apart in Stormwind's small scale)
+        -- or a dot under the player's arrow heard only round it. Swept
+        -- close round it on the double-size minimap with the group on,
+        -- where two dots stand apart, each new place sorted at its place
+        -- as before. Only what that leaves goes to the local checks below,
+        -- which hear every neighbour in a crowded square and so split
+        -- down to single kinds: 2026-12-17 Stormwind, six such places
+        -- took 30 checks and 40 of a scan's 77 seconds.
+        if #lostAt > 0 then
+            switchTo(ctx.filters, list)
+            local again = ctx.sweepNear(lostAt, leaveOut, CLOSE_SWEEP)
+            info.lostClose = #again
+            if #again > 0 then
+                local items2 = {}
+                for _, c in ipairs(again) do
+                    tinsert(items2, { cand = c })
+                end
+                local sorted2 = Presence.sortByKind(list, items2, function(g)
+                    switchTo(ctx.filters, g)
+                end, function(cand)
+                    return ctx.askAt(cand, SORT_SCALE, SORT_RING)
+                end, ctx.likely)
+                local placedAt = {}
+                for _, r in ipairs(sorted2) do
+                    info.lostFound = (info.lostFound or 0) + 1
+                    tinsert(results, r)
+                    local ox, oy = ctx.offsetOf(r.cand)
+                    if ox ~= nil then
+                        tinsert(placedAt, { x = ox, y = oy })
+                        tinsert(leaveOut, { x = ox, y = oy })
+                    end
+                end
+                local still = {}
+                for _, a in ipairs(lostAt) do
+                    if not Presence.nearAnyOffset(a.x, a.y, placedAt, CLOSE_SWEEP.near) then
+                        tinsert(still, a)
+                    end
+                end
+                lostAt = still
+            end
+        end
         local function lostSearch(group, centers)
             switchTo(ctx.filters, group)
             info.lostChecks = (info.lostChecks or 0) + 1
@@ -757,9 +800,10 @@ local function groupLogText(label, info)
                 and (", " .. info.neighbours .. " known places heard only their neighbours (not shown)")
             or "",
         (info.lost > 0 or info.beside > 0) and string.format(
-            ", %d places no single kind answered for, %d beside a dot shown whatever tracking is on (%d checks around them, %d places found there)",
+            ", %d places no single kind answered for, %d beside a dot shown whatever tracking is on (%d placed close round them at double size, %d checks around them, %d places found there)",
             info.lost,
             info.beside,
+            info.lostClose or 0,
             info.lostChecks or 0,
             info.lostFound or 0
         ) or ""
@@ -819,7 +863,7 @@ local function settleRough(ctx, places, passes, px, py)
             end
             if #group > 0 then
                 switchTo(ctx.filters, group)
-                local best, bestD = nil, place.match or Scan.matchFor(Scan.distance(place.wx, place.wy, px, py))
+                local best, bestD = nil, place.match or Presence.MATCH
                 for _, c in ipairs(ctx.sweepNear({ { x = ox, y = oy } }, ctx.ignoreNow(), SETTLE_SWEEP)) do
                     local d = Scan.distance(c.wx, c.wy, place.wx, place.wy)
                     if d <= bestD then
@@ -1226,7 +1270,7 @@ function module:presenceScanBody(task, px, py, continent, mapId, viewRadius)
     local tally, kept, far = newTally(), {}, {}
     for _, place in ipairs(places) do
         local d = Scan.distance(place.wx, place.wy, px, py)
-        local match = Scan.matchFor(d)
+        local match = Presence.MATCH
         place.rim = Presence.Memory.isRim(d, viewRadius)
         if place.rim then
             -- At the minimap's edge: where, not how far; counted as far,
@@ -1481,7 +1525,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
                 halvings = how.halvings,
                 -- The closer look at a merged patch as the scan's (standing
                 -- only: SETTLE_SWEEP).
-                refine = how.refine,
+                refine = how.refine or task.standing,
                 ignore = #skip > 0 and skip or nil,
                 cellFilter = Presence.nearSpots(spots, close ~= nil and close.near + WALK_DRIFT or reach),
             }
@@ -1524,7 +1568,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
             local place = {
                 wx = c.wx,
                 wy = c.wy,
-                match = c.match or Scan.matchFor(Scan.distance(c.wx, c.wy, px, py)),
+                match = c.match or Presence.MATCH,
                 known = c.known,
                 category = pass.category,
                 label = c.label or pass.label,
@@ -1632,7 +1676,7 @@ function module:presenceWalk(task, state, cursorX, cursorY)
     local mapId = C_Map.GetBestMapForUnit("player")
     -- A list entry for a dot with a real place; returns its id.
     local function storeDot(place)
-        local entry, isNew = storePlace(place, continent, mapId, false, Scan.matchFor(Scan.distance(place.wx, place.wy, px, py)), not place.baseline)
+        local entry, isNew = storePlace(place, continent, mapId, false, Presence.MATCH, not place.baseline)
         return entry.id, isNew
     end
     -- Spoken is only a dot the scanner's lists (F9) do not hold yet, so a

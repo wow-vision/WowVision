@@ -56,7 +56,7 @@ function UnitPosition(unit)
 end
 C_Map = { GetBestMapForUnit = function() return 1 end }
 local VIEW = tonumber(os.getenv("SIM_VIEW") or "233.3")
-local WIDTH = 198
+local WIDTH = tonumber(os.getenv("SIM_WIDTH") or "198")
 
 UIParent = {}
 local function frameObj(t)
@@ -462,6 +462,8 @@ else
     for r = 1, rounds do
         local frames = runTask(function(task)
             local state = Engine.capture(false)
+            -- SPEED=0: standing rounds, as module:walkTick starts them.
+            task.standing = player.speed == 0
             Engine.guardFrame(state)
             M:presenceWalk(task, state, 500, 400)
         end)
@@ -513,7 +515,7 @@ else
         offs("after the standing " .. (os.getenv("STOP") == "scan" and "scan" or "round"))
     end
     for _, l in ipairs(logLines) do
-        if l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") or l:find("walking kinds") then print(l) end
+        if os.getenv("SIM_FULLLOG") or l:find("presence round") or l:find("quiet rounds") or l:find("SPOKEN") or l:find("presence new") or l:find("gone") or l:find("placed again") or l:find("walking kinds") then print(l) end
     end
     print(string.format("WALK: %d rounds, %d frames in rounds = %.1f s, mean %.2f s a round", rounds, total, total / FPS, total / FPS / rounds))
 end

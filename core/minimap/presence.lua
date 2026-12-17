@@ -225,8 +225,8 @@ end
 
 -- ---- the walking memory by place ----
 -- Each dot the walking rounds found, kept by its world place. A found
--- place of the same kind within the match distance (Scan.matchFor:
--- wider far out, where places are less sure) of a remembered dot is that
+-- place of the same kind within the match distance (Presence.MATCH) of
+-- a remembered dot is that
 -- dot; pairs are taken closest first, each dot and each place once. A
 -- place matching none is new. A remembered dot is gone after GONE_SWEEPS
 -- rounds in a row that did not find it while it lay well inside the view
@@ -346,7 +346,7 @@ function Memory:update(found, px, py, continent, radius, opts)
             if dot.continent == continent
                 and (place.category == nil or dot.category == nil or place.category == dot.category or place.baseline)
             then
-                local match = math.max(place.match or Scan.MATCH, dot.match or 0)
+                local match = math.max(place.match or Presence.MATCH, dot.match or 0)
                 local d = distanceSq(place.wx, place.wy, dot.wx, dot.wy)
                 if d <= match * match then
                     tinsert(candidates, { pi = pi, di = di, cost = math.sqrt(d) })
@@ -565,6 +565,17 @@ Presence.GROUP_RADIUS = 12
 -- of its kind within the larger match of the two, rule 2 without the
 -- narrowing: a dot is placed anew each round, a few yards off each time.
 
+-- Yards: a place of one kind this close to another (a remembered dot,
+-- a list entry, a place of the same scan or round) is that dot, rule 2's
+-- widest reach. The presence path places a dot to a few yards, a walking
+-- round's rough place to 10 or 15. Until 2026-12-17 it was the name
+-- path's match for the distance (Scan.matchFor, 25 to 60 yards: that
+-- path placed dots 30 to 90 yards off), and two mailboxes 33 yards apart
+-- in Stormwind were one dot from beside either (the second never spoken
+-- while standing there; spoken walking, where both lay nearer and the
+-- match was narrower; simulated the same from the 08:01 scan's places).
+Presence.MATCH = 20
+
 -- Yards: a dot found again by a later pass (an NPC under two types, a
 -- vendor who repairs) is the one already found. A sweep places most dots
 -- within about 3 yards; at 8 an auctioneer 7.6 yards from a banker was
@@ -608,7 +619,7 @@ function Presence.onSameSpot(a, b)
 end
 
 -- Rule 2's yards for place a against a place or entry b of its kind;
--- match: the match for a's distance from the player (Scan.matchFor). Two
+-- match: Presence.MATCH, or a place's own match. Two
 -- known places that both answered at their own place are two dots beyond
 -- SAME_DOT (2026-12-15 21:14 Booty Bay: two known quest givers 41 and 48
 -- yards from a third, about 100 yards off, fell under the match for that
@@ -1311,7 +1322,7 @@ function Presence.addPlace(places, place, group, px, py, readName)
     if Presence.nearAny(place.wx, place.wy, group, Presence.GROUP_RADIUS) then
         return "group"
     end
-    local match = Scan.matchFor(px ~= nil and Scan.distance(place.wx, place.wy, px, py) or 0)
+    local match = Presence.MATCH
     for _, other in ipairs(places) do
         if Presence.samePlace(place, other, match) then
             return "same"

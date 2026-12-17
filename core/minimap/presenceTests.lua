@@ -936,10 +936,14 @@ testRunner:addSuite("MinimapPresence", {
         t:assertEqual(places[1].text, "Innkeeper Allison")
         -- Another kind within SAME_DOT is the same dot (a vendor who repairs).
         t:assertEqual(Presence.addPlace(places, { wx = 105, wy = 0, category = "repair" }, group, 0, 0, readName), "same")
-        -- Its own kind within the match for 100 yards (50) is the same dot too.
-        t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "innkeeper" }, group, 0, 0, readName), "same")
-        t:assertEqual(Presence.addPlace(places, { wx = 140, wy = 0, category = "repair" }, group, 0, 0, readName), nil)
-        t:assertEqual(reads, 2)
+        -- Its own kind within Presence.MATCH (20) is the same dot too,
+        -- however far out; beyond it a second dot (two mailboxes 33 yards
+        -- apart in Stormwind were one under the old match for the
+        -- distance, 25 to 60 yards).
+        t:assertEqual(Presence.addPlace(places, { wx = 118, wy = 0, category = "innkeeper" }, group, 0, 0, readName), "same")
+        t:assertEqual(Presence.addPlace(places, { wx = 133, wy = 0, category = "innkeeper" }, group, 0, 0, readName), nil)
+        t:assertEqual(Presence.addPlace(places, { wx = 160, wy = 0, category = "repair" }, group, 0, 0, readName), nil)
+        t:assertEqual(reads, 3)
         -- A dot shown whatever tracking is on swallows a place of any kind
         -- within BASELINE_SAME only (a repairer 55 yards from one is its
         -- own dot).
@@ -960,7 +964,9 @@ testRunner:addSuite("MinimapPresence", {
         Presence.addPlace(rep, { wx = 100, wy = 0, category = "repair" }, {}, 0, 0)
         t:assertEqual(Presence.addPlace(rep, { wx = 130, wy = 0, category = "repair", exact = true }, {}, 0, 0), nil)
         t:assertEqual(Presence.addPlace(rep, { wx = 108, wy = 0, category = "repair", exact = true }, {}, 0, 0), "same")
-        t:assertEqual(Presence.addPlace(rep, { wx = 160, wy = 0, category = "repair" }, {}, 0, 0), "same")
+        -- A sorted place: its kind within Presence.MATCH.
+        t:assertEqual(Presence.addPlace(rep, { wx = 115, wy = 0, category = "repair" }, {}, 0, 0), "same")
+        t:assertEqual(Presence.addPlace(rep, { wx = 160, wy = 0, category = "repair" }, {}, 0, 0), nil)
         -- A new place still falls under them.
         t:assertEqual(Presence.addPlace(both, { wx = 125, wy = 0, category = "unsorted", baseline = true }, {}, 0, 0), "same")
     end,
