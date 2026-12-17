@@ -484,6 +484,22 @@ if mode == "scan" then
     end
     print("  MISSED: " .. (#missed > 0 and table.concat(missed, "; ") or "none"))
   end
+  -- PROBE=1 (CORE=1): /wv mscan probe after the scans, its lines printed.
+  if os.getenv("PROBE") == "1" then
+    -- The player tracks mailboxes, as in the game walks.
+    active[indexOf.Mailbox] = true
+    M.canStart = function() return true end
+    WowVision.testing = WowVision.testing or {}
+    WowVision.testing.showResults = function(text) print(text) end
+    M:coreProbe()
+    while #queue > 0 do
+        frame = frame + 1
+        computeMouseover()
+        local q = queue
+        queue = {}
+        for _, fn in ipairs(q) do fn() end
+    end
+  end
 else
     -- walking: the player's tracking (mailbox, profession trainer) on,
     -- walking north at 7 yd/s for rounds rounds.

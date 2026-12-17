@@ -528,17 +528,39 @@ local PROBE_SIZES = { 1, 2, 4, 8, 12.8, 16 }
 -- (2026-12-17 a dot placed roughly under the player told nothing).
 local PROBE_CLEAR = 8
 local PROBE_EXACT = 1
+-- A dot of a kind the player tracks may be rougher: asked at sizes 1.6
+-- and 2 it still answers a few yards off its middle.
+local PROBE_TRACKED_EXACT = 3.5
+-- The dot's kind alone against every kind on, at the scan's last two
+-- sizes, the middle asked this often: 2026-12-17 Stormwind two scans
+-- (every kind on) heard two mailboxes at size 1.6 but not at size 2, 1 to
+-- 2 yards from them, while a walking round (mailboxes only) heard both
+-- at size 2 from the same spot seconds later.
+local PROBE_KIND_SIZES = { 1.6, 2 }
+local PROBE_REPEAT = 5
 
 function module:coreProbe()
     if not self:canStart(true) then
         return
     end
     local px, py, _, continent = UnitPosition("player")
-    local target, d = nil, nil
+    -- The nearest exactly placed dot clear of the arrow: one of a kind the
+    -- player tracks (their mailboxes) first, then another sorted kind,
+    -- then one shown whatever tracking is on.
+    local tracked = {}
+    local ownFilters, ownSpells = Scan.splitTracking(Engine.trackingTypes())
+    local _, ownKinds = passesFor(ownFilters, ownSpells, true, px, py, continent, module.outdoorRadius)
+    for _, pass in ipairs(ownKinds) do
+        tracked[pass.category] = true
+    end
+    local target, d, rank = nil, nil, nil
     for _, dot in ipairs(self.coreWorld.dots) do
         local dd = Scan.distance(dot.wx, dot.wy, px, py)
-        if dot.continent == continent and dd >= PROBE_CLEAR and (dot.err or 0) <= PROBE_EXACT and (d == nil or dd < d) then
-            target, d = dot, dd
+        local r = dot.baseline and 2 or (tracked[dot.category] and 0 or 1)
+        if dot.continent == continent and dd >= PROBE_CLEAR and (dot.err or 0) <= (r == 0 and PROBE_TRACKED_EXACT or PROBE_EXACT)
+            and (d == nil or r < rank or (r == rank and dd < d))
+        then
+            target, d, rank = dot, dd, r
         end
     end
     if target == nil then
@@ -561,17 +583,20 @@ function module:coreProbe()
         local state = Engine.capture(false)
         task.state = state
         Engine.guardFrame(state)
+        state.tracking = Engine.trackingTypes()
+        guardTracking(state)
+        local filters, spells = Scan.splitTracking(state.tracking)
         Minimap:SetZoom(0)
         Engine.shrink(task.cursorX, task.cursorY)
         Engine.wait(2)
-        local probe = makeProbe(task, state, task.cursorX, task.cursorY, {})
-        for _, size in ipairs(PROBE_SIZES) do
+        local probe = makeProbe(task, state, task.cursorX, task.cursorY, filters)
+        -- Whether the middle answers, and the edges east and west by
+        -- halving (full-size units; nil: silent beside it).
+        local function measure(size)
             local v = probe.view()
             local function hears(dx)
                 return #probe.ask(target.wx, target.wy + dx * v.ypu, size) > 0
             end
-            local atMiddle = hears(0)
-            -- Edges east and west by halving, in full-size units.
             local function edge(sign)
                 local inside, outside = 0, 2 * Model.HEAR_MAX / size + 4
                 if not hears(sign * 0.5) then
@@ -587,12 +612,43 @@ function module:coreProbe()
                 end
                 return (inside + outside) / 2
             end
-            local e, w = edge(1), edge(-1)
+            return hears(0), edge(1), edge(-1)
+        end
+        local function widthText(e, w, size)
             if e ~= nil and w ~= nil then
-                tinsert(lines, string.format("size %g: middle %s, width %.1f units, times size %.1f", size,
-                    atMiddle and "answers" or "silent", e + w, (e + w) * size))
-            else
-                tinsert(lines, string.format("size %g: middle %s, no width (silent beside it)", size, atMiddle and "answers" or "silent"))
+                return string.format("width %.1f units, times size %.1f", e + w, (e + w) * size)
+            end
+            return "no width (silent beside it)"
+        end
+        -- 1. With the player's own tracking: the dot's width by size.
+        for _, size in ipairs(PROBE_SIZES) do
+            local atMiddle, e, w = measure(size)
+            tinsert(lines, string.format("size %g: middle %s, %s", size, atMiddle and "answers" or "silent", widthText(e, w, size)))
+        end
+        -- 2. The dot's kind alone, then every kind on.
+        local v = probe.view()
+        local _, kinds = passesFor(filters, spells, false, v.px, v.py, continent, v.radius)
+        local own = nil
+        for _, pass in ipairs(kinds) do
+            if pass.category == target.category then
+                own = pass
+            end
+        end
+        local setups = {
+            { name = own ~= nil and ("only " .. (own.log or own.label or own.category)) or "every filter off", passes = own ~= nil and { own } or {} },
+            { name = string.format("every kind on (%d)", #kinds), passes = kinds },
+        }
+        for _, setup in ipairs(setups) do
+            probe.switch(setup.passes)
+            for _, size in ipairs(PROBE_KIND_SIZES) do
+                local hits = 0
+                for _ = 1, PROBE_REPEAT do
+                    if #probe.ask(target.wx, target.wy, size) > 0 then
+                        hits = hits + 1
+                    end
+                end
+                local _, e, w = measure(size)
+                tinsert(lines, string.format("%s, size %g: middle answered %d of %d, %s", setup.name, size, hits, PROBE_REPEAT, widthText(e, w, size)))
             end
         end
     end
