@@ -55,7 +55,7 @@ Keys in use for addon displays:
 | Addon | Keys |
 |---|---|
 | Details damage meter | Shift+F6 the screen, Alt+Ctrl+K say my line, Alt+Ctrl+M next measure, Alt+Ctrl+C next fight |
-| Forever Fishing | Shift+F7 the screen |
+| Forever Fishing | Shift+F7 the screen (its settings window has none) |
 | RestedXP | Shift+F8 the screen, Alt+F8 the step, Alt+Ctrl+F8 the arrow, Ctrl+Shift+F8 beacon, Alt+Shift+F8 route |
 
 Add a row here when a new display gets keys.

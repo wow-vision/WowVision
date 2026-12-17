@@ -6,6 +6,7 @@
   <Script file="fishing.lua" />
   <Script file="game.lua" />
   <Script file="screen.lua" />
+  <Script file="settings.lua" />
   <Script file="module.lua" />
 
 </Ui>

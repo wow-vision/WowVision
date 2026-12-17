@@ -52,7 +52,7 @@ Das funktioniert überall gleich (kleine Unterschiede werden auf den einzelnen S
 | RestedXP-Leveling-Guide (Addon eines Drittanbieters) | Nein | Nein | Nein | Nein | Ja, wenn RestedXP installiert ist |
 | Namensquellen (ergänzt die Kreaturen- und Objektnamen, die Questie fehlen, standardmäßig aus) | Nein | Nein | Nein | Nein | Ja |
 | Fenster des Abklingzeitmanagers (`/cdm`) | Nein | Nein | Nein | Ja | Ja |
-| Fenster von Forever Fishing (Addon eines Drittanbieters) | Nein | Nein | Nein | Nein | Ja, wenn installiert |
+| Fenster und Einstellungen von Forever Fishing (Addon eines Drittanbieters) | Nein | Nein | Nein | Nein | Ja, wenn installiert |
 
 In Retail und WoW: Forever verbirgt das Spiel Aura- und Abklingzeitdaten im Kampf und in Instanzen vor Addons, deshalb haben diese Versionen eigene Monitortypen. Siehe [Monitore](../information/monitors.md).
 

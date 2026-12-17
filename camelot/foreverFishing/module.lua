@@ -19,6 +19,8 @@ module:setLabel(L["Forever Fishing"])
 ns.module = module
 local settings = module:hasSettings()
 settings:add({ type = "Bool", key = "messages", label = L["Say the Fishing Window's Messages"], default = true })
+-- Not a setting of the player's: the version of Forever Fishing's settings whose Focus Splash Sound was looked at.
+settings:add({ type = "String", key = "splashFocusHandled", default = "", showInUI = false })
 
 ns.BINDING_KEY = "foreverFishing/open"
 ns.DEFAULT_KEY = "SHIFT-F7"
@@ -52,6 +54,11 @@ module:registerWindow({
     name = Game.WINDOW,
     graphScreen = Screen.config(),
 })
+
+-- Forever Fishing's settings window and what opens from it: the screens follow those windows, with no key of their own.
+for _, window in ipairs(ns.Settings.windows()) do
+    module:registerWindow(window)
+end
 
 -- /wv fishing start: it does what /fish does and names the key that reads what opened.
 function ns.startFishing()
@@ -121,6 +128,19 @@ function ns.onWarning(message)
     end
 end
 
+-- Forever Fishing's settings were reset, which turns its Focus Splash Sound on again: looked at anew. Its functions run
+-- in combat too and refuse, so nothing was reset then; after all its data was erased, the new settings only come with
+-- the next login.
+function ns.onSettingsReset()
+    local addon = Game.addon()
+    if addon ~= nil and addon.dataResetPendingReload then
+        module.settings.splashFocusHandled = ""
+    elseif not Game.inCombat() then
+        module.settings.splashFocusHandled = ""
+        ns.checkSplashFocus()
+    end
+end
+
 -- The hooks need Forever Fishing's window, which is made a moment after the player logs in: tried at once, then again
 -- a few times.
 function ns.installHooks()
@@ -129,6 +149,7 @@ function ns.installHooks()
         hidden = ns.onHidden,
         notice = ns.onNotice,
         warning = ns.onWarning,
+        reset = ns.onSettingsReset,
     })
     if not ok then
         Game.report(installed)
@@ -138,8 +159,21 @@ function ns.installHooks()
     return ns.hooked
 end
 
+-- Forever Fishing's Focus Splash Sound can silence speech: turned off the first time it is found on, and said.
+function ns.checkSplashFocus()
+    local version, changed = Game.disableSplashFocus(module.settings.splashFocusHandled)
+    if version ~= nil then
+        module.settings.splashFocusHandled = version
+    end
+    if changed then
+        Game.notify(L["WowVision turned off Forever Fishing's Focus Splash Sound, because it can silence speech while you fish."])
+    end
+end
+
 local function retryHooks(attempt)
     if ns.installHooks() then
+        -- its window exists, so its settings are loaded; before anything is said, as speech may be silent until then
+        ns.checkSplashFocus()
         -- the window may already be open: it was shown before the hook was there
         if Game.isOpen() and ns.messagesOn() then
             ns.onShown()

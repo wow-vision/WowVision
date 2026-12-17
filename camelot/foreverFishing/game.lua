@@ -1,6 +1,7 @@
 -- Everything this addon asks of the game, of Forever Fishing and of WowVision, in one table, so the tests can replace it.
 --
--- Forever Fishing is never changed and nothing of it is copied: this addon only asks its public global
+-- Forever Fishing's code is never changed and nothing of it is copied (one of its settings is turned off once, see
+-- Game.disableSplashFocus): this addon only asks its public global
 -- (ForeverFishing), reads what its window writes, calls the methods its own /fish command and Gear button call
 -- (ToggleUI, ToggleCustomGear), and listens (hooks run after its own code) when its window shows, hides or puts up a
 -- message.
@@ -53,6 +54,11 @@ local function ff()
         return addon
     end
     return nil
+end
+
+-- The addon's table, for what has to look at its windows (settings.lua), or nil.
+function Game.addon()
+    return ff()
 end
 
 local function isSecret(value)
@@ -339,6 +345,52 @@ function Game.toggleGear()
     end
 end
 
+-- The gear wheel of the window, and /fish settings: opens Forever Fishing's settings, which settings.lua reads. With
+-- them already open (behind this screen) the focus goes there; the gear wheel would close them.
+function Game.showSettings()
+    local addon = ff()
+    if addon == nil or type(addon.ShowSettings) ~= "function" then
+        return
+    end
+    local panel = addon.settingsPanel
+    local wowVision = rawget(_G, "WowVision")
+    local manager = wowVision ~= nil and wowVision.UIHost ~= nil and wowVision.UIHost.windowManager or nil
+    if panel ~= nil and panel:IsShown() and manager ~= nil and manager:bringToFront("foreverFishingSettings") ~= nil then
+        return
+    end
+    addon:ShowSettings()
+end
+
+-- Turns off Forever Fishing's Focus Splash Sound, which is on by default: while its window is open it sets the game's
+-- music, ambience and dialogue volumes to 0, and a player who listens to the game's speech is left in silence. Once
+-- for each version of Forever Fishing's settings, because it puts this one back to its default when that version
+-- changes; a player who turns it on again keeps it. handled: what the last call returned.
+-- Returns the settings version now handled (nil while its settings are not loaded) and whether the setting was changed.
+function Game.disableSplashFocus(handled)
+    local addon = ff()
+    local db = addon ~= nil and addon.db or nil
+    if type(db) ~= "table" or db.soundFocus == nil then
+        return nil, false
+    end
+    local version = tostring(db.uiSchemaVersion)
+    if version == handled or db.soundFocus ~= true then
+        return version, false
+    end
+    db.soundFocus = false
+    -- its own checkbox does the same two steps; with the window open this puts the player's volumes back at once
+    if type(addon.FocusSplashSound) == "function" then
+        local ok, err = pcall(addon.FocusSplashSound, addon)
+        if not ok then
+            Game.report(err)
+        end
+    end
+    -- its settings window, when it was built
+    if type(addon.RefreshSoundSettings) == "function" then
+        pcall(addon.RefreshSoundSettings, addon)
+    end
+    return version, true
+end
+
 -- Forever Fishing's own words about its window, for the screen (nil when it has none).
 function Game.localized(key)
     local addon = ff()
@@ -358,8 +410,9 @@ end
 
 -- ------------------------------------------------------------- the hooks
 
--- handlers: shown(), hidden(), notice(message, kind), warning(message). Installed once, when Forever Fishing's window
--- exists (it is made a moment after the player logs in). True when installed.
+-- handlers: shown(), hidden(), notice(message, kind), warning(message), reset() (after its settings were reset).
+-- Installed once, when Forever Fishing's window exists (it is made a moment after the player logs in). True when
+-- installed.
 function Game.installHooks(handlers)
     local addon = ff()
     if addon == nil or type(addon.bar) ~= "table" then
@@ -383,6 +436,13 @@ function Game.installHooks(handlers)
             hooksecurefunc(addon, "ShowPreparationStatusNotice", Game.guarded(function(_, message, kind)
                 handlers.notice(message, kind)
             end))
+        end
+        for _, name in ipairs({ "ResetSettingsToDefaults", "ResetAllData" }) do
+            if type(addon[name]) == "function" then
+                hooksecurefunc(addon, name, Game.guarded(function()
+                    handlers.reset()
+                end))
+            end
         end
         if type(addon.ShowFishingWarning) == "function" then
             hooksecurefunc(addon, "ShowFishingWarning", Game.guarded(function(_, message)

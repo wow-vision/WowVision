@@ -107,11 +107,56 @@ testRunner:addSuite("ForeverFishing", {
         t:assertNotNil(harness.loadOther({ foreverfishing = true }))
     end,
 
+    ["Focus Splash Sound, which mutes speech, is turned off once for each version of its settings, and said"] = function(t)
+        withFishing(function(world)
+            local savedAddon, savedHandled = rawget(_G, "ForeverFishing"), module.settings.splashFocusHandled
+            local applied = {}
+            local addon = { db = {} }
+            function addon:FocusSplashSound()
+                tinsert(applied, self.db.soundFocus)
+            end
+            local ok, err = pcall(function()
+                module.settings.splashFocusHandled = ""
+                rawset(_G, "ForeverFishing", nil)
+                ns.checkSplashFocus()
+                rawset(_G, "ForeverFishing", addon)
+                ns.checkSplashFocus()
+                t:assertEqual(module.settings.splashFocusHandled, "", "its settings are not loaded: asked again next time")
+
+                addon.db = { soundFocus = true, uiSchemaVersion = 9 }
+                ns.checkSplashFocus()
+                t:assertEqual(addon.db.soundFocus, false)
+                t:assertEqual(#applied, 1, "applied at once, so an open window gives the volumes back")
+                t:assertEqual(applied[1], false, "after the setting changed")
+                t:assertEqual(#world.spoken, 1, "the player is told")
+
+                addon.db.soundFocus = true
+                ns.checkSplashFocus()
+                t:assertEqual(addon.db.soundFocus, true, "turned on again by the player: left alone")
+
+                addon.db.uiSchemaVersion = 10
+                ns.checkSplashFocus()
+                t:assertEqual(addon.db.soundFocus, false, "an update put its default back")
+                t:assertEqual(#world.spoken, 2)
+
+                module.settings.splashFocusHandled = ""
+                ns.checkSplashFocus()
+                t:assertEqual(module.settings.splashFocusHandled, "10")
+                t:assertEqual(#applied, 2, "already off: nothing to do")
+                t:assertEqual(#world.spoken, 2, "and nothing said")
+            end)
+            rawset(_G, "ForeverFishing", savedAddon)
+            module.settings.splashFocusHandled = savedHandled
+            if not ok then
+                error(err, 0)
+            end
+        end)
+    end,
+
     ["Shift+F7 (a key that opens a window), a command, a registered window and messages on"] = function(t)
         t:assertEqual(registered.bindings[1].inputs[1], "SHIFT-F7")
         t:assertTrue(registered.bindings[1].opensWindow)
         t:assertNotNil(registered.commands.fishing)
-        t:assertEqual(#registered.windows, 1)
         t:assertEqual(registered.windows[1].type, "ManualWindow")
         t:assertEqual(registered.windows[1].name, Game.WINDOW)
         t:assertTrue(registered.windows[1].graphScreen.captureClose)
@@ -256,7 +301,7 @@ testRunner:addSuite("ForeverFishing", {
         end)
     end,
 
-    ["the three actions are always listed; one that does not apply reads Disabled and does nothing"] = function(t)
+    ["the four actions are always listed; one that does not apply reads Disabled and does nothing"] = function(t)
         withFishing(function(world)
             local kinds = WowVision.graph.kinds
             local function actions()
@@ -280,7 +325,7 @@ testRunner:addSuite("ForeverFishing", {
             end
             world.open = false
             local closed = actions()
-            t:assertEqual(#closed, 3)
+            t:assertEqual(#closed, 4)
             t:assertNil(closed[1].state)
             t:assertEqual(closed[2].state, "Disabled")
             t:assertEqual(closed[3].state, "Disabled")
@@ -289,10 +334,71 @@ testRunner:addSuite("ForeverFishing", {
             t:assertEqual(said(world), "Disabled")
             world.open = true
             local open = actions()
-            t:assertEqual(#open, 3)
+            t:assertEqual(#open, 4)
             t:assertEqual(open[1].state, "Disabled")
             t:assertNil(open[2].state)
             t:assertNil(open[3].state)
         end)
+    end,
+
+    ["the settings button opens Forever Fishing's settings, the window open or not, and not in combat"] = function(t)
+        withFishing(function(world)
+            local opened = 0
+            Game.showSettings = function()
+                opened = opened + 1
+            end
+            local function press()
+                Screen.current(true)
+                local builder = WowVision.graph.Builder:new()
+                Screen.render(builder)
+                local order = builder:build().order
+                order[#order].vtable.onActivate()
+            end
+            press()
+            world.open = true
+            press()
+            t:assertEqual(opened, 2)
+            world.combat = true
+            press()
+            t:assertEqual(opened, 2)
+            t:assertEqual(said(world), "Disabled")
+        end)
+    end,
+
+    ["settings already open get the focus instead of being opened again"] = function(t)
+        local savedAddon, savedHost = rawget(_G, "ForeverFishing"), WowVision.UIHost
+        local shown, opened, front = false, 0, nil
+        rawset(_G, "ForeverFishing", {
+            settingsPanel = {
+                IsShown = function()
+                    return shown
+                end,
+            },
+            ShowSettings = function()
+                opened = opened + 1
+            end,
+        })
+        WowVision.UIHost = {
+            windowManager = {
+                bringToFront = function(_, name)
+                    front = name
+                    return {}
+                end,
+            },
+        }
+        local ok, err = pcall(function()
+            Game.showSettings()
+            t:assertEqual(opened, 1)
+            t:assertNil(front)
+            shown = true
+            Game.showSettings()
+            t:assertEqual(opened, 1)
+            t:assertEqual(front, "foreverFishingSettings")
+        end)
+        rawset(_G, "ForeverFishing", savedAddon)
+        WowVision.UIHost = savedHost
+        if not ok then
+            error(err, 0)
+        end
     end,
 })

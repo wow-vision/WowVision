@@ -3051,7 +3051,7 @@ loadAddonFile("core/graph/doublePressTests.lua")
 -- window module as many times as a test asks (harness.load takes the addons that count as loaded; loadOther keeps the
 -- first load's namespace untouched). The menu entry it adds to the WowVision menu is kept aside.
 do
-    for _, file in ipairs({ "namespace", "value", "fishing", "game", "screen" }) do
+    for _, file in ipairs({ "namespace", "value", "fishing", "game", "screen", "settings" }) do
         loadAddonFile("camelot/foreverFishing/" .. file .. ".lua")
     end
     local harness = {}
@@ -3115,6 +3115,7 @@ do
     end
     WowVision._foreverFishingTestHarness = harness
     loadAddonFile("camelot/foreverFishing/tests.lua")
+    loadAddonFile("camelot/foreverFishing/settingsTests.lua")
     WowVision._foreverFishingTestHarness = nil
 end
 loadAddonFile("core/graph/controlTests.lua")

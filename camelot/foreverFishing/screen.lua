@@ -1,7 +1,8 @@
 -- The WowVision screen: two tab stops. "Information": what the fishing window says, one line each, current at every
 -- tick (a line is read when the focus lands on it; the status line also follows its changes). "Actions": start
--- fishing, put on the fishing gear or put the normal gear back, close the window. All three are always there; one
--- that does not apply now (start with the window open, the other two with it closed) reads Disabled.
+-- fishing, put on the fishing gear or put the normal gear back, close the window, open Forever Fishing's settings. All
+-- four are always there; one that does not apply now (start with the window open, gear and close with it closed, the
+-- settings in combat) reads Disabled.
 -- Escape closes this screen only; the fishing window keeps its own state.
 local ns = WowVision.foreverFishing
 local L = ns.L
@@ -142,6 +143,13 @@ function Screen.render(builder)
     local closeLabel = (info.autoRestore ~= false and info.autoEquip ~= false) and L["Close the fishing window and put my gear back"]
         or L["Close the fishing window"]
     builder:addItem(id("fishing:close"), actionButton(nodes, closeLabel, isOpen, closeAction))
+    -- the window's gear wheel; like /fish settings it needs no open fishing window, and it is refused in combat
+    builder:addItem(
+        id("fishing:settings"),
+        actionButton(nodes, Game.localized("settings.title") or L["Settings"], function()
+            return not current().combat
+        end, Game.showSettings)
+    )
     builder:popContext()
 end
 

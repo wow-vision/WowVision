@@ -52,7 +52,7 @@ These work the same everywhere (small differences are explained on each page):
 | RestedXP leveling guide (third-party addon) | No | No | No | No | Yes, when RestedXP is installed |
 | Name Sources (completes the creature and object names Questie lacks, off by default) | No | No | No | No | Yes |
 | Cooldown manager window (`/cdm`) | No | No | No | Yes | Yes |
-| Forever Fishing window (third-party addon) | No | No | No | No | Yes, when installed |
+| Forever Fishing window and settings (third-party addon) | No | No | No | No | Yes, when installed |
 
 On Retail and WoW: Forever the game hides aura and cooldown data from addons in combat and in instances, which is why those versions have their own monitor types. See [Monitors](../information/monitors.md).
 
