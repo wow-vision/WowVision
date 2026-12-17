@@ -372,21 +372,13 @@ if CORE then
     dofile(root .. "/core/minimap/coreModel.lua")
     dofile(root .. "/core/minimap/coreSearch.lua")
     dofile(root .. "/core/minimap/coreRound.lua")
-    -- SIM_SIZES=0.2,0.4,0.8,1.6,4: the scan's sizes to try
-    -- (SIM_WALK_SIZES: the walking rounds').
+    -- SIM_SIZES=0.2,0.4,0.8,1.6,4: the descent's sizes to try.
     if os.getenv("SIM_SIZES") ~= nil then
         local sizes = {}
         for v in os.getenv("SIM_SIZES"):gmatch("[^,]+") do
             sizes[#sizes + 1] = tonumber(v)
         end
-        Scan.Core.Model.SCAN_SIZES = sizes
-    end
-    if os.getenv("SIM_WALK_SIZES") ~= nil then
-        local sizes = {}
-        for v in os.getenv("SIM_WALK_SIZES"):gmatch("[^,]+") do
-            sizes[#sizes + 1] = tonumber(v)
-        end
-        Scan.Core.Model.WALK_SIZES = sizes
+        Scan.Core.Model.SIZES = sizes
     end
 end
 local function scanBody(task)

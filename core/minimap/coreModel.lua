@@ -32,21 +32,16 @@ Model.HEAR_MAX = Presence.HEAR_MAX
 Model.CERTAIN = 0.9
 -- The descent's minimap sizes, one a level; the squares halve each level,
 -- so a size may at most double the one before (a square's corners stay
--- within its middle's silent reach). The last is the finest. Walking
--- rounds stop at 2 (the old scan's largest size). A scan goes on to 8:
--- 2026-12-17 Stormwind /wv mscan probe, a dot's width times the size was
--- 18.8 at sizes 1, 2, 4 and 8 (the dots keep their size on screen, and
--- the larger sizes answer). In the simulator this ladder placed every dot
--- of every layout within 0.8 yards (5 levels: up to 4.2), dots 7 yards
--- apart each on its own, for 1 to 3 s more a scan; walking rounds took up
--- to twice as long with it, so they keep the short one. (Up to 12.8 found
--- the auctioneer 3 yards from a quest giver too: the probe measures 12.8
--- and 16 to tell whether the game answers there.)
-Model.WALK_SIZES = { 0.2, 0.4, 0.8, 1.6, 2 }
-Model.SCAN_SIZES = { 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 8 }
--- The ladder of the round running now (Search.round sets it; one round
--- runs at a time).
-Model.SIZES = Model.WALK_SIZES
+-- within its middle's silent reach). The last is the finest: 2 is the
+-- largest size the old scan used. 2026-12-17 Stormwind /wv mscan probe:
+-- a dot's width times the size was 18.8 at sizes 1, 2, 4 and 8 (the dots
+-- keep their size on screen, and the larger sizes answer). A scan ladder
+-- on to 8 placed every simulated dot within 0.8 yards instead of 2 to 4,
+-- but found no dot more and cost 1 to 3 s a scan (a repeat scan 4 -> 9 s):
+-- dropped, the user (2026-12-17): 2 to 3 yards are close enough. Only a
+-- size of 12.8 also found a dot this ladder misses (an auctioneer 3 yards
+-- from a quest giver): the probe measures 12.8 and 16.
+Model.SIZES = { 0.2, 0.4, 0.8, 1.6, 2 }
 -- Yards round the player within which a dot does not answer at its own
 -- middle (the player's arrow lies on it): 2026-12-16 Booty Bay, dots 0.6
 -- to 2.9 yards away never answered there, one 4 yards away did.

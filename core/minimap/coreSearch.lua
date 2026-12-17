@@ -643,7 +643,6 @@ Search.GROUP_YARDS = 12
 -- anew, gone = dots dropped as missing, rim = places at the rim with
 -- their kind ({ wx, wy, category, label }, not kept), unresolved = places no kind answered for, stats }.
 function Search.round(probe, world, how)
-    Model.SIZES = how.isScan and Model.SCAN_SIZES or Model.WALK_SIZES
     local v = probe.view()
     local out = { new = {}, seen = {}, moved = {}, gone = {}, rim = {}, unresolved = {}, stats = {} }
     local stats = out.stats
