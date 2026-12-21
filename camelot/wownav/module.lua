@@ -253,6 +253,22 @@ function module:route()
     return route
 end
 
+-- The saved trail of route requests and dock decisions (WowVisionDump.wownav, on disk after /reload or logout; the
+-- newest last), so a walk test can be read without typing anything in the game.
+local LOG_SIZE = 60
+local function logLine(line)
+    WowVisionDump = WowVisionDump or {}
+    local trail = WowVisionDump.wownav
+    if type(trail) ~= "table" then
+        trail = {}
+        WowVisionDump.wownav = trail
+    end
+    trail[#trail + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. line
+    while #trail > LOG_SIZE do
+        table.remove(trail, 1)
+    end
+end
+
 -- ---- the engine maps calls (core/navigation/maps/module.lua setRouteEngine)
 local engine = {}
 
@@ -289,6 +305,9 @@ function engine:startAt(px, py, map)
     N.activeMapId = map
     local id, why = route:startBinding(px, py)
     if id == nil then
+        -- in the trail, so a start that failed beside the network can be read afterwards
+        logLine(string.format("no start at %.1f %.1f map %s: %s, height %s, last height %s", px, py, tostring(map),
+            tostring(why), tostring(route:estimatedHeight()), tostring(route.anchor.last)))
         return nil, why == "ambiguous" and "ambiguous" or "none"
     end
     local _, _, z = N.Position(id)
@@ -365,22 +384,6 @@ local function say(text)
 end
 -- what his dock module says (WowVisionNavigationPrint)
 WowVision.wownavText.say = say
-
--- The saved trail of route requests and dock decisions (WowVisionDump.wownav, on disk after /reload or logout; the
--- newest last), so a walk test can be read without typing anything in the game.
-local LOG_SIZE = 60
-local function logLine(line)
-    WowVisionDump = WowVisionDump or {}
-    local trail = WowVisionDump.wownav
-    if type(trail) ~= "table" then
-        trail = {}
-        WowVisionDump.wownav = trail
-    end
-    trail[#trail + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. line
-    while #trail > LOG_SIZE do
-        table.remove(trail, 1)
-    end
-end
 
 local TRANSIT_WORDS = { portal = L["the portal"], tram = L["the tram"], lift = L["the elevator"], dive = L["a dive"],
     surface = L["surfacing"], wind_bridge = L["the Wind Bridge"] }
