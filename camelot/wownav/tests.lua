@@ -350,6 +350,39 @@ if haveNetwork then
         t:assertTrue(binding.cellDistance <= Route.START_RADIUS, "to a cell within the start radius")
     end
 
+    suite["a route's height that fits no cell does not keep Ctrl-Shift-N from binding the position"] = function(t)
+        setup()
+        local game = newGame()
+        local route = Route.new(game.env)
+        -- before Stormwind's gate, where the game test said "No WowNav network here" while a route ran
+        local x, y = -9155.1, 441.1
+        route.anchor.last = 94
+        t:assertNotNil(route:startBinding(x, y), "the position binds without a height")
+        -- the running route's estimate, far below the ground here (the far end of another route)
+        route:setHeightAnchor(26.9)
+        local options = route:startOptions()
+        t:assertNil(N.Bind(x, y, 26.9, options), "no cell fits that height")
+        local id, binding = route:startBinding(x, y)
+        t:assertNotNil(id, "the start binds all the same")
+        t:assertTrue(math.abs(binding.z - 94) < 10, "on the ground before the gate")
+        -- a height that fits keeps choosing the floor
+        route:setHeightAnchor(109.7)
+        t:assertEqual(route:startHeight(x, y), 109.7, "a fitting height stays")
+    end
+
+    suite["a route's height from another place does not keep Ctrl-Shift-N from binding in Menethil"] = function(t)
+        setup()
+        local game = newGame()
+        local route = Route.new(game.env)
+        -- a position of the game test of 2026-12-21, on the ground of Menethil Harbor (height 9)
+        local x, y = -3792.3, -783.3
+        route:setHeightAnchor(36.5)
+        t:assertNil(N.Bind(x, y, 36.5, route:startOptions()), "no cell fits that height")
+        local id, binding = route:startBinding(x, y)
+        t:assertNotNil(id, "the start binds all the same")
+        t:assertTrue(math.abs(binding.z - 9) < 3, "on the ground")
+    end
+
     suite["his outposts (Z2): a route into the enemy capital warns, the own capital does not"] = function(t)
         setup()
         local game = newGame()

@@ -137,9 +137,23 @@ function Route:startOptions()
         radius = Route.START_RADIUS }
 end
 
+-- The height the player's position is bound with. The route's height is only an estimate (the game gives none on
+-- Forever): along its link, or of a far end still waiting. When no cell around the position fits it (the player walked
+-- off the link, up a slope, away from the route), the position is bound as with no height, and the last known height
+-- (startOptions' lastHeight) picks the floor among stacked cells. Without this Ctrl-Shift-N said "No WowNav network
+-- here" beside a target while a route ran, though the network was there.
+function Route:startHeight(x, y, options)
+    local height = self:estimatedHeight()
+    if height ~= nil and not self.N.Bind(x, y, height, options or self:startOptions()) then
+        return nil
+    end
+    return height
+end
+
 -- Binds a position to the network. Returns id, binding | nil, reason ("ambiguous" | "no_attachment" | ...).
 function Route:startBinding(x, y)
-    local binding, reason = self.N.Bind(x, y, self:estimatedHeight(), self:startOptions())
+    local options = self:startOptions()
+    local binding, reason = self.N.Bind(x, y, self:startHeight(x, y, options), options)
     if not binding then
         return nil, reason
     end
@@ -172,7 +186,7 @@ function Route:routeFromStart(startId, endId, footOnly, x, y, endPool, endPoint)
     if x then
         options = self:startOptions()
         if not options.swimming then
-            local primary = N.Bind(x, y, self:estimatedHeight(), options)
+            local primary = N.Bind(x, y, self:startHeight(x, y, options), options)
             if primary then
                 local pool = N.CertifiedBindings(primary.zone, primary.cell, x, y, primary.cellDistance)
                 for _, member in ipairs(pool) do
@@ -191,7 +205,7 @@ function Route:routeFromStart(startId, endId, footOnly, x, y, endPool, endPoint)
         end
         return nil, reason
     end
-    local list = N.StartBindings(x, y, self:estimatedHeight(), options)
+    local list = N.StartBindings(x, y, self:startHeight(x, y, options), options)
     for _, binding in ipairs(list or {}) do
         if binding.id ~= startId then
             local alternative = N.RouteIds(binding.id, endId, self.penalties, footOnly, nil, endPool, points)
