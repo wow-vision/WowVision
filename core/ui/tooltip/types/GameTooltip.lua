@@ -64,12 +64,14 @@ end
 
 function GameTooltipType:executeOnEnter()
     local frame = self.widget and self.widget.frame or nil
-    if frame == nil then
+    -- populate needs no frame of the game's: the bag and equipment lists in
+    -- combat are WowVision's own.
+    if frame == nil and self.populate == nil then
         return
     end
     local tooltip = self.tooltip.activeFrame
     if self.populate ~= nil then
-        tooltip:SetOwner(frame, "ANCHOR_NONE")
+        tooltip:SetOwner(frame or UIParent, "ANCHOR_NONE")
         runStep(self.populate, tooltip, frame)
     elseif frame:HasScript("OnEnter") then
         ExecuteFrameScript(frame, "OnEnter")
@@ -82,12 +84,12 @@ function GameTooltipType:executeOnEnter()
 end
 
 function GameTooltipType:executeOnLeave()
-    local frame = self.widget and self.widget.frame or nil
-    if frame == nil then
-        return
-    end
     if self.populate ~= nil then
         self.tooltip.activeFrame:Hide()
+        return
+    end
+    local frame = self.widget and self.widget.frame or nil
+    if frame == nil then
         return
     end
     if frame:HasScript("OnLeave") then

@@ -13,8 +13,9 @@ Almost everything in WoW has a tooltip: item stats, spell descriptions, button e
 | Ctrl+Shift+Up | Previous Tooltip Block | Jumps to the start of the previous block and reads its first line. |
 | Shift+Right | Read Tooltip Right | Reads only the right-hand column of the current line. |
 | Shift+Left | Read Tooltip Left | Reads only the left-hand column of the current line. |
+| unbound by default | Announce Vendor Price per Item | Says what a vendor pays for one piece of the item, see [The vendor price on a key](#the-vendor-price-on-a-key). |
 
-All seven can be changed in the [keybinding screen](./keybindings.md). Press Ctrl at any time to stop the speech if a long tooltip is too much.
+All of them can be changed in the [keybinding screen](./keybindings.md). Press Ctrl at any time to stop the speech if a long tooltip is too much.
 
 ## How reading works
 
@@ -97,6 +98,18 @@ In lists and slots, item names carry the quality as the colour a sighted player 
 To change them, open the [WowVision menu](./menu-and-settings.md) with Shift+F1, then UI, Tooltip, Quality. Every colour is a checkbox, on by default. Turn one off to stop hearing that colour after item names. The Enabled checkbox at the top of the Quality menu switches all of them off at once.
 
 Example: you find too many "White" and "Grey" items cluttering your bag readout. Turn off White (Common) and Grey (Poor). Names now read "Linen Cloth" for those, while "Fur Boots, Green" keeps its colour.
+
+## The vendor price on a key
+
+Announce Vendor Price per Item says what a vendor pays you for one piece of the item you are on, for example "1 Silver, 25 Copper", without the rest of the tooltip. On a stack you hear the price of a single piece, not of the stack. The key works on everything whose tooltip shows an item: your bags, the bank, your equipment, quest rewards, loot, mail, the auction house, a link in the chat.
+
+At a merchant it also says what the merchant would pay you for the item. What you pay for it is read with the item's name in the list.
+
+- An item no vendor buys says "No vendor price".
+- When you are not on an item, you hear "No item".
+- An item the game has not loaded yet says "The item is loading.", then its name and price a moment later.
+
+The key is unbound by default. Give it one in the [keybinding screen](./keybindings.md).
 
 ## Prices in tooltips
 

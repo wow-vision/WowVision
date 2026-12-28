@@ -56,6 +56,7 @@ Jede dieser Tasten, dazu Eingabe, Rücktaste, Umschalt+F10 und Leertaste, hat au
 | Nächster Tooltipblock (Next Tooltip Block) | Strg+Umschalt+Pfeil runter |
 | Tooltip links vorlesen (Read Tooltip Left) | Umschalt+Pfeil links |
 | Tooltip rechts vorlesen (Read Tooltip Right) | Umschalt+Pfeil rechts |
+| Händlerpreis pro Stück ansagen (Announce Vendor Price per Item) | Unbelegt |
 
 Siehe [Tooltips](../basics/tooltips.md).
 

@@ -52,6 +52,7 @@ Each of these keys, and Enter, Backspace, Shift+F10 and Space, also has a key of
 | Next Tooltip Block | Ctrl+Shift+Down |
 | Read Tooltip Left | Shift+Left |
 | Read Tooltip Right | Shift+Right |
+| Announce Vendor Price per Item | Unbound |
 
 See [Tooltips](../basics/tooltips.md).
 
