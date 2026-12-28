@@ -64,6 +64,7 @@ Drücke die Leertaste für den Tooltip des Gegenstands.
 - Öffne deine Taschen (siehe [Taschen und Bank](./bags-and-bank.md)) und drücke die Rücktaste auf einem Gegenstand. Bei geöffnetem Händler verkauft das ihn. Das Kontextmenü des Platzes sagt „Verkaufen, Rechtsklick“, sodass du vor dem Drücken nachsehen kannst.
 - Oder nimm den Gegenstand mit Eingabe auf und lege ihn bei den Gegenständen des Händlers ab.
 - Gegenstände, die du aus Versehen verkauft hast, kannst du im Reiter Rückkauf zurückkaufen, für den Preis, den du bekommen hast.
+- Willst du vor dem Verkauf hören, was ein Händler für ein Stück eines Gegenstands zahlt, benutze die Taste Händlerpreis pro Stück ansagen (standardmäßig unbelegt), siehe [Der Händlerpreis auf einer Taste](../basics/tooltips.md#der-händlerpreis-auf-einer-taste).
 
 ### Reparieren
 

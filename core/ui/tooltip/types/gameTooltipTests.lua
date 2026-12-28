@@ -95,6 +95,35 @@ testRunner:addSuite("GameTooltipType", {
         t:assertEqual(order[2], "afterEnter")
     end,
 
+    ["populate fills and hides the tooltip without a frame of the game's"] = function(t)
+        local log = {}
+        local savedParent = UIParent
+        UIParent = { name = "UIParent" }
+        local tooltip = {}
+        local gameType = WowVision.GameTooltipType:new(tooltip)
+        gameType:activate({ frame = nil }, {
+            mode = "immediate",
+            frame = {
+                SetOwner = function(_, owner)
+                    tinsert(log, owner.name)
+                end,
+                Hide = function()
+                    tinsert(log, "hide")
+                end,
+            },
+            populate = function()
+                tinsert(log, "populate")
+            end,
+        })
+        local ok, err = pcall(function()
+            gameType:beforeRead()
+            gameType:afterRead()
+        end)
+        UIParent = savedParent
+        t:assertTrue(ok, err)
+        t:assertEqual(table.concat(log, ","), "UIParent,populate,hide")
+    end,
+
     ["deactivate drops the afterEnter step"] = function(t)
         local gameType = newType({ mode = "immediate", afterEnter = function() end })
         gameType:deactivate()

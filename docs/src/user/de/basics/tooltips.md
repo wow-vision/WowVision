@@ -13,8 +13,9 @@ Fast alles in WoW hat einen Tooltip: Gegenstandswerte, Zauberbeschreibungen, Erk
 | Strg+Umschalt+Pfeil hoch | Vorheriger Tooltipblock | Springt an den Anfang des vorherigen Blocks und liest seine erste Zeile. |
 | Umschalt+Pfeil rechts | Tooltip rechts vorlesen | Liest nur die rechte Spalte der aktuellen Zeile vor. |
 | Umschalt+Pfeil links | Tooltip links vorlesen | Liest nur die linke Spalte der aktuellen Zeile vor. |
+| standardmäßig unbelegt | Händlerpreis pro Stück ansagen | Sagt, was ein Händler für ein Stück des Gegenstands zahlt, siehe [Der Händlerpreis auf einer Taste](#der-händlerpreis-auf-einer-taste). |
 
-Alle sieben kannst du im [Tastenbelegungs-Bildschirm](./keybindings.md) ändern. Drücke jederzeit Strg, um die Sprachausgabe zu stoppen, wenn dir ein langer Tooltip zu viel wird.
+Alle kannst du im [Tastenbelegungs-Bildschirm](./keybindings.md) ändern. Drücke jederzeit Strg, um die Sprachausgabe zu stoppen, wenn dir ein langer Tooltip zu viel wird.
 
 ## So funktioniert das Lesen
 
@@ -101,6 +102,18 @@ In Listen und auf Plätzen tragen Gegenstandsnamen die Qualität als die Farbe, 
 Zum Ändern öffnest du das [WowVision-Menü](./menu-and-settings.md) mit Umschalt+F1, dann Benutzeroberfläche, Tooltip, Qualität. Jede Farbe ist ein Kontrollkästchen, standardmäßig an. Schalte eines aus, um diese Farbe nach Gegenstandsnamen nicht mehr zu hören. Das Kontrollkästchen Aktiviert ganz oben im Menü Qualität schaltet alle auf einmal aus.
 
 Beispiel: Du findest, dass zu viele „Weiß“ und „Grau“ deine Taschenansage zumüllen. Schalte Weiß (Verbreitet) und Grau (Schlecht) aus. Die Namen lauten dann bei diesen „Leinenstoff“, während „Pelzstiefel, Grün“ seine Farbe behält.
+
+## Der Händlerpreis auf einer Taste
+
+Händlerpreis pro Stück ansagen (Announce Vendor Price per Item) sagt, was dir ein Händler für ein Stück des Gegenstands zahlt, auf dem du stehst, zum Beispiel „1 Silber, 25 Kupfer“, ohne den Rest des Tooltips. Auf einem Stapel hörst du den Preis eines einzelnen Stücks, nicht den des Stapels. Die Taste wirkt überall, wo der Tooltip einen Gegenstand zeigt: in deinen Taschen, in der Bank, bei deiner Ausrüstung, bei Questbelohnungen, Beute, Post, im Auktionshaus und auf einem Link im Chat.
+
+Beim Händler sagt sie ebenfalls, was der Händler dir für den Gegenstand zahlen würde. Was du für ihn bezahlst, wird in der Liste mit dem Namen des Gegenstands gelesen.
+
+- Kauft kein Händler den Gegenstand, hörst du „Kein Händlerpreis“.
+- Stehst du auf keinem Gegenstand, hörst du „Kein Gegenstand“.
+- Hat das Spiel den Gegenstand noch nicht geladen, hörst du „Der Gegenstand wird geladen.“ und einen Moment später seinen Namen und den Preis.
+
+Die Taste ist standardmäßig nicht belegt. Belege sie im [Fenster für die Tastenbelegung](./keybindings.md).
 
 ## Preise in Tooltips
 

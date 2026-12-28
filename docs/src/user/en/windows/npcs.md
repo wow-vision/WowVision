@@ -64,6 +64,7 @@ Press Space for the item tooltip.
 - Open your bags (see [Bags and bank](./bags-and-bank.md)), and press Backspace on an item. With a merchant open this sells it. The context menu of the slot says "Sell, Right Click" so you can check before you press.
 - Or pick the item up with Enter and put it down in the merchant's items.
 - Items you sold by mistake can be bought back on the Buyback tab, for the price you got.
+- To hear what a merchant pays for one piece of an item before you sell it, use the key Announce Vendor Price per Item (unbound by default), see [The vendor price on a key](../basics/tooltips.md#the-vendor-price-on-a-key).
 
 ### Repairing
 

@@ -812,6 +812,29 @@ loadAddonFile("core/ui/tooltip/comparisonTests.lua")
 loadAddonFile("core/ui/tooltip/TooltipType.lua")
 loadAddonFile("core/ui/tooltip/types/GameTooltip.lua")
 loadAddonFile("core/ui/tooltip/types/gameTooltipTests.lua")
+-- The tooltip keys' module (the vendor price key), against a stand-in window module.
+do
+    local savedBase = WowVision.base
+    local harness = { bindings = {} }
+    local module = { L = WowVision:getLocale() }
+    function module:setLabel() end
+    function module:registerBinding(info)
+        harness.bindings[info.key] = info
+    end
+    WowVision.base = {
+        ui = {
+            createModule = function()
+                return module
+            end,
+        },
+    }
+    loadAddonFile("core/ui modules/tooltip.lua")
+    WowVision.base = savedBase
+    harness.module = module
+    WowVision._tooltipPriceTestHarness = harness
+    loadAddonFile("core/ui modules/tooltipPriceTests.lua")
+    WowVision._tooltipPriceTestHarness = nil
+end
 loadAddonFile("retail/questLogTooltip.lua")
 loadAddonFile("retail/questLogTooltipTests.lua")
 loadAddonFile("retail/questDifficulty.lua")

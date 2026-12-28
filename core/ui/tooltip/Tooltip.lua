@@ -74,6 +74,23 @@ local function shownItemLink(frame)
     return link
 end
 
+-- The link of the item the player is on: the item the current tooltip shows,
+-- filled as for reading it. With no tooltip set (no window open) the game's
+-- own, when the mouse has one up. Nil when there is no item.
+function Tooltip:getItemLink()
+    local frame = self.activeFrame
+    if frame == nil then
+        if GameTooltip ~= nil and GameTooltip:IsShown() then
+            return shownItemLink(GameTooltip)
+        end
+        return nil
+    end
+    self:prepareRead()
+    local link = shownItemLink(frame)
+    self:finishRead()
+    return link
+end
+
 -- The lines as read: { left, right } pairs from the frame, plus the item
 -- quality and item level when the tooltip shows an item (see
 -- WowVision.items.augmentTooltipLines), then Pawn's upgrade summary and

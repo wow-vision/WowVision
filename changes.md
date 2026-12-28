@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### All Versions
+* Tooltips: new key Announce Vendor Price per Item (unbound by default). It says what a vendor pays for one piece of the item you are on, in gold, silver and copper: in your bags, at a merchant, on a quest reward, on a link in the chat, and everywhere else an item's tooltip can be read.
+* Bags and equipment opened in combat: an item's tooltip is now filled when you read it.
+
 ## V1.1.2
 
 ### Summary
