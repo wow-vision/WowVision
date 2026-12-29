@@ -162,7 +162,7 @@ Then add whatever logs fit the problem. Each of these is a window with selected 
 | A script error | /wv errors |
 | "Blocked: ..." or something that works only out of combat | /wv taint |
 | Controller problems (Retail, WoW: Forever) | /wv padlog just before you show the problem, then /reload |
-| Turn to waypoint turns the wrong way | /wv turnlog |
+| Turn to waypoint or the autopilot turns the wrong way | /wv turnlog |
 | Cooldown manager monitors on Retail or Forever | /wv cdmlog |
 | A character that turns or runs on its own | /wv keylog |
 | Soft targeting | /wv soft |

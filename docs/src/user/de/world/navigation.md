@@ -141,6 +141,7 @@ Für Beacon-Ton wählst du eines der Beacon-Sets: Notification, Probe (Deep), Pr
 | Taste | Name der Belegung | Was sie tut |
 |-------|-------------------|-------------|
 | I | Zum Wegpunkt drehen | Dreht deinen Charakter zum aktuellen Wegpunkt. Siehe unten. |
+| Alt+Strg+Umschalt+A | Autopilot ein- oder ausschalten (Toggle Autopilot) | Schaltet den Autopiloten ein oder aus. Siehe unten. |
 | Alt Gr oder Strg+Alt | (Einstellung) | Spricht die Entfernung zum aktuellen Wegpunkt. Gehalten wiederholt sie sich jede Sekunde. |
 | Standardmäßig nicht belegt | Entfernung ansagen | Dieselbe Entfernungsansage auf einer Taste deiner Wahl. |
 | Alt+P | Ankunftsdistanz wechseln | Wechselt zwischen kurzer, mittlerer und weiter Ankunftsdistanz. |
@@ -166,6 +167,23 @@ Wenn es klappt, wird nichts gesprochen. Ein paar Dinge solltest du wissen:
 - Auf einem Controller drücke statt I den Rechten Stickklick.
 
 Das Drehen braucht zwei Kameraeinstellungen: den Kamera-Folgestil Immer (die Spieloption "Always adjust camera" des englischen Clients) und das sofortige Umschalten zwischen gespeicherten Kameraansichten. WowVision stellt beides einmal pro Charakter ein, beim ersten Login, bei dem eine der beiden geändert werden musste, und sagt dir das im Chat: "WowVision hat die Kamera so eingestellt, dass sie immer hinter deinem Charakter bleibt; das Drehen zum Wegpunkt braucht das. Den Kamera-Folgestil kannst du in den Spieloptionen unter Steuerung ändern." Stellst du den Folgestil später wieder zurück, landen die Drehungen an den falschen Stellen. WowVision stellt ihn nicht noch einmal ein. WowVision benutzt außerdem die gespeicherte Kameraansicht 5 zum Drehen, alles, was du dort gespeichert hast, wird also überschrieben. Während einer Drehung ändert es kurz die Mausblick-Geschwindigkeit des Spiels und setzt deinen eigenen Wert danach wieder ein. Mit einem Gamepad ist der freie Blick für die Dauer der Drehung ausgeschaltet.
+
+### Autopilot (Alt+Strg+Umschalt+A)
+
+Der Autopilot macht lange Routen leichter. Eine lange Route kann hundert Wegpunkte und mehr haben, und ohne ihn musst du an jedem davon auf das Beacon hören und dich drehen. Mit eingeschaltetem Autopiloten musst du nicht mehr an jedem Wegpunkt I drücken. Während du einer Route folgst und das automatische Laufen des Spiels dich trägt (Num-Taste), dreht sich dein Charakter von selbst zum aktuellen Wegpunkt: wenn das automatische Laufen beginnt, jedes Mal, wenn du einen Wegpunkt erreichst, und immer, wenn du vom Kurs abkommst.
+
+1. Drücke Alt+Strg+Umschalt+A. Du hörst Autopilot an. Beim nächsten Drücken hörst du Autopilot aus. Hältst du Umschalt vor Strg und Alt, bleibt die Entfernungsansage stumm.
+2. Starte eine Route mit F10.
+3. Drücke die Num-Taste, um loszulaufen. Dein Charakter dreht sich zum ersten Wegpunkt und folgt der Route.
+
+- Der Autopilot lenkt nur. Wenn du Angekommen hörst, drücke die Num-Taste zum Anhalten; bis dahin läuft dein Charakter weiter.
+- Er achtet nicht auf Hindernisse, Abgründe oder Gegner. Hängst du fest, spring oder geh wie gewohnt zur Seite.
+- Du kannst jederzeit selbst lenken, mit den Tasten zum Drehen und zum seitlichen Gehen. Etwa eine Sekunde nach dem Loslassen dreht dich der Autopilot wieder zum Wegpunkt.
+- Vorwärts und Rückwärts beenden das automatische Laufen des Spiels und damit auch das Lenken. Drücke die Num-Taste, um weiterzulaufen.
+- Ohne automatisches Laufen tut er nichts; I funktioniert wie immer.
+- Einem geraden Beacon und den Routen von WowNav folgt er genauso.
+- Mit der kurzen Ankunftsdistanz kann es passieren, vor allem auf einem Reittier, dass du an einem Wegpunkt vorbeiläufst und umkehrst. Mit der mittleren oder weiten Distanz (Alt+P) läufst du flüssiger.
+- Er bleibt an, bis du ihn ausschaltest, dich ausloggst oder /reload eintippst. Nach jedem Einloggen ist er aus.
 
 ### Ankunftsdistanz
 

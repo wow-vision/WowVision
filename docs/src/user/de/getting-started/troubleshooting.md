@@ -162,7 +162,7 @@ Füge dann die Protokolle bei, die zum Problem passen. Jedes davon ist ein Fenst
 | Ein Skriptfehler | /wv errors |
 | "Blocked: ..." oder etwas, das nur außerhalb des Kampfes funktioniert | /wv taint |
 | Controller-Probleme (Retail, WoW: Forever) | /wv padlog kurz bevor du das Problem zeigst, dann /reload |
-| Zum Wegpunkt drehen dreht in die falsche Richtung | /wv turnlog |
+| Zum Wegpunkt drehen oder der Autopilot dreht in die falsche Richtung | /wv turnlog |
 | Monitore des Abklingzeitmanagers auf Retail oder Forever | /wv cdmlog |
 | Ein Charakter, der sich von allein dreht oder läuft | /wv keylog |
 | Weiche Zielerfassung | /wv soft |

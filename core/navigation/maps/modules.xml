@@ -12,7 +12,10 @@
   <Script file="turnTests.lua" />
   <Script file="unitAim.lua" />
   <Script file="unitAimTests.lua" />
+  <Script file="autopilotLogic.lua" />
+  <Script file="autopilotTests.lua" />
   <Script file="turnTo.lua" />
+  <Script file="autopilot.lua" />
   <Script file="turnToUnit.lua" />
   
 </Ui>

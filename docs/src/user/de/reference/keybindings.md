@@ -110,6 +110,7 @@ Siehe [Plunder](../windows/bags-and-bank.md#plunder) und [Favoriten](../windows/
 | Aktion | Standardtaste | Hinweise |
 |---|---|---|
 | Zum Wegpunkt drehen (Turn to Waypoint) | I | Dreht dich zum aktuellen Wegpunkt deiner Route |
+| Autopilot ein- oder ausschalten (Toggle Autopilot) | Alt+Strg+Umschalt+A | Schaltet den Autopiloten ein oder aus: Beim automatischen Laufen dreht er dich von selbst zu den Wegpunkten deiner Route. Siehe [Navigation](../world/navigation.md#autopilot-altstrgumschalta) |
 | Zum Ziel drehen (Turn to Target) | Strg+I | Dreht dich zu deinem Ziel, gefunden über seine Namensplakette |
 | Zum Fokus drehen (Turn to Focus) | Strg+U | Dasselbe für deinen Fokus, zum Beispiel einen NPC, den du begleitest |
 | Nächster Wegpunkt (Next Waypoint) | Strg+W | Springt zum nächsten Wegpunkt vor. Du hörst, wie viele Wegpunkte noch übrig sind, zum Beispiel "12 verbleibend" |

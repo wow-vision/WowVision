@@ -64,6 +64,7 @@ Jede dieser Ansagen ist ein Alarm, den du im WowVision-Menü ändern oder aussch
 - Drücke F9, um den Scanner zu öffnen: eine Liste von Questgebern, Quests und anderen Dingen um dich herum. Eingabe auf einem Eintrag startet die Führung dorthin.
 - Drücke F10, um das Navigationsfenster zu öffnen und ein Ziel für eine Route zu wählen (in Versionen mit Kartendaten).
 - Während eine Route läuft, drehst du dich mit I zum aktuellen Wegpunkt und hörst mit Alt Gr (oder Strg+Alt) die Entfernung. Umschalt+F12 beendet die Route.
+- Für lange Routen schalte mit Alt+Strg+Umschalt+A den Autopiloten ein und drücke die Num-Taste, um loszulaufen: Dein Charakter dreht sich dann von selbst zu jedem Wegpunkt. Siehe [Autopilot](../world/navigation.md#autopilot-altstrgumschalta).
 
 Siehe [Scanner](../world/scanner.md) und [Navigation und Routen](../world/navigation.md).
 

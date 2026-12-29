@@ -139,6 +139,7 @@ For Beacon Sound you choose one of the beacon sets: Notification, Probe (Deep), 
 | Key | Binding name | What it does |
 |-----|--------------|--------------|
 | I | Turn to Waypoint | Turns your character to face the current waypoint. See below. |
+| Alt+Ctrl+Shift+A | Toggle Autopilot | Switches the autopilot on or off. See below. |
 | Ctrl+I | Turn to Target | Turns your character to face your target. See below. |
 | Ctrl+U | Turn to Focus | Turns your character to face your focus. See below. |
 | Alt Gr or Ctrl+Alt | (setting) | Speaks the distance to the current waypoint. Held, it repeats every second. |
@@ -166,6 +167,23 @@ Nothing is spoken when it works. A few things you should know:
 - On a controller, press the right stick instead of I.
 
 Turning needs two camera settings: the camera following style Always (the game option "Always adjust camera") and instant switching between saved camera views. WowVision sets both once on each character, at the first login where one of them had to be changed, and tells you in the chat: "WowVision set the camera to always follow behind your character, which turning to waypoints needs. You can change the camera following style in the game options under Controls." If you change the following style back later, turns will land in the wrong places. WowVision does not set it again. WowVision also uses saved camera view 5 for turning, so anything you saved there is overwritten. During a turn it briefly changes the game's mouse look speed and puts your own value back afterwards. With a gamepad, free look is switched off for the length of the turn.
+
+### Autopilot (Alt+Ctrl+Shift+A)
+
+The autopilot makes long routes easier to walk. A long route can have a hundred waypoints or more, and without it you have to listen for the beacon and turn at every one of them. With the autopilot on, you do not have to press I at every waypoint. While you follow a route and the game's autorun carries you (Num Lock), your character turns to the current waypoint by itself: when autorun starts, each time you reach a waypoint, and whenever you come off course.
+
+1. Press Alt+Ctrl+Shift+A. You hear Autopilot on. Pressed again, you hear Autopilot off. If you hold Shift before Ctrl and Alt, the distance announcement stays silent.
+2. Start a route with F10.
+3. Press Num Lock to run. Your character turns to the first waypoint and follows the route.
+
+- The autopilot only steers. When you hear Arrived, press Num Lock to stop; your character runs on until you do.
+- It does not look out for obstacles, cliffs or enemies. If you get stuck, jump or step aside as usual.
+- You can steer yourself at any time with the turn and strafe keys. About a second after you let go, the autopilot turns you back to the waypoint.
+- Forward and Back end the game's autorun, and with it the steering. Press Num Lock to go on.
+- Without autorun it does nothing; I works as always.
+- It follows a straight beacon and WowNav routes in the same way.
+- With the short arrival distance you may run past a waypoint, above all on a mount, and turn back to it. The medium or long distance (Alt+P) runs more smoothly.
+- It stays on until you switch it off, log out or type /reload. After every login it is off.
 
 ### Turn to target and focus (Ctrl+I, Ctrl+U)
 

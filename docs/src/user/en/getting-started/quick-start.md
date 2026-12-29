@@ -64,6 +64,7 @@ Each of these is an alert you can change or turn off in the WowVision menu. See 
 - Press F9 to open the scanner: a list of quest givers, quests and other things around you. Enter on an entry starts guiding you there.
 - Press F10 to open the navigation window and pick a destination for a route (on versions with map data).
 - While a route is running, press I to turn towards the current waypoint, and Alt Gr (or Ctrl+Alt) to hear the distance. Shift+F12 stops the route.
+- For long routes, switch on the autopilot with Alt+Ctrl+Shift+A and press Num Lock to run: your character then turns to each waypoint by itself. See [Autopilot](../world/navigation.md#autopilot-altctrlshifta).
 
 See [Scanner](../world/scanner.md) and [Navigation and Routes](../world/navigation.md).
 
