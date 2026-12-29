@@ -279,6 +279,8 @@ loadAddonFile("core/navigation/camera.lua")
 loadAddonFile("core/navigation/cameraTests.lua")
 loadAddonFile("core/navigation/maps/turnMath.lua")
 loadAddonFile("core/navigation/maps/turnTests.lua")
+loadAddonFile("core/navigation/maps/autopilotLogic.lua")
+loadAddonFile("core/navigation/maps/autopilotTests.lua")
 loadAddonFile("core/navigation/maps/unitAim.lua")
 loadAddonFile("core/navigation/maps/unitAimTests.lua")
 loadAddonFile("core/quests/Adapter.lua")
@@ -3649,6 +3651,7 @@ local parseOnly = {
     "core/navigation/falling.lua",
     "core/navigation/compass.lua",
     "core/navigation/maps/turnTo.lua",
+    "core/navigation/maps/autopilot.lua",
     "core/navigation/maps/turnToUnit.lua",
     "core/navigation/maps/module.lua",
     "core/navigation/maps/Beacon.lua",

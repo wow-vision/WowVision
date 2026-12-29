@@ -10,6 +10,8 @@ Alt Gr — The right Alt key on many European keyboards. WowVision uses it to sp
 
 Arrival distance — How close you must come to a waypoint before it counts as reached and the route moves on. Changed with Alt+P. See [Navigation and Routes](../world/navigation.md).
 
+Autopilot — Turns your character to the waypoints of a route by itself while the game's autorun carries you. Switched with Alt+Ctrl+Shift+A. See [Navigation and Routes](../world/navigation.md#autopilot-altctrlshifta).
+
 Beacon — A sound placed in the game world at a waypoint or destination. You hear where it is from its direction and pitch and walk towards it. See [Navigation and Routes](../world/navigation.md).
 
 Binding — An action that can be put on a key, such as Next Buffer Item. A binding can have several keys and, on Retail and WoW: Forever, controller buttons. See [Keybindings](../basics/keybindings.md).

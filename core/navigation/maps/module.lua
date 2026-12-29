@@ -1139,6 +1139,7 @@ module:registerCommand({
 function module:onEnable()
     self:hasUpdate(function(self)
         self:updatePath()
+        self:updateAutopilot()
         self:updateDistanceKey()
     end)
 end

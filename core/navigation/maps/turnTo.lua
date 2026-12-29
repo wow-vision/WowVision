@@ -309,7 +309,8 @@ end
 local FACING_REACH = 10000
 
 -- Turn to face the world point (x, y), aiming where it lies when the turn lands.
-local function turnToPoint(x, y)
+-- lateStart: the call comes from an OnUpdate, not a key press (see startTurn).
+local function turnToPoint(x, y, lateStart)
     if module:isTurning() then
         return false
     end
@@ -333,7 +334,8 @@ local function turnToPoint(x, y)
     if direction ~= nil and speed ~= nil and not WowVision.isSecret(speed) and speed > 0 then
         moving = speed
         local _, steps = turnMath.plan(math.abs(raw), frameTime)
-        local landsIn = (steps + 2) * frameTime + LEAD_EXTRA
+        -- (a late start is primed for one frame first)
+        local landsIn = (steps + (lateStart and 3 or 2)) * frameTime + LEAD_EXTRA
         local lx, ly = turnMath.leadPoint(px, py, x, y, direction, speed * landsIn)
         relative = turnMath.relativeBearing(lx, ly, facing, x, y)
     end
@@ -347,11 +349,13 @@ local function turnToPoint(x, y)
         y = y,
         lead = relative - raw,
         moving = moving,
+        lateStart = lateStart,
     })
 end
 
 -- Turn to the active route's current waypoint; with no beacon to facingWithoutWaypoint's facing.
-function module:turnToWaypoint()
+-- lateStart: true from the autopilot (autopilot.lua), which calls outside a key press.
+function module:turnToWaypoint(lateStart)
     local waypoint = self.path ~= nil and self.path.currentWaypoint or nil
     if waypoint == nil then
         local facing = self.facingWithoutWaypoint and self.facingWithoutWaypoint()
@@ -361,7 +365,7 @@ function module:turnToWaypoint()
         WowVision:notify(L["No active waypoint"])
         return false
     end
-    return turnToPoint(waypoint.x, waypoint.y)
+    return turnToPoint(waypoint.x, waypoint.y, lateStart)
 end
 
 -- Turn to a facing (radians, as GetPlayerFacing), with the same sweep.

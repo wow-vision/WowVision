@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+### All Versions
+* Navigation: new autopilot that makes long routes easier to walk, switched on and off with Alt+Ctrl+Shift+A (off after every login). While you follow a route or a beacon and the game's autorun (Num Lock) carries you, your character turns to the waypoint by itself, as if you pressed I: when autorun starts, at every waypoint you reach, and whenever you come off course. Turning or strafing yourself comes first. The autopilot only steers: at the end of the route you stop autorun yourself.
+
 ## V1.1.2
 
 ### Summary

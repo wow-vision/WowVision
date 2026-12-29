@@ -106,6 +106,7 @@ See [Junk](../windows/bags-and-bank.md#junk) and [Favorites](../windows/bags-and
 | Action | Default key | Notes |
 |---|---|---|
 | Turn to Waypoint | I | Faces the current waypoint of your route |
+| Toggle Autopilot | Alt+Ctrl+Shift+A | Switches the autopilot on or off: during autorun it turns you to the waypoints of your route by itself. See [Navigation](../world/navigation.md#autopilot-altctrlshifta) |
 | Turn to Target | Ctrl+I | Faces your target, found by its nameplate. See [Navigation](../world/navigation.md#turn-to-target-and-focus-ctrli-ctrlu) |
 | Turn to Focus | Ctrl+U | The same for your focus, for example an escort NPC you follow |
 | Next Waypoint | Ctrl+W | Skip ahead to the next waypoint. You hear how many waypoints remain, for example "12 remaining" |

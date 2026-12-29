@@ -16,6 +16,8 @@ Ankunftsdistanz (Arrival distance) — Wie nah du an einen Wegpunkt herankommen 
 
 Ausgabe (Output) — Wie ein Alarm zugestellt wird: TTS-Alarm (TTS Alert, von der Text-zu-Sprache-Stimme gesprochen), Soundalarm (Sound Alert, eine Sounddatei), Stimmenalarm (Voice Alert, eine Aufnahme aus einem Stimmpaket). Siehe [Alarme](../basics/alerts.md).
 
+Autopilot (Autopilot) — Dreht deinen Charakter von selbst zu den Wegpunkten einer Route, während das automatische Laufen des Spiels dich trägt. Wird mit Alt+Strg+Umschalt+A geschaltet. Siehe [Navigation und Routen](../world/navigation.md#autopilot-altstrgumschalta).
+
 Beacon (Beacon) — Ein Sound, der in der Spielwelt an einem Wegpunkt oder Ziel platziert ist. Du hörst an Richtung und Tonhöhe, wo er ist, und gehst darauf zu. Siehe [Navigation und Routen](../world/navigation.md).
 
 Belegung (Binding) — Eine Aktion, die auf eine Taste gelegt werden kann, zum Beispiel Nächstes Pufferelement. Eine Belegung kann mehrere Tasten haben und in Retail und WoW: Forever auch Controller-Tasten. Siehe [Tastenbelegung](../basics/keybindings.md).
